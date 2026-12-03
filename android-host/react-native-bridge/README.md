@@ -36,7 +36,11 @@ An application may add this metadata to its application manifest. The service cl
         android:value='[{"id":"my-mcp","protocol":"android-messenger-mcp","serviceClass":"com.example.app.McpService"}]' />
     <service
         android:name=".McpService"
-        android:exported="true" />
+        android:exported="true">
+        <intent-filter>
+            <action android:name="io.ali.universalconnector.action.DISCOVER_INTEGRATION" />
+        </intent-filter>
+    </service>
 </application>
 ```
 
