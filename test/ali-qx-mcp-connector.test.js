@@ -82,19 +82,17 @@ test("ALI-QX connector exposes only supported read-only tools", async () => {
 
 test("ALI-QX operations pass through ConnectorManager permissions and MCP transport", async () => {
   const adapter = new McpStdioTransportAdapter({ allowedCommands: [process.execPath] });
-  const discoveryChannel = await adapter.connect(config());
-  const discoveredTools = [...discoveryChannel.tools.values()];
-  await adapter.close(discoveryChannel);
-
   const transportRegistry = new TransportRegistry();
   transportRegistry.register("mcp-stdio", adapter);
   const transportManager = new TransportManager({ registry: transportRegistry });
   const channel = await transportManager.connect("mcp-stdio", config());
 
   try {
+    const metadata = await transportManager.describe(channel.channelId);
+    assert.equal(metadata.serverInfo.name, "ali-qx-mcp-bridge");
     const connector = createAliQxConnector({
       channelId: channel.channelId,
-      tools: discoveredTools
+      tools: metadata.tools
     });
     const registry = new ConnectorRegistry();
     registry.register(connector.manifest, connector.handlers);
