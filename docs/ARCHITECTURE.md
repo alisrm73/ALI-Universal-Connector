@@ -51,3 +51,10 @@ The core and its tests do not require a paid API or subscription. Protocol suppo
 - No unrestricted browser, filesystem, shell or network access.
 - No changes to the ALI-QX repository.
 - No APK build or Android application work.
+
+## Multi-protocol provider layer
+- `ConnectorDiscovery` accepts trusted provider objects, including class instances, while preserving their method receiver.
+- `McpStdioConnectorProvider` discovers tools from explicitly configured local MCP STDIO servers. Only tools marked `readOnlyHint: true` are classified as read; other tools default to write, and destructive tools are classified as admin.
+- `HttpApiConnectorProvider` converts explicit HTTPS JSON API descriptions into read-only connector operations. It supports GET/HEAD, encoded path parameters, and selected query parameters.
+- Both providers produce ordinary connector definitions. Registration remains atomic, new connectors receive no grants, and calls continue through `ConnectorManager` and the registered transport.
+- HTTP API provider support is intentionally limited to read-only requests. Authenticated account APIs, arbitrary headers, request bodies, and mutating HTTP methods are not claimed.
