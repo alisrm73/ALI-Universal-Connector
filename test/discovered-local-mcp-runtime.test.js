@@ -80,26 +80,21 @@ test("refuses to start a discovered local MCP command outside the host allowlist
 });
 
 test("rejects an empty discovery result without constructing a runtime", async () => {
-  const source = new LocalMcpConfigDiscoverySource({
-    servers: [{
-      id: "not.approved.yet",
-      name: "Approved server",
-      version: "1.0.0",
-      approved: true,
-      config: { command: process.execPath, args: [fixturePath], cwd: process.cwd() }
-    }]
-  });
+  const source = {
+    async discover() { return []; },
+    async close() {}
+  };
   const applicationDiscovery = new ApplicationDiscovery({
     sources: [{ id: "local.mcp", source }]
   });
   await assert.rejects(
     discoverAndConnectLocalMcp({
       applicationDiscovery,
-      sourceId: "missing.source",
-      configSource: source,
+      sourceId: "local.mcp",
+      configSource: { getServerConfiguration() { throw new Error("Must not be called"); } },
       allowedCommands: [process.execPath]
     }),
-    /Unknown application discovery source/
+    /No explicitly approved local MCP servers/
   );
   await applicationDiscovery.close();
 });
