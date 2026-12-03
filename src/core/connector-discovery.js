@@ -35,7 +35,7 @@ export class ConnectorDiscovery {
     if (typeof providerId !== "string" || !PROVIDER_ID_PATTERN.test(providerId)) {
       throw new TypeError("Provider id must be 2-64 lowercase letters, digits, dots, underscores or hyphens.");
     }
-    if (!isPlainObject(provider)
+    if (provider === null || typeof provider !== "object" || Array.isArray(provider)
       || typeof provider.discover !== "function"
       || typeof provider.load !== "function") {
       throw new TypeError("A provider must implement discover() and load(connectorId).");
@@ -43,9 +43,11 @@ export class ConnectorDiscovery {
     if (this.#providers.has(providerId)) {
       throw new Error(`Provider "${providerId}" is already registered.`);
     }
+    // Preserve class-instance providers and their method receiver without exposing
+    // mutable provider registration state to callers.
     this.#providers.set(providerId, Object.freeze({
-      discover: provider.discover,
-      load: provider.load
+      discover: (...args) => provider.discover(...args),
+      load: (...args) => provider.load(...args)
     }));
     return providerId;
   }

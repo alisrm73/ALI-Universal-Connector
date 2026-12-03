@@ -13,3 +13,5 @@ export { McpStdioTransportAdapter } from "./transports/mcp-stdio-adapter.js";
 export { HttpJsonTransportAdapter } from "./transports/http-json-adapter.js";
 export { createAliQxConnector } from "./connectors/ali-qx-connector.js";
 export { createGitHubConnector } from "./connectors/github-connector.js";
+export { McpStdioConnectorProvider } from "./providers/mcp-stdio-connector-provider.js";
+export { HttpApiConnectorProvider } from "./providers/http-api-connector-provider.js";
