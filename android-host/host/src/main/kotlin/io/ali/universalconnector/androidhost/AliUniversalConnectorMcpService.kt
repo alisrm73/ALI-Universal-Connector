@@ -22,9 +22,7 @@ import org.json.JSONObject
 abstract class AliUniversalConnectorMcpService : Service() {
     private lateinit var worker: HandlerThread
     private lateinit var messenger: Messenger
-    private val sessions = LinkedHashMap<String, SessionOwner>()
-
-    private data class SessionOwner(val uid: Int, val serverId: String)
+    private val sessions = McpServiceSessionRegistry()
 
     final override fun onCreate() {
         super.onCreate()
@@ -148,8 +146,7 @@ abstract class AliUniversalConnectorMcpService : Service() {
         }
         val sessionId = onOpenMcpSession(callerUid, serverId, protocol, payload)
         require(SESSION_ID_PATTERN.matches(sessionId)) { "Application returned an invalid session ID." }
-        check(!sessions.containsKey(sessionId)) { "Application returned a duplicate session ID." }
-        sessions[sessionId] = SessionOwner(callerUid, serverId)
+        sessions.register(sessionId, callerUid, serverId)
         return JSONObject().put("sessionId", sessionId)
     }
 
@@ -184,7 +181,7 @@ abstract class AliUniversalConnectorMcpService : Service() {
     ): JSONObject {
         val sessionId = requireOwnedSession(callerUid, serverId, bundle)
         onCloseMcpSession(callerUid, serverId, sessionId)
-        sessions.remove(sessionId)
+        sessions.remove(sessionId, callerUid, serverId)
         return JSONObject()
     }
 
@@ -196,11 +193,7 @@ abstract class AliUniversalConnectorMcpService : Service() {
         val sessionId = bundle.getString(KEY_SESSION_ID)
             ?: throw IllegalArgumentException("sessionId is missing.")
         require(SESSION_ID_PATTERN.matches(sessionId)) { "Invalid sessionId." }
-        val owner = sessions[sessionId]
-            ?: throw IllegalStateException("MCP session is not open.")
-        require(owner.uid == callerUid && owner.serverId == serverId) {
-            "MCP session belongs to a different caller or integration."
-        }
+        sessions.requireOwner(sessionId, callerUid, serverId)
         return sessionId
     }
 
