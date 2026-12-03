@@ -219,4 +219,10 @@ test("rejects unsupported or malformed schemas during connector registration", (
     } },
     { run: async () => true }
   ), /Unsupported schema type/);
+  assert.throws(() => registry.register(
+    { id: "bad.bound", name: "Bad Bound", version: "1", operations: {
+      run: { access: "read", inputSchema: { type: "number", minimum: Number.NaN } }
+    } },
+    { run: async () => true }
+  ), /finite number/);
 });
