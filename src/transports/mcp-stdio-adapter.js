@@ -31,9 +31,7 @@ export class McpStdioTransportAdapter {
     this.allowedEnvironmentKeys = new Set(allowedEnvironmentKeys);
     this.maxTools = maxTools;
 
-    // TransportRegistry snapshots enumerable own methods; bind the lifecycle
-    // methods so this class instance remains compatible with that contract.
-    for (const method of ["validateConfig", "connect", "invoke", "health", "close"]) {
+    for (const method of ["validateConfig", "connect", "describe", "invoke", "health", "close"]) {
       this[method] = this[method].bind(this);
     }
   }
@@ -119,6 +117,16 @@ export class McpStdioTransportAdapter {
       await client.close().catch(() => {});
       throw error;
     }
+  }
+
+  describe(channel) {
+    if (!channel || !(channel.tools instanceof Map)) {
+      throw new TypeError("A connected MCP stdio channel is required.");
+    }
+    return {
+      serverInfo: channel.serverInfo,
+      tools: [...channel.tools.values()].map(tool => structuredClone(tool))
+    };
   }
 
   async invoke(channel, request) {

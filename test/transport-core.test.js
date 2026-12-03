@@ -44,6 +44,22 @@ test("validates configuration before connecting", async () => {
   assert.equal(instance.calls.some(call => call[0] === "connect"), false);
 });
 
+test("returns only adapter-declared metadata for an open channel", async () => {
+  const { manager } = setup({
+    describe: async channel => ({ connected: channel.connected, capabilities: ["read"] })
+  });
+  const { channelId } = await manager.connect("local.test");
+  assert.deepEqual(await manager.describe(channelId), { connected: true, capabilities: ["read"] });
+});
+
+test("rejects metadata access for a closed or unknown channel", async () => {
+  const { manager } = setup();
+  await assert.rejects(manager.describe("missing-channel"), /unavailable/);
+  const { channelId } = await manager.connect("local.test");
+  await manager.close(channelId);
+  await assert.rejects(manager.describe(channelId), /unavailable/);
+});
+
 test("protects direct invocation while running the channel lifecycle", async () => {
   const { manager, instance } = setup();
   const { channelId } = await manager.connect("local.test", { endpoint: "local" });

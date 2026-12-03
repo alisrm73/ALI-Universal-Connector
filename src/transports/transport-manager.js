@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { INTERNAL_TRANSPORT_CAPABILITY } from "../core/internal-transport-capability.js";
 
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" &&
+    !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+}
+
 export class TransportManager {
   #channels = new Map();
 
@@ -25,6 +30,21 @@ export class TransportManager {
     const channelId = randomUUID();
     this.#channels.set(channelId, { transportId, adapter, channel, state: "open" });
     return { channelId, transportId };
+  }
+
+  async describe(channelId) {
+    const entry = this.#channels.get(channelId);
+    if (!entry || entry.state !== "open") {
+      throw new Error("Transport channel is unavailable.");
+    }
+    if (typeof entry.adapter.describe !== "function") {
+      return { channelId, transportId: entry.transportId };
+    }
+    const metadata = await entry.adapter.describe(entry.channel);
+    if (!isPlainObject(metadata)) {
+      throw new TypeError("Transport adapter metadata must be a plain object.");
+    }
+    return structuredClone(metadata);
   }
 
   async invoke(channelId, request, capability) {
