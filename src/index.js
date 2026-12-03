@@ -14,6 +14,7 @@ export { jsonSchemaToZod } from "./mcp/json-schema-to-zod.js";
 export { registerConnectorTools } from "./mcp/register-connector-tools.js";
 export { startHttpMcpServer } from "./mcp/http-server.js";
 export { McpStdioTransportAdapter } from "./transports/mcp-stdio-adapter.js";
+export { AndroidHostMcpTransportAdapter } from "./transports/android-host-mcp-transport-adapter.js";
 export { AliQxStdioTransportAdapter, ALI_QX_PROTOCOL_VERSION } from "./transports/ali-qx-stdio-adapter.js";
 export { McpRequestOnceStdioTransportAdapter } from "./transports/mcp-request-once-stdio-adapter.js";
 export { McpStatelessRequestOnceStdioTransportAdapter } from "./transports/mcp-stateless-request-once-stdio-adapter.js";
