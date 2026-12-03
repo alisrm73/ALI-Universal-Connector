@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { INTERNAL_TRANSPORT_CAPABILITY } from "../core/internal-transport-capability.js";
 
 export class TransportManager {
   #channels = new Map();
@@ -26,7 +27,10 @@ export class TransportManager {
     return { channelId, transportId };
   }
 
-  async invoke(channelId, request) {
+  async invoke(channelId, request, capability) {
+    if (capability !== INTERNAL_TRANSPORT_CAPABILITY) {
+      throw new Error("Direct transport invocation is forbidden; use ConnectorManager.");
+    }
     const entry = this.#channels.get(channelId);
     if (!entry || entry.state !== "open") throw new Error("Transport channel is unavailable.");
     if (!request || typeof request !== "object" || Array.isArray(request)) {
