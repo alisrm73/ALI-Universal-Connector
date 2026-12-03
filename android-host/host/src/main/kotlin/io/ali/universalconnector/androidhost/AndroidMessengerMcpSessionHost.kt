@@ -16,7 +16,6 @@ import android.os.RemoteException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
-import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -65,7 +64,7 @@ class AndroidMessengerMcpSessionHost(
             ?: throw SecurityException("No trusted Android MCP service is configured for this integration.")
         verifyTarget(target)
 
-        val connection = BoundSession(target)
+        val connection = BoundSession(target, serverId)
         connection.bind()
         try {
             val response = connection.request(
@@ -97,7 +96,7 @@ class AndroidMessengerMcpSessionHost(
         require(request["jsonrpc"] == "2.0") { "Only JSON-RPC 2.0 requests are accepted." }
         val session = sessions[sessionId]
             ?: throw IllegalStateException("Android MCP session is not open.")
-        require(session.target.packageName.isNotBlank()) { "Invalid session target." }
+        require(session.serverId == serverId) { "Android MCP session belongs to a different integration." }
         val response = session.request(ACTION_EXCHANGE, serverId, null, sessionId, request)
         require(response["jsonrpc"] == "2.0") { "Android MCP service returned an invalid JSON-RPC response." }
         return response
@@ -108,6 +107,7 @@ class AndroidMessengerMcpSessionHost(
         require(validSessionId(sessionId)) { "Invalid Android MCP session ID." }
         val session = sessions.remove(sessionId)
             ?: throw IllegalStateException("Android MCP session is not open.")
+        require(session.serverId == serverId) { "Android MCP session belongs to a different integration." }
         try {
             session.request(ACTION_CLOSE, serverId, null, sessionId, emptyMap())
         } finally {
@@ -164,7 +164,7 @@ class AndroidMessengerMcpSessionHost(
         if (!trusted) throw SecurityException("Android MCP service signing certificate is not trusted.")
     }
 
-    private inner class BoundSession(val target: AndroidMcpServiceTarget) {
+    private inner class BoundSession(val target: AndroidMcpServiceTarget, val serverId: String) {
         private val connected = CountDownLatch(1)
         @Volatile private var remote: Messenger? = null
         @Volatile private var connectionError: Throwable? = null
