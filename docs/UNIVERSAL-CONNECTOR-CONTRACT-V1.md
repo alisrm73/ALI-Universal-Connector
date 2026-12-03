@@ -211,3 +211,19 @@ The current foundation supports an in-memory connector registry, separate `read`
 - Pull request [#7](https://github.com/alisrm73/ALI-Universal-Connector/pull/7) merged as `b45ea9e03c83275da0b7a890d036abec563fefa1`; verification run [47061706947](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47061706947) passed 50/50 tests.
 - Current stable baseline before this documentation update: `main` at `b45ea9e03c83275da0b7a890d036abec563fefa1`.
 - No APK was built, generated, or attached. No files in ALI-QX were changed.
+
+
+## 13. Trusted connector discovery and registration
+
+The optional `ConnectorDiscovery` layer accepts explicitly registered provider implementations. A provider implements:
+
+- `discover()` — returns connector descriptors containing `id`, `name`, and `version`.
+- `load(connectorId)` — returns a definition containing `manifest` and `handlers`, compatible with `ConnectorRegistry`.
+
+Providers are executable code. They must be installed and trusted out of band; discovery does not download, import, evaluate, or execute code supplied by a descriptor or manifest. Descriptors are metadata only.
+
+Before registration, discovery validates descriptor shape, identifier syntax, duplicate IDs, existing registry conflicts, and exact agreement between descriptor metadata and the loaded manifest. The registry then validates the complete batch—including operation access declarations, schemas, and handlers—before mutating its map through `registerMany()`. A failed batch registers nothing. Each provider is limited to 100 descriptors per discovery run, and overlapping runs for the same provider are rejected.
+
+Discovery does not create permission grants, approve operations, or bypass `ConnectorManager`, `PermissionPolicy`, transport validation, or approval gates. Newly registered connectors remain denied by default until separately granted by policy.
+
+This is a provider extension point, not automatic discovery of every installed application. Application-specific providers still need to be implemented and explicitly registered. No third-party application integration is claimed merely because this layer exists.
