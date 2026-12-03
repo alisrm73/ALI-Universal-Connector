@@ -32,5 +32,5 @@ test("environment values remain strings and bounded", () => {
   });
   assert.equal(adapter.validateConfig(config({ APP_DATA_DIR: 42 })), false);
   assert.equal(adapter.validateConfig(config({ APP_DATA_DIR: "x".repeat(4097) })), false);
-  assert.equal(adapter.validateConfig(config({ APP_DATA_DIR: "bad\\0value" })), false);
+  assert.equal(adapter.validateConfig(config({ APP_DATA_DIR: "bad\0value" })), false);
 });
