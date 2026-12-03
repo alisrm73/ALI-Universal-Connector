@@ -72,3 +72,74 @@ test("rejects undeclared operations", async () => {
   const { manager } = setup();
   await assert.rejects(manager.invoke("sample.app", "deleteEverything"), /not declared/);
 });
+
+test("supports separate read, write, and admin permissions", async () => {
+  const registry = new ConnectorRegistry();
+  const policy = new PermissionPolicy();
+  let adminCalls = 0;
+  registry.register(
+    { id: "admin.app", name: "Admin App", version: "1", operations: {
+      read: { access: "read" }, write: { access: "write" }, administer: { access: "admin" }
+    } },
+    { read: async () => "read", write: async () => "write", administer: async () => { adminCalls += 1; return "admin"; } }
+  );
+  const manager = new ConnectorManager({ registry, policy, requestApproval: async () => true });
+  policy.grant({ principalId: "user:a", connectorId: "admin.app", operations: ["read", "write", "administer"] });
+  assert.equal(await manager.invoke("admin.app", "read", {}, { principalId: "user:a" }), "read");
+  assert.equal(await manager.invoke("admin.app", "write", {}, { principalId: "user:a" }), "write");
+  assert.equal(await manager.invoke("admin.app", "administer", {}, { principalId: "user:a" }), "admin");
+  assert.equal(adminCalls, 1);
+});
+
+test("isolates grants by principal", async () => {
+  const { policy, manager } = setup();
+  policy.grant({ principalId: "user:a", connectorId: "sample.app", operations: ["getStatus"] });
+  await assert.rejects(manager.invoke("sample.app", "getStatus", {}, { principalId: "user:b" }), /Permission denied/);
+  assert.deepEqual(await manager.invoke("sample.app", "getStatus", {}, { principalId: "user:a" }), { status: "ok" });
+});
+
+test("restricts scoped grants to the exact resource scope", async () => {
+  const { policy, manager } = setup();
+  policy.grant({ principalId: "user:a", connectorId: "sample.app", operations: ["getStatus"], resourceScope: { project: "alpha" } });
+  await assert.rejects(manager.invoke("sample.app", "getStatus", {}, { principalId: "user:a", resourceScope: { project: "beta" } }), /Permission denied/);
+  assert.deepEqual(await manager.invoke("sample.app", "getStatus", {}, { principalId: "user:a", resourceScope: { project: "alpha" } }), { status: "ok" });
+});
+
+test("revokes one scoped grant without revoking other scopes", async () => {
+  const { policy, manager } = setup();
+  policy.grant({ principalId: "user:a", connectorId: "sample.app", operations: ["getStatus"], resourceScope: { project: "alpha" } });
+  policy.grant({ principalId: "user:a", connectorId: "sample.app", operations: ["getStatus"], resourceScope: { project: "beta" } });
+  policy.revoke({ principalId: "user:a", connectorId: "sample.app", operations: ["getStatus"], resourceScope: { project: "alpha" } });
+  await assert.rejects(manager.invoke("sample.app", "getStatus", {}, { principalId: "user:a", resourceScope: { project: "alpha" } }), /Permission denied/);
+  assert.deepEqual(await manager.invoke("sample.app", "getStatus", {}, { principalId: "user:a", resourceScope: { project: "beta" } }), { status: "ok" });
+});
+
+test("requires approval for admin even if approval is marked never", async () => {
+  const registry = new ConnectorRegistry();
+  const policy = new PermissionPolicy();
+  let calls = 0;
+  registry.register(
+    { id: "secure.app", name: "Secure App", version: "1", operations: { wipe: { access: "admin", approval: "never" } } },
+    { wipe: async () => { calls += 1; } }
+  );
+  policy.grant({ principalId: "user:a", connectorId: "secure.app", operations: ["wipe"] });
+  const manager = new ConnectorManager({ registry, policy, requestApproval: async () => false });
+  await assert.rejects(manager.invoke("secure.app", "wipe", {}, { principalId: "user:a" }), /Approval required/);
+  assert.equal(calls, 0);
+});
+
+test("passes request identity and resource scope to the approval gate", async () => {
+  const { registry, policy } = setup();
+  let approvalContext;
+  const manager = new ConnectorManager({
+    registry, policy,
+    requestApproval: async context => { approvalContext = context; return true; }
+  });
+  policy.grant({ principalId: "user:a", connectorId: "sample.app", operations: ["publishItem"], resourceScope: { project: "alpha" } });
+  await manager.invoke("sample.app", "publishItem", { title: "Test" }, {
+    principalId: "user:a", requestId: "request-123", resourceScope: { project: "alpha" }
+  });
+  assert.equal(approvalContext.requestId, "request-123");
+  assert.equal(approvalContext.principalId, "user:a");
+  assert.deepEqual(approvalContext.resourceScope, { project: "alpha" });
+});
