@@ -277,11 +277,11 @@ test("universal runtime discovers and invokes a real local MCP STDIO child proce
 
   try {
     const discovered = await runtime.discover();
-    assert.deepEqual(discovered, [{
-      id: "local.stdio",
-      name: "Local STDIO fixture",
-      version: "1.0.0"
-    }]);
+    assert.equal(discovered.length, 1);
+    assert.equal(discovered[0].providerId, "mcp.stdio");
+    assert.equal(discovered[0].discovered, 1);
+    assert.equal(discovered[0].registered[0].id, "local.stdio");
+    assert.equal(discovered[0].registered[0].name, "Local STDIO fixture");
 
     const manifest = runtime.connectorRegistry.list().find(item => item.id === "local.stdio");
     assert.ok(manifest);
