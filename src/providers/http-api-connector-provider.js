@@ -48,8 +48,10 @@ function validateServers(servers) {
           (typeof operation.bodyParam !== "string" || !PARAMETER_NAME.test(operation.bodyParam) ||
            ["GET", "HEAD", "DELETE"].includes(operation.method) ||
            operation.pathParams?.includes(operation.bodyParam) ||
-           operation.queryParams?.includes(operation.bodyParam))) {
-        throw new TypeError(`HTTP API operation ${operation.name} has an invalid bodyParam.`);
+           operation.queryParams?.includes(operation.bodyParam) ||
+           operation.inputSchema?.type !== "object" ||
+           !["object", "array"].includes(operation.inputSchema.properties?.[operation.bodyParam]?.type))) {
+        throw new TypeError(`HTTP API operation ${operation.name} has an invalid bodyParam; it must reference an object/array property in inputSchema.`);
       }
       if (operation.pathParams?.some(name => !operation.path.includes(`{${name}}`))) {
         throw new TypeError(`HTTP API operation ${operation.name} declares a path parameter absent from its path template.`);
