@@ -43,3 +43,17 @@ await discovery.discover("mcp.local");
 ```
 
 Discovery registers the complete provider batch atomically. New connectors receive no permission grants automatically. Callers must explicitly grant the required operations to a principal. Provider implementations are executable trusted code and must be configured out of band.
+
+## MCP Streamable HTTP provider
+
+`McpStreamableHttpConnectorProvider` discovers tools from explicitly configured remote MCP servers over the official Streamable HTTP transport:
+
+- Each server definition supplies a unique connector `id`, display `name`, `version`, and `config: { url }`.
+- The URL must use HTTPS, its hostname must be in the adapter's explicit lowercase `allowedHosts` list, and it cannot contain user information, a non-default port, query, or fragment.
+- The adapter rejects cross-origin requests and redirects, applies per-request timeouts, and bounds request and response messages (2 MiB by default; configurable up to 10 MiB).
+- The official MCP SDK handles JSON-RPC, protocol negotiation, initialization, session headers, server-sent event streams, reconnection, and session shutdown.
+- Only explicitly declared tools are callable. Tool annotations map to access levels exactly as in the local MCP provider: an explicit `readOnlyHint: true` is read, an explicit `destructiveHint: true` is admin, and all other tools default to write.
+- No arbitrary request headers or authentication credentials are accepted by this provider. OAuth and credential acquisition are not part of this milestone.
+- Every tool invocation continues through `ConnectorManager`; explicit principal grants and write/admin approval remain mandatory.
+
+Register `McpStreamableHttpTransportAdapter` under `mcp.streamable-http` and pass that transport ID to the provider. The existing MCP STDIO transport and provider remain available independently.

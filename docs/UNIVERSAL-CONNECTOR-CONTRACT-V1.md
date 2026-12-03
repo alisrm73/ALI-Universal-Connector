@@ -278,3 +278,14 @@ Neither provider creates permission grants or approvals. The default-deny policy
 - Pre-merge unit tests: 92 passed, 0 failed, 0 skipped. Two live read-only integration tests passed.
 - Post-merge GitHub Actions run [47083592012](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47083592012) completed successfully.
 - No ALI-QX files were changed. No APK was built, generated, or attached.
+
+
+## 18. Remote MCP Streamable HTTP client transport
+- Added a separate MCP Streamable HTTP client adapter using the already-pinned official `@modelcontextprotocol/client` SDK; the existing local MCP STDIO adapter remains unchanged.
+- The SDK owns MCP JSON-RPC, initialization, protocol-version negotiation, session handling, protocol headers, SSE streams, bounded reconnection, and shutdown.
+- Remote endpoints require HTTPS and an explicitly allowlisted hostname. Cross-origin requests, redirects, URL credentials, non-default ports, query strings, and fragments are rejected.
+- Request and response messages are bounded (2 MiB default; 10 MiB maximum), request timeouts are bounded (15 seconds default; 120 seconds maximum), and tool discovery is bounded (64 default; 256 maximum).
+- Added `McpStreamableHttpConnectorProvider` to discover remote tools using the existing connector discovery and permission model.
+- Explicit `readOnlyHint: true` maps to read; explicit `destructiveHint: true` maps to admin; all other remote tools default to write.
+- No arbitrary request headers, OAuth flow, or credential acquisition are added. All remote tool calls continue through `ConnectorManager` and its explicit grants and per-call approval policy.
+- Existing MCP STDIO behavior and the inbound MCP HTTP server are not replaced.
