@@ -108,7 +108,9 @@ export class ConnectorDiscovery {
       definitions.push({ manifest: loaded.manifest, handlers: loaded.handlers });
     }
 
-    const registered = this.#registry.registerMany(definitions);
+    const registered = definitions.length === 0
+      ? []
+      : this.#registry.registerMany(definitions);
     return {
       providerId,
       discovered: descriptors.length,
