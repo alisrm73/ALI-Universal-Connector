@@ -127,7 +127,7 @@ test("MCP provider rejects invalid or unknown per-server access overrides", asyn
   assert.throws(() => new McpStdioConnectorProvider({
     transportManager,
     servers: [{ ...base, accessOverrides: { readItems: "superuser" } }]
-  }), /server definitions/);
+  }), /Each MCP server needs/);
 
   const provider = new McpStdioConnectorProvider({
     transportManager: fakeTransportManager({
