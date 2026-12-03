@@ -192,3 +192,62 @@ test("maps fetch failures to a safe transport error", async () => {
     error.code === "HTTP_TRANSPORT_ERROR" &&
     !error.message.includes("private network detail"));
 });
+
+
+test("sends bounded JSON bodies only for explicitly allowlisted write methods", async () => {
+  let called;
+  const adapter = createAdapter(async (url, options) => {
+    called = { url: url.toString(), options };
+    return jsonResponse({ created: true });
+  }, { allowedMethods: ["GET", "POST", "PUT", "PATCH"], maxRequestBytes: 64 });
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  const body = { name: "example" };
+  assert.deepEqual(await adapter.invoke(channel, {
+    method: "POST", path: "/repos/example/items", body
+  }), { created: true });
+  assert.equal(called.options.method, "POST");
+  assert.equal(called.options.headers["content-type"], "application/json");
+  assert.deepEqual(JSON.parse(called.options.body), body);
+
+  await assert.rejects(adapter.invoke(channel, {
+    method: "GET", path: "/repos/example/items", body
+  }), /only for POST/);
+  await assert.rejects(adapter.invoke(channel, {
+    method: "POST", path: "/repos/example/items", body: "not-json-object"
+  }), /object or array/);
+  await assert.rejects(adapter.invoke(channel, {
+    method: "POST", path: "/repos/example/items", body: { value: "x".repeat(100) }
+  }), error => error.code === "HTTP_REQUEST_TOO_LARGE");
+});
+
+test("rejects invalid HTTP request size limits", () => {
+  assert.throws(() => new HttpJsonTransportAdapter({
+    allowedHosts: ["api.github.com"], maxRequestBytes: 0
+  }), /maxRequestBytes/);
+});
+
+
+test("rejects cyclic, accessor-backed, and non-JSON request body values", async () => {
+  const adapter = createAdapter(async () => jsonResponse({ ok: true }), {
+    allowedMethods: ["POST"]
+  });
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  const cyclic = {};
+  cyclic.self = cyclic;
+  await assert.rejects(adapter.invoke(channel, {
+    method: "POST", path: "/items", body: cyclic
+  }), /unsupported value/);
+
+  const accessor = {};
+  Object.defineProperty(accessor, "secret", {
+    enumerable: true,
+    get() { throw new Error("getter must not execute"); }
+  });
+  await assert.rejects(adapter.invoke(channel, {
+    method: "POST", path: "/items", body: accessor
+  }), /accessor/);
+
+  await assert.rejects(adapter.invoke(channel, {
+    method: "POST", path: "/items", body: { value: 1n }
+  }), /unsupported value/);
+});

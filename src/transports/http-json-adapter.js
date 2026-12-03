@@ -6,6 +6,30 @@ function isPlainObject(value) {
 const HOST_PATTERN = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 const JSON_CONTENT_TYPE = /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i;
 
+
+function assertJsonBody(value, path = "$body", seen = new WeakSet()) {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return;
+  if (typeof value === "number" && Number.isFinite(value)) return;
+  if (typeof value !== "object" || seen.has(value)) {
+    throw new TypeError(`HTTP JSON request body contains an unsupported value at ${path}.`);
+  }
+  if (!Array.isArray(value) && !isPlainObject(value)) {
+    throw new TypeError(`HTTP JSON request body contains a non-JSON object at ${path}.`);
+  }
+  if (Object.getOwnPropertySymbols(value).length) {
+    throw new TypeError(`HTTP JSON request body contains symbol keys at ${path}.`);
+  }
+  seen.add(value);
+  for (const key of Object.keys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !Object.hasOwn(descriptor, "value")) {
+      throw new TypeError(`HTTP JSON request body contains an accessor at ${path}.`);
+    }
+    assertJsonBody(descriptor.value, `${path}.${key}`, seen);
+  }
+  seen.delete(value);
+}
+
 async function readBoundedBody(response, maxBytes) {
   if (!response.body) return "";
   const reader = response.body.getReader();
@@ -49,6 +73,7 @@ export class HttpJsonTransportAdapter {
     allowedMethods = ["GET"],
     timeoutMs = 10000,
     maxResponseBytes = 1024 * 1024,
+    maxRequestBytes = 1024 * 1024,
     fetchImpl = globalThis.fetch
   } = {}) {
     if (!Array.isArray(allowedHosts) || allowedHosts.length === 0 ||
@@ -68,6 +93,10 @@ export class HttpJsonTransportAdapter {
         maxResponseBytes > 10 * 1024 * 1024) {
       throw new TypeError("maxResponseBytes must be an integer from 1 to 10485760.");
     }
+    if (!Number.isInteger(maxRequestBytes) || maxRequestBytes < 1 ||
+        maxRequestBytes > 10 * 1024 * 1024) {
+      throw new TypeError("maxRequestBytes must be an integer from 1 to 10485760.");
+    }
     if (typeof fetchImpl !== "function") {
       throw new TypeError("A Fetch-compatible implementation is required.");
     }
@@ -76,6 +105,7 @@ export class HttpJsonTransportAdapter {
     this.allowedMethods = new Set(allowedMethods);
     this.timeoutMs = timeoutMs;
     this.maxResponseBytes = maxResponseBytes;
+    this.maxRequestBytes = maxRequestBytes;
     this.fetchImpl = fetchImpl;
 
     for (const method of ["validateConfig", "connect", "invoke", "health", "close"]) {
@@ -123,8 +153,25 @@ export class HttpJsonTransportAdapter {
         request.path.includes("#")) {
       throw new TypeError("HTTP request path must be a same-origin absolute path.");
     }
-    if (request.body !== undefined || request.headers !== undefined) {
-      throw new TypeError("Per-request bodies and headers are not supported by this adapter.");
+    if (request.headers !== undefined) {
+      throw new TypeError("Per-request headers are not supported by this adapter.");
+    }
+    const bodyAllowed = ["POST", "PUT", "PATCH"].includes(method);
+    if (request.body !== undefined && !bodyAllowed) {
+      throw new TypeError("JSON request bodies are supported only for POST, PUT, and PATCH.");
+    }
+    let serializedBody;
+    if (request.body !== undefined) {
+      if (!isPlainObject(request.body) && !Array.isArray(request.body)) {
+        throw new TypeError("HTTP JSON request body must be an object or array.");
+      }
+      assertJsonBody(request.body);
+      serializedBody = JSON.stringify(request.body);
+      if (new TextEncoder().encode(serializedBody).byteLength > this.maxRequestBytes) {
+        const error = new Error("HTTP request body exceeded the configured size limit.");
+        error.code = "HTTP_REQUEST_TOO_LARGE";
+        throw error;
+      }
     }
 
     const baseUrl = new URL(channel.baseUrl);
@@ -135,9 +182,12 @@ export class HttpJsonTransportAdapter {
 
     let response;
     try {
+      const headers = { accept: "application/json" };
+      if (serializedBody !== undefined) headers["content-type"] = "application/json";
       response = await this.fetchImpl(target, {
         method,
-        headers: { accept: "application/json" },
+        headers,
+        ...(serializedBody !== undefined ? { body: serializedBody } : {}),
         redirect: "manual",
         signal: AbortSignal.timeout(this.timeoutMs)
       });

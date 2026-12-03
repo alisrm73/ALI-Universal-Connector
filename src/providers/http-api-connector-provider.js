@@ -29,11 +29,11 @@ function validateServers(servers) {
       if (!operation || typeof operation !== "object" || Array.isArray(operation) ||
           typeof operation.name !== "string" || !OPERATION_ID.test(operation.name) ||
           operationNames.has(operation.name) ||
-          !["GET", "HEAD"].includes(operation.method) ||
+          !["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(operation.method) ||
           typeof operation.path !== "string" || !operation.path.startsWith("/") ||
           operation.path.startsWith("//") || operation.path.includes("\\") ||
           operation.path.includes("#") || operation.path.includes("\0")) {
-        throw new TypeError("HTTP API operations must have unique names, GET/HEAD methods, and safe absolute paths.");
+        throw new TypeError("HTTP API operations must have unique names, supported methods, and safe absolute paths.");
       }
       operationNames.add(operation.name);
       for (const field of ["pathParams", "queryParams"]) {
@@ -43,6 +43,15 @@ function validateServers(servers) {
              new Set(operation[field]).size !== operation[field].length)) {
           throw new TypeError(`HTTP API operation ${operation.name} has invalid ${field}.`);
         }
+      }
+      if (operation.bodyParam !== undefined &&
+          (typeof operation.bodyParam !== "string" || !PARAMETER_NAME.test(operation.bodyParam) ||
+           ["GET", "HEAD", "DELETE"].includes(operation.method) ||
+           operation.pathParams?.includes(operation.bodyParam) ||
+           operation.queryParams?.includes(operation.bodyParam) ||
+           operation.inputSchema?.type !== "object" ||
+           !["object", "array"].includes(operation.inputSchema.properties?.[operation.bodyParam]?.type))) {
+        throw new TypeError(`HTTP API operation ${operation.name} has an invalid bodyParam; it must reference an object/array property in inputSchema.`);
       }
       if (operation.pathParams?.some(name => !operation.path.includes(`{${name}}`))) {
         throw new TypeError(`HTTP API operation ${operation.name} declares a path parameter absent from its path template.`);
@@ -63,8 +72,9 @@ function scalar(value, label) {
 }
 
 /**
- * Builds read-only connectors from explicit HTTP JSON API descriptions.
- * The HTTP transport owns HTTPS host allowlisting and response limits.
+ * Builds connectors from explicit HTTP JSON API descriptions.
+ * Mutating methods are always classified as write/admin and remain approval-gated.
+ * The HTTP transport owns HTTPS host allowlisting and request/response limits.
  */
 export class HttpApiConnectorProvider {
   #transportManager;
@@ -97,8 +107,11 @@ export class HttpApiConnectorProvider {
         const handlers = {};
 
         for (const operation of api.operations) {
+          const access = ["GET", "HEAD"].includes(operation.method)
+            ? "read"
+            : operation.method === "DELETE" ? "admin" : "write";
           operations[operation.name] = {
-            access: "read",
+            access,
             inputSchema: operation.inputSchema ?? { type: "object", additionalProperties: false },
             ...(operation.outputSchema ? { outputSchema: operation.outputSchema } : {}),
             ...(operation.description ? { description: operation.description } : {})
@@ -116,9 +129,18 @@ export class HttpApiConnectorProvider {
             }
             const suffix = query.toString();
             if (suffix) path += (path.includes("?") ? "&" : "?") + suffix;
+            let body;
+            if (operation.bodyParam !== undefined && Object.hasOwn(input, operation.bodyParam)) {
+              body = input[operation.bodyParam];
+              if ((body === null || typeof body !== "object") ||
+                  (!Array.isArray(body) && Object.getPrototypeOf(body) !== Object.prototype)) {
+                throw new TypeError(`HTTP API body parameter ${operation.bodyParam} must be an object or array.`);
+              }
+            }
             return context.invokeTransport(channelId, {
               method: operation.method,
-              path
+              path,
+              ...(body !== undefined ? { body } : {})
             });
           };
         }

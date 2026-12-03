@@ -18,11 +18,11 @@ Call `provider.close()` when the provider session is no longer needed. Closing i
 
 `HttpApiConnectorProvider` accepts explicitly described APIs. Each API definition contains a connector identity, an HTTP transport config, and operation definitions.
 
-Operations currently support `GET` and `HEAD` only and are always classified as `read`. A path may contain named placeholders such as `/items/{itemId}`; list those names in `pathParams`. Optional `queryParams` select input fields to encode into the query string. Path and query values must be scalar strings, numbers, or booleans.
+Operations support `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, and `DELETE`. GET/HEAD are classified as `read`; POST/PUT/PATCH are classified as `write`; DELETE is classified as `admin`. The classification is fixed by method and cannot be lowered by an API definition. A path may contain named placeholders such as `/items/{itemId}`; list those names in `pathParams`. Optional `queryParams` select input fields to encode into the query string. Path and query values must be scalar strings, numbers, or booleans. For POST/PUT/PATCH, optional `bodyParam` names one validated input property whose object/array value becomes the JSON request body.
 
-The provider delegates requests through the HTTP transport's internal invocation context. The transport continues to enforce HTTPS, host allowlisting, same-origin paths, redirect rejection, JSON response validation, timeouts, and response-size limits.
+The provider delegates requests through the HTTP transport's internal invocation context. The transport continues to enforce HTTPS, host allowlisting, same-origin paths, redirect rejection, JSON response validation, timeouts, and bounded request/response sizes. JSON request bodies are accepted only for POST/PUT/PATCH, are limited by `maxRequestBytes`, and use a fixed `application/json` content type. Arbitrary per-request headers are not supported.
 
-This initial API provider is intentionally read-only. It does not claim support for authenticated account APIs, arbitrary request headers, request bodies, or mutating HTTP methods. Those require a separately reviewed authentication and request-body contract.
+All write/admin operations still require an explicit principal grant and per-invocation approval from `ConnectorManager`. The HTTP provider does not implement authenticated account APIs or credential acquisition; those remain outside this milestone.
 
 ## Common discovery lifecycle
 
