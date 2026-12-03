@@ -102,7 +102,13 @@ export class McpStdioTransportAdapter {
         toolMap.set(tool.name, Object.freeze({
           name: tool.name,
           description: typeof tool.description === "string" ? tool.description : "",
-          inputSchema: structuredClone(tool.inputSchema)
+          inputSchema: structuredClone(tool.inputSchema),
+          annotations: isPlainObject(tool.annotations) ? {
+            ...(typeof tool.annotations.readOnlyHint === "boolean" ? { readOnlyHint: tool.annotations.readOnlyHint } : {}),
+            ...(typeof tool.annotations.destructiveHint === "boolean" ? { destructiveHint: tool.annotations.destructiveHint } : {}),
+            ...(typeof tool.annotations.idempotentHint === "boolean" ? { idempotentHint: tool.annotations.idempotentHint } : {}),
+            ...(typeof tool.annotations.openWorldHint === "boolean" ? { openWorldHint: tool.annotations.openWorldHint } : {})
+          } : {}
         }));
       }
 
