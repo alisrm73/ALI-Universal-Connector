@@ -14,6 +14,27 @@ The universal connector supports explicitly configured provider implementations.
 
 Call `provider.close()` when the provider session is no longer needed. Closing it invalidates the discovered handlers.
 
+### Explicit access overrides for MCP servers without annotations
+
+Some MCP servers do not publish tool annotations. In that case, tools still default to `write` so missing metadata never silently grants read-only treatment. A trusted server definition may provide an optional top-level `accessOverrides` map keyed by exact tool name, with values `read`, `write`, or `admin`. This is intended for integrations whose tool behavior has been reviewed independently of the MCP metadata.
+
+```js
+{
+  id: "local.tools",
+  name: "Local tools",
+  version: "1.0.0",
+  config: { command: "node", args: ["/opt/tools/server.js"], cwd: "/opt/tools" },
+  accessOverrides: {
+    listItems: "read",
+    inspectItem: "read",
+    updateItem: "write"
+  }
+}
+```
+
+Overrides must reference tools actually returned by discovery; unknown names and invalid access values fail discovery/configuration rather than being ignored. An explicit MCP `destructiveHint: true` remains `admin` even if an override attempts to lower it. All non-overridden tools retain annotation-based classification and the safe default of `write`. This setting classifies operations; it does not automatically grant them. Every operation still requires a principal permission grant, and write/admin calls still require successful per-call approval.
+
+
 ## HTTP JSON API provider
 
 `HttpApiConnectorProvider` accepts explicitly described APIs. Each API definition contains a connector identity, an HTTP transport config, and operation definitions.
