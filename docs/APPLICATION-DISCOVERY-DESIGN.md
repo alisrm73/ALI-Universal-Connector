@@ -171,3 +171,12 @@ The skipped live tests are an external rate-limit limitation, not test failures.
 - Tests verify no configuration details leak into candidate metadata, approval is required, invalid records are rejected, and returned configuration copies cannot mutate source state.
 
 This source discovers configured integration candidates, not arbitrary installed applications. Android package enumeration remains a separate future host adapter.
+
+
+### CI verification — PR #30
+
+- Pull request: https://github.com/alisrm73/ALI-Universal-Connector/pull/30
+- GitHub Actions run: `47115786702` (Connector Tests, run 206)
+- Unit tests: 133 passed, 0 failed.
+- Live integration tests: 5 passed, 0 failed, 0 skipped.
+- Pull request merged by squash; merge commit: `5f0789ac0f88603348e3f0a4820930e9c36b851b`.
