@@ -1,6 +1,13 @@
-const PACKAGE_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+$/;
+const PACKAGE_SEGMENT_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
 const MAX_PACKAGES = 500;
 const MAX_INTENT_ACTIONS = 32;
+
+function isValidPackageName(value) {
+  return typeof value === "string"
+    && value.length <= 255
+    && value.split(".").length >= 2
+    && value.split(".").every(segment => PACKAGE_SEGMENT_PATTERN.test(segment));
+}
 
 function requireText(value, label, maxLength, { optional = false } = {}) {
   if (optional && value === undefined) return;
@@ -49,7 +56,7 @@ export class AndroidPackageDiscoverySource {
       }
 
       requireText(application.packageName, "Android packageName", 255);
-      if (!PACKAGE_NAME_PATTERN.test(application.packageName)) {
+      if (!isValidPackageName(application.packageName)) {
         throw new TypeError("Android packageName is not a valid Java package identifier.");
       }
       if (seen.has(application.packageName)) {
