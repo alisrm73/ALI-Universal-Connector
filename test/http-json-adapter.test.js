@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { HttpJsonTransportAdapter } from "../src/index.js";
 
-function jsonResponse(value, status = 200, headers = {}) {
+function jsonResponse(value, { status = 200, headers = {} } = {}) {
   return new Response(JSON.stringify(value), {
     status,
     headers: { "content-type": "application/json; charset=utf-8", ...headers }
@@ -97,15 +97,15 @@ test("reports HTTP status failures without exposing response bodies", async () =
 });
 
 test("marks only explicit GitHub exhausted-rate-limit responses as rate limited", async () => {
-  const limited = createAdapter(async () => jsonResponse({}, 403, {
-    "x-ratelimit-remaining": "0"
+  const limited = createAdapter(async () => jsonResponse({}, {
+    status: 403, headers: { "x-ratelimit-remaining": "0" }
   }));
   const channel = await limited.connect({ baseUrl: "https://api.github.com" });
   await assert.rejects(limited.invoke(channel, { method: "GET", path: "/" }), error =>
     error.code === "HTTP_STATUS_ERROR" && error.rateLimited === true);
 
-  const forbidden = createAdapter(async () => jsonResponse({}, 403, {
-    "x-ratelimit-remaining": "12"
+  const forbidden = createAdapter(async () => jsonResponse({}, {
+    status: 403, headers: { "x-ratelimit-remaining": "12" }
   }));
   const forbiddenChannel = await forbidden.connect({ baseUrl: "https://api.github.com" });
   await assert.rejects(forbidden.invoke(forbiddenChannel, { method: "GET", path: "/" }), error =>
@@ -122,4 +122,73 @@ test("health checks the configured endpoint and close is safe", async () => {
   assert.deepEqual(await adapter.health(channel), { connected: true });
   await adapter.close(channel);
   assert.equal(requests, 1);
+});
+
+test("requires an explicit valid lowercase host allowlist", () => {
+  assert.throws(() => new HttpJsonTransportAdapter(), /allowlisted/);
+  assert.throws(() => new HttpJsonTransportAdapter({ allowedHosts: ["API.GITHUB.COM"] }), /allowlisted/);
+  assert.throws(() => new HttpJsonTransportAdapter({ allowedHosts: ["api.github.com/path"] }), /allowlisted/);
+});
+
+test("rejects invalid method, timeout, response-size and fetch configuration", () => {
+  assert.throws(() => new HttpJsonTransportAdapter({
+    allowedHosts: ["api.github.com"], allowedMethods: ["TRACE"]
+  }), /methods/);
+  assert.throws(() => new HttpJsonTransportAdapter({
+    allowedHosts: ["api.github.com"], timeoutMs: 0
+  }), /timeoutMs/);
+  assert.throws(() => new HttpJsonTransportAdapter({
+    allowedHosts: ["api.github.com"], maxResponseBytes: 0
+  }), /maxResponseBytes/);
+  assert.throws(() => new HttpJsonTransportAdapter({
+    allowedHosts: ["api.github.com"], fetchImpl: null
+  }), /Fetch-compatible/);
+});
+
+test("connects only to the validated origin and normalizes its root URL", async () => {
+  const adapter = createAdapter(async () => jsonResponse({}));
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  assert.deepEqual(channel, { baseUrl: "https://api.github.com/" });
+  await assert.rejects(adapter.connect({ baseUrl: "http://api.github.com" }), /invalid/);
+});
+
+test("rejects unsafe paths without making a network request", async () => {
+  let requests = 0;
+  const adapter = createAdapter(async () => {
+    requests += 1;
+    return jsonResponse({});
+  });
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  for (const path of ["relative", "//evil.example/path", "/bad\\path", "/bad\0path", "/path#fragment"]) {
+    await assert.rejects(adapter.invoke(channel, { method: "GET", path }));
+  }
+  assert.equal(requests, 0);
+});
+
+test("rejects URL query strings and fragments in transport configuration", () => {
+  const adapter = createAdapter(async () => jsonResponse({}));
+  assert.equal(adapter.validateConfig({ baseUrl: "https://api.github.com/?token=x" }), false);
+  assert.equal(adapter.validateConfig({ baseUrl: "https://api.github.com/#fragment" }), false);
+});
+
+test("returns null for allowed HEAD and HTTP 204 responses", async () => {
+  const head = createAdapter(async () => new Response(null, { status: 200 }), {
+    allowedMethods: ["GET", "HEAD"]
+  });
+  const headChannel = await head.connect({ baseUrl: "https://api.github.com" });
+  assert.equal(await head.invoke(headChannel, { method: "HEAD", path: "/resource" }), null);
+
+  const noContent = createAdapter(async () => new Response(null, { status: 204 }));
+  const noContentChannel = await noContent.connect({ baseUrl: "https://api.github.com" });
+  assert.equal(await noContent.invoke(noContentChannel, { method: "GET", path: "/empty" }), null);
+});
+
+test("maps fetch failures to a safe transport error", async () => {
+  const adapter = createAdapter(async () => {
+    throw new Error("private network detail");
+  });
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  await assert.rejects(adapter.invoke(channel, { method: "GET", path: "/offline" }), error =>
+    error.code === "HTTP_TRANSPORT_ERROR" &&
+    !error.message.includes("private network detail"));
 });
