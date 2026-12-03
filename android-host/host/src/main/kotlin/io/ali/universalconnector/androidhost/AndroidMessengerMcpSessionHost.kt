@@ -16,6 +16,7 @@ import android.os.RemoteException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -227,8 +228,11 @@ class AndroidMessengerMcpSessionHost(
                 ?: throw IllegalStateException("Android MCP service is not connected.")
             val latch = CountDownLatch(1)
             val response = VolatileBox<Bundle?>(null)
+            val requestId = UUID.randomUUID().toString()
             val replyMessenger = Messenger(Handler(Looper.getMainLooper()) { message ->
-                if (message.what == RESPONSE_MESSAGE) {
+                if (message.what == RESPONSE_MESSAGE &&
+                    message.data.getString(KEY_REQUEST_ID) == requestId
+                ) {
                     response.value = Bundle(message.data)
                     latch.countDown()
                 }
@@ -240,6 +244,7 @@ class AndroidMessengerMcpSessionHost(
             }
             val message = Message.obtain(null, REQUEST_MESSAGE)
             message.data = Bundle().apply {
+                putString(KEY_REQUEST_ID, requestId)
                 putString(KEY_ACTION, action)
                 putString(KEY_SERVER_ID, serverId)
                 putString(KEY_PROTOCOL, protocol)
@@ -287,6 +292,7 @@ class AndroidMessengerMcpSessionHost(
         const val ACTION_CLOSE = "close"
         const val REQUEST_MESSAGE = 1
         const val RESPONSE_MESSAGE = 2
+        const val KEY_REQUEST_ID = "requestId"
         const val KEY_ACTION = "action"
         const val KEY_SERVER_ID = "serverId"
         const val KEY_PROTOCOL = "protocol"
