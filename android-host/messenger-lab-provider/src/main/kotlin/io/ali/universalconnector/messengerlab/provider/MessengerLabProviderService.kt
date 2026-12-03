@@ -11,12 +11,21 @@ class MessengerLabProviderService : AliUniversalConnectorMcpService() {
     override fun isTrustedConnector(callingUid: Int): Boolean {
         val packages = packageManager.getPackagesForUid(callingUid) ?: return false
         if (HOST_PACKAGE !in packages) return false
-        val ownCertificate = signingCertificateDigest(packageName) ?: return false
-        return packageManager.hasSigningCertificate(
-            HOST_PACKAGE,
-            ownCertificate,
-            PackageManager.CERT_INPUT_SHA256
-        )
+        val ownCertificateDigest = signingCertificateDigest(packageName) ?: return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            packageManager.hasSigningCertificate(
+                HOST_PACKAGE,
+                ownCertificateDigest,
+                PackageManager.CERT_INPUT_SHA256
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(HOST_PACKAGE, PackageManager.GET_SIGNATURES)
+                .signatures.orEmpty().any {
+                    MessageDigest.getInstance("SHA-256").digest(it.toByteArray())
+                        .contentEquals(ownCertificateDigest)
+                }
+        }
     }
 
     override fun isOperationAuthorized(
@@ -51,11 +60,14 @@ class MessengerLabProviderService : AliUniversalConnectorMcpService() {
     override fun onCloseMcpSession(callingUid: Int, serverId: String, sessionId: String) = Unit
 
     private fun signingCertificateDigest(packageName: String): ByteArray? = try {
-        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             packageManager.getPackageInfo(
                 packageName,
                 PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
             )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
         } else {
             @Suppress("DEPRECATION")
             packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
