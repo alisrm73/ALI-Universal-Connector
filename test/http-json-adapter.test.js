@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { HttpJsonTransportAdapter } from "../src/index.js";
 
-function jsonResponse(value, status = 200, headers = {}) {
+function jsonResponse(value, { status = 200, headers = {} } = {}) {
   return new Response(JSON.stringify(value), {
     status,
     headers: { "content-type": "application/json; charset=utf-8", ...headers }
@@ -97,15 +97,15 @@ test("reports HTTP status failures without exposing response bodies", async () =
 });
 
 test("marks only explicit GitHub exhausted-rate-limit responses as rate limited", async () => {
-  const limited = createAdapter(async () => jsonResponse({}, 403, {
-    "x-ratelimit-remaining": "0"
+  const limited = createAdapter(async () => jsonResponse({}, {
+    status: 403, headers: { "x-ratelimit-remaining": "0" }
   }));
   const channel = await limited.connect({ baseUrl: "https://api.github.com" });
   await assert.rejects(limited.invoke(channel, { method: "GET", path: "/" }), error =>
     error.code === "HTTP_STATUS_ERROR" && error.rateLimited === true);
 
-  const forbidden = createAdapter(async () => jsonResponse({}, 403, {
-    "x-ratelimit-remaining": "12"
+  const forbidden = createAdapter(async () => jsonResponse({}, {
+    status: 403, headers: { "x-ratelimit-remaining": "12" }
   }));
   const forbiddenChannel = await forbidden.connect({ baseUrl: "https://api.github.com" });
   await assert.rejects(forbidden.invoke(forbiddenChannel, { method: "GET", path: "/" }), error =>
@@ -124,11 +124,13 @@ test("health checks the configured endpoint and close is safe", async () => {
   assert.equal(requests, 1);
 });
 
-test("rejects malformed allowlists and invalid adapter limits", () => {
+test("requires an explicit valid lowercase host allowlist", () => {
   assert.throws(() => new HttpJsonTransportAdapter(), /allowlisted/);
-  assert.throws(() => new HttpJsonTransportAdapter({
-    allowedHosts: ["API.GITHUB.COM"]
-  }), /allowlisted/);
+  assert.throws(() => new HttpJsonTransportAdapter({ allowedHosts: ["API.GITHUB.COM"] }), /allowlisted/);
+  assert.throws(() => new HttpJsonTransportAdapter({ allowedHosts: ["api.github.com/path"] }), /allowlisted/);
+});
+
+test("rejects invalid method, timeout, response-size and fetch configuration", () => {
   assert.throws(() => new HttpJsonTransportAdapter({
     allowedHosts: ["api.github.com"], allowedMethods: ["TRACE"]
   }), /methods/);
@@ -141,6 +143,26 @@ test("rejects malformed allowlists and invalid adapter limits", () => {
   assert.throws(() => new HttpJsonTransportAdapter({
     allowedHosts: ["api.github.com"], fetchImpl: null
   }), /Fetch-compatible/);
+});
+
+test("connects only to the validated origin and normalizes its root URL", async () => {
+  const adapter = createAdapter(async () => jsonResponse({}));
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  assert.deepEqual(channel, { baseUrl: "https://api.github.com/" });
+  await assert.rejects(adapter.connect({ baseUrl: "http://api.github.com" }), /invalid/);
+});
+
+test("rejects unsafe paths without making a network request", async () => {
+  let requests = 0;
+  const adapter = createAdapter(async () => {
+    requests += 1;
+    return jsonResponse({});
+  });
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  for (const path of ["relative", "//evil.example/path", "/bad\\path", "/bad\0path", "/path#fragment"]) {
+    await assert.rejects(adapter.invoke(channel, { method: "GET", path }));
+  }
+  assert.equal(requests, 0);
 });
 
 test("rejects URL query strings and fragments in transport configuration", () => {
