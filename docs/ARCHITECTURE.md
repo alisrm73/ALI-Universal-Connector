@@ -9,6 +9,7 @@ Build a standalone, modular layer that connects ALI products to external applica
 - Read operations require an explicit permission grant.
 - Write operations require both an explicit permission grant and per-call approval.
 - Dependency-free Node.js runtime; tests use the built-in Node test runner.
+- Optional per-operation input/output schemas are validated at registration and enforced by the connector manager using a bounded, dependency-free JSON-schema subset.
 
 ## Adapter contract
 Each adapter declares a stable connector ID, display name and version; its supported operations; the access level of each operation (read or write); and a handler for each declared operation. Adapters must not receive broader permissions than the operations granted to them. New integrations are added as separate adapters rather than hard-coded into the core.
