@@ -1,0 +1,109 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { HttpJsonTransportAdapter } from "../src/index.js";
+
+function jsonResponse(value, status = 200) {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8" }
+  });
+}
+
+function createAdapter(fetchImpl, options = {}) {
+  return new HttpJsonTransportAdapter({
+    allowedHosts: ["api.github.com"],
+    fetchImpl,
+    ...options
+  });
+}
+
+test("accepts only HTTPS configurations for explicitly allowlisted hosts", async () => {
+  const adapter = createAdapter(async () => jsonResponse({}));
+  assert.equal(await adapter.validateConfig({ baseUrl: "https://api.github.com" }), true);
+  assert.equal(await adapter.validateConfig({ baseUrl: "http://api.github.com" }), false);
+  assert.equal(await adapter.validateConfig({ baseUrl: "https://example.com" }), false);
+  assert.equal(await adapter.validateConfig({ baseUrl: "https://user:pass@api.github.com" }), false);
+  assert.equal(await adapter.validateConfig({ baseUrl: "https://api.github.com/path" }), false);
+});
+
+test("performs an allowlisted JSON GET and returns parsed data", async () => {
+  let called;
+  const adapter = createAdapter(async (url, options) => {
+    called = { url: url.toString(), options };
+    return jsonResponse({ ok: true });
+  });
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  assert.deepEqual(await adapter.invoke(channel, { method: "GET", path: "/repos/nodejs/node" }), { ok: true });
+  assert.equal(called.url, "https://api.github.com/repos/nodejs/node");
+  assert.equal(called.options.method, "GET");
+  assert.equal(called.options.redirect, "manual");
+  assert.equal(called.options.headers.accept, "application/json");
+});
+
+test("rejects unapproved methods, absolute paths, headers and request bodies", async () => {
+  const adapter = createAdapter(async () => jsonResponse({}));
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  await assert.rejects(adapter.invoke(channel, { method: "POST", path: "/repos" }), /not allowlisted/);
+  await assert.rejects(adapter.invoke(channel, { method: "GET", path: "https://example.com/" }), /path/);
+  await assert.rejects(adapter.invoke(channel, { method: "GET", path: "//example.com/" }), /path/);
+  await assert.rejects(adapter.invoke(channel, { method: "GET", path: "/", headers: { authorization: "x" } }), /headers/);
+  await assert.rejects(adapter.invoke(channel, { method: "GET", path: "/", body: "{}" }), /bodies/);
+});
+
+test("rejects redirects instead of following them", async () => {
+  const adapter = createAdapter(async () => new Response(null, {
+    status: 302,
+    headers: { location: "https://example.com/" }
+  }));
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  await assert.rejects(adapter.invoke(channel, { method: "GET", path: "/" }), error =>
+    error.code === "HTTP_REDIRECT_REJECTED");
+});
+
+test("rejects non-JSON and invalid JSON responses", async () => {
+  const nonJson = createAdapter(async () => new Response("html", {
+    headers: { "content-type": "text/html" }
+  }));
+  const channel = await nonJson.connect({ baseUrl: "https://api.github.com" });
+  await assert.rejects(nonJson.invoke(channel, { method: "GET", path: "/" }), error =>
+    error.code === "HTTP_CONTENT_TYPE_INVALID");
+
+  const invalidJson = createAdapter(async () => new Response("{", {
+    headers: { "content-type": "application/json" }
+  }));
+  const invalidChannel = await invalidJson.connect({ baseUrl: "https://api.github.com" });
+  await assert.rejects(invalidJson.invoke(invalidChannel, { method: "GET", path: "/" }), error =>
+    error.code === "HTTP_JSON_INVALID");
+});
+
+test("enforces the response size limit while reading the body", async () => {
+  const adapter = createAdapter(async () => jsonResponse({ message: "too large" }), {
+    maxResponseBytes: 4
+  });
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  await assert.rejects(adapter.invoke(channel, { method: "GET", path: "/" }), error =>
+    error.code === "HTTP_RESPONSE_TOO_LARGE");
+});
+
+test("reports HTTP status failures without exposing response bodies", async () => {
+  const adapter = createAdapter(async () => new Response("private response details", {
+    status: 404,
+    headers: { "content-type": "application/json" }
+  }));
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  await assert.rejects(adapter.invoke(channel, { method: "GET", path: "/" }), error =>
+    error.code === "HTTP_STATUS_ERROR" && error.status === 404 &&
+    !error.message.includes("private response details"));
+});
+
+test("health checks the configured endpoint and close is safe", async () => {
+  let requests = 0;
+  const adapter = createAdapter(async () => {
+    requests += 1;
+    return jsonResponse({ current_user_url: "https://api.github.com/user" });
+  });
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  assert.deepEqual(await adapter.health(channel), { connected: true });
+  await adapter.close(channel);
+  assert.equal(requests, 1);
+});
