@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   McpStreamableHttpTransportAdapter,
+  McpStreamableHttpConnectorProvider,
   TransportRegistry,
   TransportManager
 } from "../src/index.js";
@@ -117,7 +118,7 @@ test("MCP Streamable HTTP adapter rejects undeclared tools and malformed request
       adapter.invoke(channel, { toolName: "not_declared", arguments: {} }),
       /not declared/
     );
-    assert.throws(() => adapter.invoke(channel, { toolName: "echo", arguments: [] }), /JSON arguments/);
+    await assert.rejects(adapter.invoke(channel, { toolName: "echo", arguments: [] }), /JSON arguments/);
   } finally {
     await adapter.close(channel);
   }
@@ -141,4 +142,35 @@ test("MCP Streamable HTTP response guard rejects oversized messages", async () =
     /message-size limit/
   );
   assert.equal(calls, 1);
+});
+
+test("remote MCP provider reuses connector discovery with an explicit transport", async () => {
+  const adapter = new McpStreamableHttpTransportAdapter({
+    allowedHosts: ["mcp.example.test"],
+    fetchImpl: fakeMcpFetch()
+  });
+  const registry = new TransportRegistry();
+  registry.register("mcp.streamable-http", adapter);
+  const transportManager = new TransportManager({ registry });
+  const provider = new McpStreamableHttpConnectorProvider({
+    transportManager,
+    servers: [{
+      id: "remote.docs",
+      name: "Remote Docs",
+      version: "1.0.0",
+      config: { url: endpoint }
+    }]
+  });
+  try {
+    assert.deepEqual(await provider.discover(), [{
+      id: "remote.docs",
+      name: "Remote Docs",
+      version: "1.0.0"
+    }]);
+    const definition = await provider.load("remote.docs");
+    assert.equal(definition.manifest.operations.echo.access, "read");
+    assert.equal(typeof definition.handlers.echo, "function");
+  } finally {
+    await provider.close();
+  }
 });
