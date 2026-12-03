@@ -1,6 +1,6 @@
 # Universal Connector Contract v1
 ## Status
-Implemented foundation, merged into `main` on 2026-12-03 (merge commit `584279eb667c53a064d6a21e9cd3d7ce48f811d4`).
+Implemented connector foundation and operation schema validation, merged into `main` on 2026-12-03 (latest merge commit `3c0f7cc51aa00fbad7bdb8e0118c13c4b9fbea2d`).
 This document defines the boundary between the connector core, transport adapters, application connectors, and the permission system. The connector core and transport lifecycle foundation described below are implemented; production integrations and the remaining gaps in Section 12 are not claimed as complete.
 
 ## 1. Design goals
@@ -146,4 +146,8 @@ The current foundation supports an in-memory connector registry, separate `read`
 - Declared output schemas are enforced after handler completion and before results are returned.
 - Schema failures use error code `SCHEMA_VALIDATION_FAILED` and do not include the rejected payload.
 - Schemas remain optional for backwards compatibility; they are required for production connector certification.
-- Verification is pending the dedicated GitHub Actions run for `feat/operation-schema-validation`.
+- Dedicated GitHub Actions run: [47009613438](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47009613438) — completed successfully on Node.js 20; the test-suite step and all job steps passed.
+- Merged pull request: [#2](https://github.com/alisrm73/ALI-Universal-Connector/pull/2).
+- Merge commit: `3c0f7cc51aa00fbad7bdb8e0118c13c4b9fbea2d`.
+- Tested head commit: `dbaf5f49e2f1d6d7715d3693b69174d81946dd83`.
+- No APK was built, generated, or attached.
