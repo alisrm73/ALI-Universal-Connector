@@ -1,0 +1,187 @@
+const MAX_TOOLS = 256;
+const MAX_MESSAGE_BYTES = 2 * 1024 * 1024;
+const TOOL_NAME = /^[a-z][a-zA-Z0-9._-]{0,119}$/;
+
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" &&
+    !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+}
+
+/**
+ * Android-host MCP transport.
+ *
+ * The Android host supplies exchange(), which routes one JSON-RPC request to an
+ * already-authorized application integration endpoint and returns its response.
+ * This adapter never starts processes, invokes shell commands, or discovers
+ * arbitrary endpoints. Android service binding and user authorization remain
+ * responsibilities of the native host.
+ */
+export class AndroidHostMcpTransportAdapter {
+  constructor({ exchange, maxTools = 64, requestTimeoutMs = 15000 } = {}) {
+    if (typeof exchange !== "function") {
+      throw new TypeError("An Android host exchange callback is required.");
+    }
+    if (!Number.isInteger(maxTools) || maxTools < 1 || maxTools > MAX_TOOLS) {
+      throw new TypeError("maxTools must be an integer from 1 to 256.");
+    }
+    if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 100 || requestTimeoutMs > 120000) {
+      throw new TypeError("requestTimeoutMs must be an integer from 100 to 120000.");
+    }
+    this.exchange = exchange;
+    this.maxTools = maxTools;
+    this.requestTimeoutMs = requestTimeoutMs;
+    for (const method of ["validateConfig", "connect", "describe", "invoke", "health", "close"]) {
+      this[method] = this[method].bind(this);
+    }
+  }
+
+  validateConfig(config) {
+    return isPlainObject(config) &&
+      typeof config.serverId === "string" &&
+      /^[a-z0-9][a-z0-9._-]{1,127}$/.test(config.serverId) &&
+      (config.protocol === undefined || ["mcp", "ali-qx"].includes(config.protocol));
+  }
+
+  async #request(channel, method, params = {}) {
+    if (channel.closed) throw new Error("Android MCP channel is closed.");
+    const id = channel.nextId++;
+    const request = { jsonrpc: "2.0", id, method, params };
+    if (Buffer.byteLength(JSON.stringify(request), "utf8") > MAX_MESSAGE_BYTES) {
+      throw new Error("Android MCP request exceeds the 2 MiB limit.");
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.requestTimeoutMs);
+    try {
+      const response = await this.exchange({
+        serverId: channel.serverId,
+        request,
+        signal: controller.signal
+      });
+      if (!isPlainObject(response) || response.jsonrpc !== "2.0" || response.id !== id) {
+        throw new Error("Android host returned an invalid JSON-RPC response.");
+      }
+      if (isPlainObject(response.error)) {
+        throw new Error(typeof response.error.message === "string"
+          ? response.error.message : "Android MCP request failed.");
+      }
+      if (!isPlainObject(response.result)) {
+        throw new Error("Android MCP response is missing a valid result.");
+      }
+      if (Buffer.byteLength(JSON.stringify(response), "utf8") > MAX_MESSAGE_BYTES) {
+        throw new Error("Android MCP response exceeds the 2 MiB limit.");
+      }
+      return response.result;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async connect(config) {
+    if (!this.validateConfig(config)) {
+      throw new TypeError("Android MCP configuration requires a valid, pre-authorized serverId.");
+    }
+    const channel = {
+      serverId: config.serverId,
+      protocol: config.protocol ?? "mcp",
+      nextId: 1,
+      closed: false,
+      tools: new Map(),
+      serverInfo: null
+    };
+
+    try {
+      if (channel.protocol === "ali-qx") {
+        const meta = {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientCapabilities": {}
+        };
+        const discovery = await this.#request(channel, "server/discover", { _meta: meta });
+        if (discovery.resultType !== "complete" ||
+            !Array.isArray(discovery.supportedVersions) ||
+            !discovery.supportedVersions.includes("2026-07-28")) {
+          throw new Error("Android ALI-QX endpoint does not support protocol 2026-07-28.");
+        }
+        channel.serverInfo = discovery._meta?.["io.modelcontextprotocol/serverInfo"] ?? null;
+        const listed = await this.#request(channel, "tools/list", { _meta: meta });
+        this.#setTools(channel, listed.tools);
+      } else {
+        const initialized = await this.#request(channel, "initialize", {
+          protocolVersion: "2025-11-25",
+          capabilities: {},
+          clientInfo: { name: "ali-universal-connector-android-host", version: "0.1.0" }
+        });
+        if (typeof initialized.protocolVersion !== "string" || !isPlainObject(initialized.capabilities)) {
+          throw new Error("Android MCP endpoint returned an invalid initialize result.");
+        }
+        channel.protocolVersion = initialized.protocolVersion;
+        channel.serverInfo = initialized.serverInfo ?? null;
+        const listed = await this.#request(channel, "tools/list");
+        this.#setTools(channel, listed.tools);
+      }
+      return channel;
+    } catch (error) {
+      channel.closed = true;
+      throw error;
+    }
+  }
+
+  #setTools(channel, tools) {
+    if (!Array.isArray(tools) || tools.length === 0 || tools.length > this.maxTools) {
+      throw new Error("Android MCP endpoint returned an invalid, empty, or oversized tools list.");
+    }
+    for (const tool of tools) {
+      if (!isPlainObject(tool) || typeof tool.name !== "string" ||
+          !TOOL_NAME.test(tool.name) || !isPlainObject(tool.inputSchema) ||
+          channel.tools.has(tool.name)) {
+        throw new Error("Android MCP endpoint returned an invalid or duplicate tool.");
+      }
+      channel.tools.set(tool.name, Object.freeze({
+        name: tool.name,
+        description: typeof tool.description === "string" ? tool.description : "",
+        inputSchema: structuredClone(tool.inputSchema),
+        annotations: isPlainObject(tool.annotations) ? structuredClone(tool.annotations) : {}
+      }));
+    }
+  }
+
+  describe(channel) {
+    if (!channel || channel.closed || !(channel.tools instanceof Map)) {
+      throw new TypeError("An active Android MCP channel is required.");
+    }
+    return {
+      serverInfo: channel.serverInfo,
+      tools: [...channel.tools.values()].map(tool => structuredClone(tool))
+    };
+  }
+
+  async invoke(channel, request) {
+    if (!channel || channel.closed || !(channel.tools instanceof Map) ||
+        !isPlainObject(request) || typeof request.toolName !== "string" ||
+        !channel.tools.has(request.toolName) || !isPlainObject(request.arguments ?? {})) {
+      throw new TypeError("A valid declared Android MCP tool invocation is required.");
+    }
+    const params = { name: request.toolName, arguments: request.arguments ?? {} };
+    if (channel.protocol === "ali-qx") {
+      params._meta = {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {}
+      };
+    }
+    return this.#request(channel, "tools/call", params);
+  }
+
+  async health(channel) {
+    if (!channel || channel.closed) throw new TypeError("An active Android MCP channel is required.");
+    const listed = await this.#request(channel, "tools/list",
+      channel.protocol === "ali-qx" ? { _meta: {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {}
+      } } : {});
+    return { connected: true, toolCount: Array.isArray(listed.tools) ? listed.tools.length : 0 };
+  }
+
+  async close(channel) {
+    if (!channel || channel.closed) return;
+    channel.closed = true;
+  }
+}
