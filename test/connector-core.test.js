@@ -143,3 +143,11 @@ test("passes request identity and resource scope to the approval gate", async ()
   assert.equal(approvalContext.principalId, "user:a");
   assert.deepEqual(approvalContext.resourceScope, { project: "alpha" });
 });
+
+test("rejects unknown approval policy values", () => {
+  const registry = new ConnectorRegistry();
+  assert.throws(() => registry.register(
+    { id: "invalid.app", name: "Invalid App", version: "1", operations: { run: { access: "read", approval: "sometimes" } } },
+    { run: async () => true }
+  ), /invalid approval policy/);
+});
