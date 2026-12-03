@@ -1,0 +1,203 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  ConnectorRegistry,
+  ConnectorDiscovery,
+  McpStdioConnectorProvider,
+  HttpApiConnectorProvider
+} from "../src/index.js";
+
+function fakeTransportManager({ metadataByChannel = new Map() } = {}) {
+  const calls = [];
+  let next = 0;
+  return {
+    calls,
+    async connect(transportId, config) {
+      const channelId = `channel-${++next}`;
+      calls.push(["connect", transportId, config, channelId]);
+      return { channelId };
+    },
+    async describe(channelId) {
+      calls.push(["describe", channelId]);
+      return metadataByChannel.get(channelId) ?? { tools: [] };
+    },
+    async invoke(channelId, request) {
+      calls.push(["invoke", channelId, request]);
+      return { ok: true };
+    },
+    async close(channelId) {
+      calls.push(["close", channelId]);
+      return true;
+    }
+  };
+}
+
+test("MCP provider discovers tools and defaults unknown access hints to write", async () => {
+  const transportManager = fakeTransportManager({
+    metadataByChannel: new Map([["channel-1", {
+      tools: [
+        {
+          name: "getStatus",
+          description: "Read current status",
+          inputSchema: { type: "object", properties: {}, additionalProperties: false },
+          annotations: { readOnlyHint: true }
+        },
+        {
+          name: "changeStatus",
+          inputSchema: { type: "object", properties: {}, additionalProperties: false }
+        }
+      ]
+    }]])
+  });
+  const provider = new McpStdioConnectorProvider({
+    transportManager,
+    servers: [{
+      id: "sample.mcp",
+      name: "Sample MCP",
+      version: "1.0.0",
+      config: { command: "node", args: ["/opt/sample/server.js"], cwd: "/opt/sample" }
+    }]
+  });
+  const registry = new ConnectorRegistry();
+  const discovery = new ConnectorDiscovery({ registry });
+  discovery.registerProvider("mcp.local", provider);
+
+  const result = await discovery.discover("mcp.local");
+  assert.deepEqual(result.registered[0].operations.getStatus.access, "read");
+  assert.deepEqual(result.registered[0].operations.changeStatus.access, "write");
+
+  let invoked;
+  const handler = registry.getHandler("sample.mcp", "getStatus");
+  await handler({ scope: "all" }, {
+    invokeTransport: async (channelId, request) => {
+      invoked = { channelId, request };
+      return { content: [{ type: "text", text: "ok" }] };
+    }
+  });
+  assert.deepEqual(invoked, {
+    channelId: "channel-1",
+    request: { toolName: "getStatus", arguments: { scope: "all" } }
+  });
+  assert.equal(transportManager.calls[0][0], "connect");
+  await provider.close();
+  assert.ok(transportManager.calls.some(call => call[0] === "close"));
+});
+
+test("MCP provider rejects malformed tool names and closes channels after discovery failure", async () => {
+  const transportManager = fakeTransportManager({
+    metadataByChannel: new Map([["channel-1", {
+      tools: [{ name: "Bad Tool", inputSchema: { type: "object" } }]
+    }]])
+  });
+  const provider = new McpStdioConnectorProvider({
+    transportManager,
+    servers: [{
+      id: "bad.mcp",
+      name: "Bad MCP",
+      version: "1.0.0",
+      config: { command: "node", args: ["/opt/bad/server.js"], cwd: "/opt/bad" }
+    }]
+  });
+  await assert.rejects(provider.discover(), /invalid or duplicate tool/);
+  assert.ok(transportManager.calls.some(call => call[0] === "close"));
+});
+
+test("HTTP API provider builds safe path and query parameters through the connector context", async () => {
+  const transportManager = fakeTransportManager();
+  const provider = new HttpApiConnectorProvider({
+    transportManager,
+    apis: [{
+      id: "catalog.api",
+      name: "Catalog API",
+      version: "1.0.0",
+      config: { baseUrl: "https://api.example.test" },
+      operations: [{
+        name: "getItem",
+        method: "GET",
+        path: "/items/{itemId}",
+        pathParams: ["itemId"],
+        queryParams: ["limit", "cursor"],
+        inputSchema: {
+          type: "object",
+          properties: {
+            itemId: { type: "string" },
+            limit: { type: "integer" },
+            cursor: { type: "string" }
+          },
+          required: ["itemId"],
+          additionalProperties: false
+        }
+      }]
+    }]
+  });
+  const [descriptor] = await provider.discover();
+  assert.deepEqual(descriptor, { id: "catalog.api", name: "Catalog API", version: "1.0.0" });
+  const definition = await provider.load("catalog.api");
+  assert.equal(definition.manifest.operations.getItem.access, "read");
+
+  let invoked;
+  await definition.handlers.getItem(
+    { itemId: "a/b", limit: 10, cursor: "next page" },
+    { invokeTransport: async (channelId, request) => {
+      invoked = { channelId, request };
+      return { items: [] };
+    } }
+  );
+  assert.deepEqual(invoked, {
+    channelId: "channel-1",
+    request: { method: "GET", path: "/items/a%2Fb?limit=10&cursor=next+page" }
+  });
+  await provider.close();
+});
+
+test("HTTP API provider rejects mutating methods and undeclared path parameters", () => {
+  const transportManager = fakeTransportManager();
+  assert.throws(() => new HttpApiConnectorProvider({
+    transportManager,
+    apis: [{
+      id: "unsafe.api",
+      name: "Unsafe API",
+      version: "1",
+      config: { baseUrl: "https://api.example.test" },
+      operations: [{ name: "deleteItem", method: "DELETE", path: "/items/{id}", pathParams: ["id"] }]
+    }]
+  }), /GET\/HEAD/);
+
+  assert.throws(() => new HttpApiConnectorProvider({
+    transportManager,
+    apis: [{
+      id: "badpath.api",
+      name: "Bad Path API",
+      version: "1",
+      config: { baseUrl: "https://api.example.test" },
+      operations: [{ name: "getItem", method: "GET", path: "/items/{id}" }]
+    }]
+  }), /undeclared path parameter/);
+});
+
+test("provider classes retain their instance method receiver in ConnectorDiscovery", async () => {
+  class ClassProvider {
+    constructor() { this.calls = 0; }
+    async discover() {
+      this.calls += 1;
+      return [{ id: "class.api", name: "Class API", version: "1.0.0" }];
+    }
+    async load() {
+      return {
+        manifest: {
+          id: "class.api",
+          name: "Class API",
+          version: "1.0.0",
+          operations: { ping: { access: "read" } }
+        },
+        handlers: { ping: async () => ({ pong: true }) }
+      };
+    }
+  }
+  const provider = new ClassProvider();
+  const discovery = new ConnectorDiscovery({ registry: new ConnectorRegistry() });
+  discovery.registerProvider("class.provider", provider);
+  const result = await discovery.discover("class.provider");
+  assert.equal(provider.calls, 1);
+  assert.equal(result.registered.length, 1);
+});
