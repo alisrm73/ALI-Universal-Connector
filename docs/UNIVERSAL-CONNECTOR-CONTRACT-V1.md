@@ -289,3 +289,12 @@ Neither provider creates permission grants or approvals. The default-deny policy
 - Explicit `readOnlyHint: true` maps to read; explicit `destructiveHint: true` maps to admin; all other remote tools default to write.
 - No arbitrary request headers, OAuth flow, or credential acquisition are added. All remote tool calls continue through `ConnectorManager` and its explicit grants and per-call approval policy.
 - Existing MCP STDIO behavior and the inbound MCP HTTP server are not replaced.
+
+
+## 19. Remote MCP Streamable HTTP verification and stable merge
+- Pull request [#18](https://github.com/alisrm73/ALI-Universal-Connector/pull/18) merged successfully into `main`.
+- Merge commit: `2e0506294a1bb73fb2230de81d303018d765c257`.
+- Pull-request CI [47094841195](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47094841195) completed successfully.
+- Post-merge CI [47094943003](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47094943003) completed successfully; unit tests and the live read-only integration job both passed.
+- The tests cover HTTPS host restrictions, rejected credentials/non-default ports/query strings, protocol negotiation, tool discovery and invocation, provider discovery, malformed calls, and bounded responses.
+- No changes were made to ALI-QX. No APK was built, generated, or attached. No branches were deleted.
