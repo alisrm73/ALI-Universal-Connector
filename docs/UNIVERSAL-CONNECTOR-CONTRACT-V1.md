@@ -1,7 +1,7 @@
 # Universal Connector Contract v1
 ## Status
-Draft baseline for implementation in `feat/connector-core-foundation`.
-This document defines the boundary between the connector core, transport adapters, application connectors, and the permission system. It does not claim that transport adapters or external-app integrations are implemented yet.
+Implemented foundation, merged into `main` on 2026-12-03 (merge commit `584279eb667c53a064d6a21e9cd3d7ce48f811d4`).
+This document defines the boundary between the connector core, transport adapters, application connectors, and the permission system. The connector core and transport lifecycle foundation described below are implemented; production integrations and the remaining gaps in Section 12 are not claimed as complete.
 
 ## 1. Design goals
 - One stable contract for different external applications and services.
@@ -126,3 +126,14 @@ Audit records include request ID, timestamp, principal, connector, operation, re
 
 ## 12. Current implementation gap
 The current foundation supports an in-memory connector registry, separate `read`/`write`/`admin` operation classes, principal- and scope-isolated grants, revocation, and one-invocation approval for write/admin operations. A transport registry and lifecycle manager are implemented with adapter registration, configuration validation, connect, invoke, health, and close. Transport channels are addressed by opaque IDs; closing removes the channel before adapter cleanup so a cleanup failure cannot leave it callable. Transport invocation now requires an internal capability held by `ConnectorManager`; application connector handlers receive a mediated invocation function only after the core permission and approval gates pass. Calling `TransportManager.invoke` directly without that capability is rejected and covered by an integration test. The transport layer does not grant permissions. Schema validation, credential storage, durable audit records, timeouts, cancellation, bounded concurrency, and network destination/SSRF controls are not yet implemented. These remain requirements, not features claimed as complete.
+
+
+## 13. Foundation verification record
+- Stable baseline: `main`, package version `0.1.0`.
+- Merged pull request: [#1](https://github.com/alisrm73/ALI-Universal-Connector/pull/1).
+- Merge commit: `584279eb667c53a064d6a21e9cd3d7ce48f811d4`.
+- Validation commit: `21e9d96919890a74a076fb8a3e57e8af65f44245`.
+- GitHub Actions run: [47008807952](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47008807952) — completed successfully; all job steps, including `Run test suite`, passed.
+- Scope verified by this run: Node.js test suite configured by `.github/workflows/tests.yml` on Node.js 20.
+- No APK was built, generated, or attached.
+- This verification establishes the current connector-core and transport foundation only. It does not certify external integrations or the outstanding production requirements listed in Section 12.
