@@ -28,3 +28,16 @@ The live integration file is kept outside the default unit-test discovery path s
 ## Certification boundary
 
 This validates one real, public, read-only GitHub API path when the external rate limit permits. It does not certify private repository access, OAuth, token handling, GitHub write operations, arbitrary HTTP services, or remote ChatGPT connectivity.
+
+## Final verification record — 2026-12-03
+
+- Feature PR #12 merged as `13c31e0c5a159e16ef087d55ef5a5f02513ce90b`.
+- Its first post-merge run exposed a test-discovery issue: the live integration test was also picked up by the default unit test command, causing an extra unauthenticated GitHub request. GitHub returned HTTP 403 with its exhausted unauthenticated rate-limit header; 66 tests passed and that duplicate live test failed.
+- Fix PR #13 moved the live test into the dedicated `integration-tests/` directory and made only an explicitly identified exhausted GitHub rate-limit condition a skip.
+- Fix PR #13 merged as `6067a4183df2f91de40c18c5701d5954622a4e65`.
+- Final post-merge workflow run `47074466887`: success.
+- Final unit suite: 67 passed, 0 failed, 0 skipped.
+- Final live GitHub integration: 1 passed, 0 failed, 0 skipped. The test read `nodejs/node` through the new connector after confirming permission denial before the grant.
+- Final `main` commit at verification: `6067a4183df2f91de40c18c5701d5954622a4e65`.
+
+The earlier 403 failure is retained here for traceability; it was not hidden or counted as a successful test.
