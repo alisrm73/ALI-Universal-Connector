@@ -10,6 +10,7 @@ import { McpRequestOnceStdioTransportAdapter } from "../transports/mcp-request-o
 import { McpStatelessRequestOnceStdioTransportAdapter } from "../transports/mcp-stateless-request-once-stdio-adapter.js";
 import { McpStreamableHttpTransportAdapter } from "../transports/mcp-streamable-http-adapter.js";
 import { HttpJsonTransportAdapter } from "../transports/http-json-adapter.js";
+import { AndroidHostMcpTransportAdapter } from "../transports/android-host-mcp-transport-adapter.js";
 import { McpStdioConnectorProvider } from "../providers/mcp-stdio-connector-provider.js";
 import { McpStreamableHttpConnectorProvider } from "../providers/mcp-streamable-http-connector-provider.js";
 import { HttpApiConnectorProvider } from "../providers/http-api-connector-provider.js";
@@ -20,6 +21,7 @@ export const ALI_QX_STDIO_TRANSPORT_ID = "ali-qx.stdio";
 export const MCP_REQUEST_ONCE_STDIO_TRANSPORT_ID = "mcp.stdio.request-once";
 export const MCP_STATELESS_REQUEST_ONCE_STDIO_TRANSPORT_ID = "mcp.stdio.stateless-request-once";
 export const HTTP_JSON_TRANSPORT_ID = "http.json";
+export const ANDROID_HOST_MCP_TRANSPORT_ID = "android.host.mcp";
 
 export const MCP_STDIO_PROVIDER_ID = "mcp.stdio";
 export const ALI_QX_STDIO_PROVIDER_ID = "ali-qx.stdio";
@@ -44,6 +46,7 @@ export const ALI_QX_DEFAULT_ACCESS_OVERRIDES = Object.freeze({
 export const MCP_REQUEST_ONCE_STDIO_PROVIDER_ID = "mcp.stdio.request-once";
 export const MCP_STATELESS_REQUEST_ONCE_STDIO_PROVIDER_ID = "mcp.stdio.stateless-request-once";
 export const HTTP_API_PROVIDER_ID = "http.json";
+export const ANDROID_HOST_MCP_PROVIDER_ID = "android.host.mcp";
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" &&
@@ -62,13 +65,14 @@ export function createUniversalConnectorRuntime({
   mcpStatelessRequestOnce,
   mcpStreamableHttp,
   httpJson,
+  androidHostMcp,
   requestApproval = async () => false
 } = {}) {
   if (typeof requestApproval !== "function") {
     throw new TypeError("requestApproval must be a function.");
   }
   for (const [name, config] of Object.entries({
-    mcpStdio, aliQxStdio, mcpStdioRequestOnce, mcpStatelessRequestOnce, mcpStreamableHttp, httpJson
+    mcpStdio, aliQxStdio, mcpStdioRequestOnce, mcpStatelessRequestOnce, mcpStreamableHttp, httpJson, androidHostMcp
   })) {
     if (config !== undefined && !isPlainObject(config)) {
       throw new TypeError(`${name} configuration must be a plain object.`);
@@ -76,12 +80,28 @@ export function createUniversalConnectorRuntime({
   }
   if (mcpStdio === undefined && aliQxStdio === undefined &&
       mcpStdioRequestOnce === undefined && mcpStatelessRequestOnce === undefined &&
-      mcpStreamableHttp === undefined && httpJson === undefined) {
+      mcpStreamableHttp === undefined && httpJson === undefined && androidHostMcp === undefined) {
     throw new TypeError("Configure at least one supported protocol provider.");
   }
 
   const transportRegistry = new TransportRegistry();
   const providers = new Map();
+
+  if (androidHostMcp) {
+    const host = androidHostMcp.host;
+    if (!isPlainObject(host) || typeof host.openSession !== "function" ||
+        typeof host.exchange !== "function" || typeof host.closeSession !== "function") {
+      throw new TypeError("androidHostMcp.host must provide openSession(), exchange(), and closeSession().");
+    }
+    const adapter = new AndroidHostMcpTransportAdapter({
+      openSession: host.openSession,
+      exchange: host.exchange,
+      closeSession: host.closeSession,
+      ...(androidHostMcp.maxTools === undefined ? {} : { maxTools: androidHostMcp.maxTools }),
+      ...(androidHostMcp.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: androidHostMcp.requestTimeoutMs })
+    });
+    transportRegistry.register(ANDROID_HOST_MCP_TRANSPORT_ID, adapter);
+  }
 
   if (mcpStdio) {
     const adapter = new McpStdioTransportAdapter({
@@ -155,6 +175,16 @@ export function createUniversalConnectorRuntime({
     transportManager,
     requestApproval
   });
+
+  if (androidHostMcp) {
+    const provider = new McpStdioConnectorProvider({
+      transportManager,
+      transportId: ANDROID_HOST_MCP_TRANSPORT_ID,
+      servers: androidHostMcp.servers
+    });
+    discovery.registerProvider(ANDROID_HOST_MCP_PROVIDER_ID, provider);
+    providers.set(ANDROID_HOST_MCP_PROVIDER_ID, provider);
+  }
 
   if (mcpStdio) {
     const provider = new McpStdioConnectorProvider({
