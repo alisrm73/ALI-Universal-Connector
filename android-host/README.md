@@ -1,0 +1,79 @@
+# ALI Universal Connector — Android Discovery Host
+
+This directory contains a standalone Android **library** project. It is not an
+Android application and does not create an APK.
+
+## What it provides
+
+- AndroidDiscoveryHost.listInstalledApplications() returns bounded package
+  metadata compatible with the callback consumed by
+  AndroidPackageDiscoverySource.
+- AndroidDiscoveryHost.inspectIntegrationInterfaces() returns declared
+  interface metadata compatible with
+  DeclaredIntegrationInterfaceDiscoverySource.
+- Both methods use Android PackageManager; they do not launch applications,
+  invoke external commands, connect to services, register connectors, or grant
+  permissions.
+
+## Package visibility
+
+The library deliberately does not request QUERY_ALL_PACKAGES. Its manifest
+queries only:
+- applications exposing a launcher activity; and
+- applications declaring the connector discovery service action
+  io.ali.universalconnector.action.DISCOVER_INTEGRATION.
+
+Android package visibility still applies. Applications outside those visible
+sets are not returned. This is not a claim that every installed package can be
+enumerated.
+
+## Application integration declaration
+
+An application may expose a discovery service with the action
+io.ali.universalconnector.action.DISCOVER_INTEGRATION. This action is only a
+discovery marker; the host does not start or bind to that service.
+
+An application may additionally declare the following application metadata
+entry. The value is a JSON string:
+
+```xml
+<meta-data
+    android:name="io.ali.universalconnector.interfaces"
+    android:value='[{"id":"reader-api","protocol":"https-json","detail":"Read-only API"}]' />
+```
+
+Supported protocol identifiers are mcp-stdio, mcp-streamable-http, and
+https-json. Unknown fields, unsupported protocols, duplicate IDs, and
+oversized declarations are rejected.
+
+**Trust boundary:** metadata supplied by another application is untrusted.
+The host's trustedInterfacePolicy defaults to denying every declaration.
+Only an explicit host policy can set verified=true; merely declaring a
+protocol never grants a capability. A production policy should bind approval
+to the package identity and interface, and should separately validate the
+actual endpoint/configuration before connection.
+
+## Connecting this library to the Node.js engine
+
+The future Android application host must expose these two methods as callbacks
+to the existing Node.js adapters:
+
+- listInstalledApplications →
+  AndroidPackageDiscoverySource({ listInstalledApplications })
+- inspectIntegrationInterfaces →
+  DeclaredIntegrationInterfaceDiscoverySource({ inspectIntegrationInterfaces })
+
+This repository currently has no Android app/bootstrap or JavaScript bridge.
+The library therefore supplies the native discovery implementation and
+callback contract, but does not yet activate a running device integration by
+itself.
+
+## Build and tests
+
+From this directory, with JDK 17, Android SDK platform 35, and Gradle 8.9:
+
+```bash
+gradle :host:testDebugUnitTest :host:assembleDebug
+```
+
+The build produces an Android library artifact (AAR), not an APK.

@@ -1,0 +1,78 @@
+package io.ali.universalconnector.androidhost
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class IntegrationInterfaceDeclarationParserTest {
+    @Test
+    fun `untrusted application metadata remains unverified`() {
+        val result = IntegrationInterfaceDeclarationParser.parse(
+            packageName = "example.reader",
+            rawMetadata = """[{"id":"reader-api","protocol":"https-json"}]""",
+            isTrusted = { _, _, _ -> false }
+        )
+
+        assertEquals(1, result.size)
+        assertEquals("reader-api", result.single()["id"])
+        assertEquals("https-json", result.single()["protocol"])
+        assertFalse(result.single()["verified"] as Boolean)
+    }
+
+    @Test
+    fun `host trust policy is required to verify a declared interface`() {
+        val result = IntegrationInterfaceDeclarationParser.parse(
+            packageName = "example.reader",
+            rawMetadata = """[{"id":"reader-api","protocol":"https-json"}]""",
+            isTrusted = { packageName, interfaceId, protocol ->
+                packageName == "example.reader"
+                    && interfaceId == "reader-api"
+                    && protocol == "https-json"
+            }
+        )
+
+        assertTrue(result.single()["verified"] as Boolean)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `unsupported protocols are rejected`() {
+        IntegrationInterfaceDeclarationParser.parse(
+            "example.reader",
+            """[{"id":"unknown","protocol":"raw-socket"}]"""
+        ) { _, _, _ -> true }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `duplicate interface identifiers are rejected`() {
+        IntegrationInterfaceDeclarationParser.parse(
+            "example.reader",
+            """[
+                {"id":"same","protocol":"https-json"},
+                {"id":"same","protocol":"mcp-streamable-http"}
+            ]"""
+        ) { _, _, _ -> false }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `unknown declaration fields are rejected`() {
+        IntegrationInterfaceDeclarationParser.parse(
+            "example.reader",
+            """[{"id":"api","protocol":"https-json","endpoint":"https://example.invalid"}]"""
+        ) { _, _, _ -> false }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `oversized interface lists are rejected`() {
+        val declarations = (0..20).joinToString(
+            prefix = "[",
+            postfix = "]"
+        ) { index ->
+            """{"id":"api-$index","protocol":"https-json"}"""
+        }
+        IntegrationInterfaceDeclarationParser.parse(
+            "example.reader",
+            declarations
+        ) { _, _, _ -> false }
+    }
+}

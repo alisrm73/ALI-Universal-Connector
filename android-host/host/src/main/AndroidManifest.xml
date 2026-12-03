@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      Package visibility is intentionally limited to launcher applications and
+      applications declaring the connector discovery service action. Do not add
+      QUERY_ALL_PACKAGES: Android visibility and store policy restrictions apply.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="io.ali.universalconnector.action.DISCOVER_INTEGRATION" />
+        </intent>
+    </queries>
+</manifest>
