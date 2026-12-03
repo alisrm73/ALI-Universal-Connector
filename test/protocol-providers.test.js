@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   ConnectorRegistry,
   ConnectorDiscovery,
+  PermissionPolicy,
+  ConnectorManager,
   McpStdioConnectorProvider,
   HttpApiConnectorProvider
 } from "../src/index.js";
@@ -200,4 +202,48 @@ test("provider classes retain their instance method receiver in ConnectorDiscove
   const result = await discovery.discover("class.provider");
   assert.equal(provider.calls, 1);
   assert.equal(result.registered.length, 1);
+});
+
+test("discovered MCP operations remain behind permission grants and per-call approval", async () => {
+  const transportManager = fakeTransportManager({
+    metadataByChannel: new Map([["channel-1", {
+      tools: [
+        { name: "readData", inputSchema: { type: "object", properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },
+        { name: "writeData", inputSchema: { type: "object", properties: {}, additionalProperties: false } }
+      ]
+    }]])
+  });
+  const provider = new McpStdioConnectorProvider({
+    transportManager,
+    servers: [{
+      id: "policy.mcp",
+      name: "Policy MCP",
+      version: "1.0.0",
+      config: { command: "node", args: ["/opt/policy/server.js"], cwd: "/opt/policy" }
+    }]
+  });
+  const registry = new ConnectorRegistry();
+  const discovery = new ConnectorDiscovery({ registry });
+  discovery.registerProvider("mcp.policy", provider);
+  await discovery.discover("mcp.policy");
+
+  const policy = new PermissionPolicy();
+  let approvals = 0;
+  const manager = new ConnectorManager({
+    registry,
+    policy,
+    transportManager,
+    requestApproval: async () => { approvals += 1; return false; }
+  });
+  const principalId = "user:provider-test";
+
+  await assert.rejects(manager.invoke("policy.mcp", "readData", {}, { principalId }), /Permission denied/);
+  policy.grant({ principalId, connectorId: "policy.mcp", operations: ["readData", "writeData"] });
+
+  const result = await manager.invoke("policy.mcp", "readData", {}, { principalId });
+  assert.deepEqual(result, { ok: true });
+  await assert.rejects(manager.invoke("policy.mcp", "writeData", {}, { principalId }), /Approval required/);
+  assert.equal(approvals, 1);
+  assert.equal(transportManager.calls.filter(call => call[0] === "invoke").length, 1);
+  await provider.close();
 });
