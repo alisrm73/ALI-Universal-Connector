@@ -28,7 +28,7 @@ function validateServers(servers, kind) {
         !server.config || typeof server.config !== "object" || Array.isArray(server.config) ||
         ids.has(server.id) ||
         !isValidAccessOverrides(server.accessOverrides) ||
-        !isValidAccessOverrides(server.defaultAccessOverrides) {
+        !isValidAccessOverrides(server.defaultAccessOverrides)) {
       throw new TypeError(`Each ${kind} server needs a unique connector id, name, version, and transport config.`);
     }
     ids.add(server.id);
