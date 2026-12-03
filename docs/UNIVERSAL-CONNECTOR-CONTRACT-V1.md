@@ -247,3 +247,14 @@ The provider layer translates protocol-specific discovery into the existing conn
 - Authenticated APIs, arbitrary request headers, request bodies, and mutating methods are intentionally outside this provider version.
 
 Neither provider creates permission grants or approvals. The default-deny policy remains in force, and all registered operations still require an explicit principal grant. Write/admin operations discovered through MCP continue to require per-invocation approval.
+
+
+## 15. Multi-protocol provider verification and stable merge
+- Added `McpStdioConnectorProvider` for explicitly configured MCP STDIO servers and `HttpApiConnectorProvider` for explicitly described read-only HTTPS JSON APIs.
+- Added provider lifecycle cleanup, safe path/query parameter encoding, MCP access-hint classification, class-instance provider support, and tests confirming that discovered operations remain behind permission grants and per-invocation write approval.
+- Pull request [#16](https://github.com/alisrm73/ALI-Universal-Connector/pull/16) merged into `main`.
+- Merge commit: `13aa59dc664126d70ffb938b9e7a886d23178418`.
+- Post-merge GitHub Actions run [47082626759](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47082626759) completed successfully: 87 unit tests passed, 0 failed, 0 skipped; 2 live read-only integration tests passed, 0 failed.
+- The pull-request and pre-merge branch runs [47082493008](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47082493008) and [47082474008](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47082474008) also completed successfully.
+- HTTP API provider scope remains read-only (GET/HEAD). Authenticated account APIs, arbitrary headers, request bodies, and mutating HTTP methods are not certified by this milestone.
+- No ALI-QX files were changed. No APK was built, generated, or attached.
