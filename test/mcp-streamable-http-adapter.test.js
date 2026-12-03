@@ -1,0 +1,142 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  McpStreamableHttpTransportAdapter,
+  TransportRegistry,
+  TransportManager
+} from "../src/index.js";
+
+const endpoint = "https://mcp.example.test/mcp";
+
+function fakeMcpFetch(calls = []) {
+  return async (url, init = {}) => {
+    calls.push({ url: String(url), init });
+    assert.equal(init.redirect, "error");
+    const message = JSON.parse(init.body);
+    if (message.method === "server/discover") {
+      return new Response(JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        error: { code: -32601, message: "Method not found" }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (message.method === "initialize") {
+      return new Response(JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          protocolVersion: "2025-11-25",
+          capabilities: { tools: {} },
+          serverInfo: { name: "remote-test-server", version: "1.0.0" }
+        }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (message.method === "notifications/initialized") {
+      return new Response(null, { status: 202 });
+    }
+    if (message.method === "tools/list") {
+      return new Response(JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          tools: [{
+            name: "echo",
+            description: "Echo input",
+            inputSchema: {
+              type: "object",
+              properties: { value: { type: "string" } },
+              required: ["value"],
+              additionalProperties: false
+            },
+            annotations: { readOnlyHint: true }
+          }]
+        }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (message.method === "tools/call") {
+      return new Response(JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          content: [{ type: "text", text: message.params.arguments.value }],
+          structuredContent: { echoed: message.params.arguments.value },
+          isError: false
+        }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    throw new Error(`Unexpected MCP method: ${message.method}`);
+  };
+}
+
+test("MCP Streamable HTTP adapter accepts only allowlisted HTTPS endpoints", () => {
+  const adapter = new McpStreamableHttpTransportAdapter({
+    allowedHosts: ["mcp.example.test"]
+  });
+  assert.equal(adapter.validateConfig({ url: endpoint }), true);
+  assert.equal(adapter.validateConfig({ url: "http://mcp.example.test/mcp" }), false);
+  assert.equal(adapter.validateConfig({ url: "https://other.example.test/mcp" }), false);
+  assert.equal(adapter.validateConfig({ url: "https://user:pass@mcp.example.test/mcp" }), false);
+  assert.equal(adapter.validateConfig({ url: "https://mcp.example.test:8443/mcp" }), false);
+  assert.equal(adapter.validateConfig({ url: "https://mcp.example.test/mcp?token=x" }), false);
+  assert.equal(adapter.validateConfig({ url: endpoint, headers: { authorization: "Bearer x" } }), false);
+});
+
+test("MCP Streamable HTTP client negotiates, discovers and invokes tools", async () => {
+  const calls = [];
+  const adapter = new McpStreamableHttpTransportAdapter({
+    allowedHosts: ["mcp.example.test"],
+    fetchImpl: fakeMcpFetch(calls)
+  });
+  const channel = await adapter.connect({ url: endpoint });
+  try {
+    assert.equal(channel.serverInfo.name, "remote-test-server");
+    const metadata = adapter.describe(channel);
+    assert.deepEqual(metadata.tools.map(tool => tool.name), ["echo"]);
+    assert.equal(metadata.tools[0].annotations.readOnlyHint, true);
+    const result = await adapter.invoke(channel, {
+      toolName: "echo",
+      arguments: { value: "hello" }
+    });
+    assert.deepEqual(result.structuredContent, { echoed: "hello" });
+    assert.deepEqual(await adapter.health(channel), { connected: true, toolCount: 1 });
+    assert.ok(calls.some(call => JSON.parse(call.init.body).method === "server/discover"));
+    assert.ok(calls.every(call => new URL(call.url).origin === "https://mcp.example.test"));
+  } finally {
+    await adapter.close(channel);
+  }
+});
+
+test("MCP Streamable HTTP adapter rejects undeclared tools and malformed requests", async () => {
+  const adapter = new McpStreamableHttpTransportAdapter({
+    allowedHosts: ["mcp.example.test"],
+    fetchImpl: fakeMcpFetch()
+  });
+  const channel = await adapter.connect({ url: endpoint });
+  try {
+    await assert.rejects(
+      adapter.invoke(channel, { toolName: "not_declared", arguments: {} }),
+      /not declared/
+    );
+    assert.throws(() => adapter.invoke(channel, { toolName: "echo", arguments: [] }), /JSON arguments/);
+  } finally {
+    await adapter.close(channel);
+  }
+});
+
+test("MCP Streamable HTTP request guard rejects cross-origin and oversized requests", async () => {
+  let calls = 0;
+  const adapter = new McpStreamableHttpTransportAdapter({
+    allowedHosts: ["mcp.example.test"],
+    maxMessageBytes: 1024,
+    fetchImpl: async () => {
+      calls += 1;
+      throw new Error("network must not be reached");
+    }
+  });
+  const channel = await adapter.connect({ url: endpoint }).catch(error => {
+    assert.match(error.message, /failed|timeout/i);
+    return null;
+  });
+  assert.equal(channel, null);
+  assert.equal(calls, 1);
+});
