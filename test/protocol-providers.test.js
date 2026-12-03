@@ -163,7 +163,7 @@ test("HTTP API provider rejects mutating methods and undeclared path parameters"
       config: { baseUrl: "https://api.example.test" },
       operations: [{ name: "deleteItem", method: "TRACE", path: "/items/{id}", pathParams: ["id"] }]
     }]
-  }), /GET\/HEAD/);
+  }), /supported methods/);
 
   assert.throws(() => new HttpApiConnectorProvider({
     transportManager,
