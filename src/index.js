@@ -23,6 +23,7 @@ export { createGitHubConnector } from "./connectors/github-connector.js";
 export { McpStdioConnectorProvider } from "./providers/mcp-stdio-connector-provider.js";
 export { McpStreamableHttpConnectorProvider } from "./providers/mcp-streamable-http-connector-provider.js";
 export { HttpApiConnectorProvider } from "./providers/http-api-connector-provider.js";
+export { discoverAndConnectLocalMcp } from "./runtime/discovered-local-mcp-runtime.js";
 
 export { createMcpStreamableHttpRuntime, MCP_STREAMABLE_HTTP_TRANSPORT_ID, MCP_STREAMABLE_HTTP_PROVIDER_ID } from "./runtime/mcp-streamable-http-runtime.js";
 export {
