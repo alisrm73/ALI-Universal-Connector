@@ -251,3 +251,69 @@ test("universal runtime discovers remote MCP and HTTP API providers through one 
     await runtime.close();
   }
 });
+
+
+test("universal runtime discovers and invokes a real local MCP STDIO child process", async () => {
+  const { fileURLToPath } = await import("node:url");
+  const fixturePath = fileURLToPath(
+    new URL("../test-fixtures/universal-stdio-server.js", import.meta.url)
+  );
+  const principalId = "test-user:local-stdio";
+  const runtime = createUniversalConnectorRuntime({
+    mcpStdio: {
+      allowedCommands: [process.execPath],
+      servers: [{
+        id: "local.stdio",
+        name: "Local STDIO fixture",
+        version: "1.0.0",
+        config: {
+          command: process.execPath,
+          args: [fixturePath],
+          cwd: process.cwd()
+        }
+      }]
+    }
+  });
+
+  try {
+    const discovered = await runtime.discover();
+    assert.deepEqual(discovered, [{
+      id: "local.stdio",
+      name: "Local STDIO fixture",
+      version: "1.0.0"
+    }]);
+
+    const manifest = runtime.connectorRegistry.list().find(item => item.id === "local.stdio");
+    assert.ok(manifest);
+    assert.equal(manifest.operations.readStatus.access, "read");
+
+    await assert.rejects(
+      runtime.connectorManager.invoke(
+        "local.stdio",
+        "readStatus",
+        {},
+        { principalId }
+      ),
+      /Permission denied/
+    );
+
+    runtime.policy.grant({
+      principalId,
+      connectorId: "local.stdio",
+      operations: ["readStatus"]
+    });
+
+    const result = await runtime.connectorManager.invoke(
+      "local.stdio",
+      "readStatus",
+      {},
+      { principalId }
+    );
+
+    assert.equal(result.structuredContent.status, "ready");
+    assert.equal(result.structuredContent.transport, "stdio");
+    assert.equal(result.content[0].text, "stdio-runtime-ok");
+  } finally {
+    await runtime.close();
+  }
+});
