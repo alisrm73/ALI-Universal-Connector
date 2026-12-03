@@ -127,6 +127,7 @@ function validateCandidate(candidate, sourceId, maxBytes) {
 export class ApplicationDiscovery {
   #sources = new Map();
   #inFlight = new Set();
+  #controllers = new Map();
   #closed = false;
   #maxCandidates;
   #maxCandidateBytes;
@@ -189,6 +190,7 @@ export class ApplicationDiscovery {
     }
     this.#inFlight.add(sourceId);
     const controller = new AbortController();
+    this.#controllers.set(sourceId, controller);
     let timeout;
     try {
       const result = await Promise.race([
@@ -200,6 +202,7 @@ export class ApplicationDiscovery {
           }, this.#timeoutMs);
         })
       ]);
+      if (this.#closed) throw new Error("Application discovery is closed.");
       if (!Array.isArray(result)) {
         throw new TypeError(`Application discovery source "${sourceId}" must return an array.`);
       }
@@ -220,6 +223,7 @@ export class ApplicationDiscovery {
     } finally {
       if (timeout !== undefined) clearTimeout(timeout);
       this.#inFlight.delete(sourceId);
+      this.#controllers.delete(sourceId);
     }
   }
 
@@ -260,6 +264,7 @@ export class ApplicationDiscovery {
   async close() {
     if (this.#closed) return false;
     this.#closed = true;
+    for (const controller of this.#controllers.values()) controller.abort();
     const results = await Promise.allSettled(
       [...this.#sources.values()].map(source => source.close?.())
     );
