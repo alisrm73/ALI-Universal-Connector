@@ -117,3 +117,19 @@ test("rejects concurrent discovery runs for the same provider", async () => {
   const result = await first;
   assert.equal(result.registered.length, 0);
 });
+
+test("registry batch validation is atomic when a later manifest is invalid", () => {
+  const registry = new ConnectorRegistry();
+  const valid = makeDefinition("batch.valid");
+  const invalid = makeDefinition("batch.invalid");
+  const badManifest = {
+    ...invalid.manifest,
+    operations: { status: { access: "unknown" } }
+  };
+
+  assert.throws(() => registry.registerMany([
+    { manifest: valid.manifest, handlers: valid.handlers },
+    { manifest: badManifest, handlers: invalid.handlers }
+  ]), /must declare access/);
+  assert.deepEqual(registry.list(), []);
+});
