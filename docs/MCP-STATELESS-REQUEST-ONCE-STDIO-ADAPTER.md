@@ -65,3 +65,13 @@ This documents the matching wire contract; actual ALI-QX execution remains a sep
 ## Verification
 
 The fixture tests exercise envelope parsing, stateless protocol metadata, discovery, tool listing, tool invocation, read-only classification, permission policy integration, health checks, and the optional discovery-method setting. No ALI-QX files are modified by this adapter work.
+
+## CI verification and stable merge
+
+- GitHub Actions run [47107371582](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47107371582) completed successfully.
+- Unit tests: **110 passed, 0 failed**.
+- Live integration tests: **5 passed, 0 failed**.
+- Pull request [#25](https://github.com/alisrm73/ALI-Universal-Connector/pull/25) was squash-merged into `main`.
+- Merge commit: `a6d6018216c8ccae13b059d85db36bf01e30035e`.
+- The CI tests validate the generic stateless request-once fixture. They do not yet constitute a live execution test against the ALI-QX mobile bridge.
+- No ALI-QX files were modified, and no APK was built or installed.
