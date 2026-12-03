@@ -1,0 +1,193 @@
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" &&
+    !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+}
+
+const HOST_PATTERN = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
+const JSON_CONTENT_TYPE = /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i;
+
+async function readBoundedBody(response, maxBytes) {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        const error = new Error("HTTP response exceeded the configured size limit.");
+        error.code = "HTTP_RESPONSE_TOO_LARGE";
+        throw error;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+/**
+ * Generic HTTPS JSON transport. Destinations and HTTP methods are explicitly
+ * allowlisted; redirects, cross-origin paths, oversized bodies and non-JSON
+ * responses fail closed.
+ */
+export class HttpJsonTransportAdapter {
+  constructor({
+    allowedHosts = [],
+    allowedMethods = ["GET"],
+    timeoutMs = 10000,
+    maxResponseBytes = 1024 * 1024,
+    fetchImpl = globalThis.fetch
+  } = {}) {
+    if (!Array.isArray(allowedHosts) || allowedHosts.length === 0 ||
+        allowedHosts.some(host => typeof host !== "string" ||
+          !HOST_PATTERN.test(host) || host !== host.toLowerCase())) {
+      throw new TypeError("At least one lowercase HTTP host must be explicitly allowlisted.");
+    }
+    if (!Array.isArray(allowedMethods) || allowedMethods.length === 0 ||
+        allowedMethods.some(method => typeof method !== "string" ||
+          !/^(GET|HEAD|POST|PUT|PATCH|DELETE)$/.test(method))) {
+      throw new TypeError("Allowed HTTP methods are invalid.");
+    }
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120000) {
+      throw new TypeError("timeoutMs must be an integer from 1 to 120000.");
+    }
+    if (!Number.isInteger(maxResponseBytes) || maxResponseBytes < 1 ||
+        maxResponseBytes > 10 * 1024 * 1024) {
+      throw new TypeError("maxResponseBytes must be an integer from 1 to 10485760.");
+    }
+    if (typeof fetchImpl !== "function") {
+      throw new TypeError("A Fetch-compatible implementation is required.");
+    }
+
+    this.allowedHosts = new Set(allowedHosts);
+    this.allowedMethods = new Set(allowedMethods);
+    this.timeoutMs = timeoutMs;
+    this.maxResponseBytes = maxResponseBytes;
+    this.fetchImpl = fetchImpl;
+
+    for (const method of ["validateConfig", "connect", "invoke", "health", "close"]) {
+      this[method] = this[method].bind(this);
+    }
+  }
+
+  validateConfig(config) {
+    if (!isPlainObject(config) || typeof config.baseUrl !== "string") return false;
+    try {
+      const url = new URL(config.baseUrl);
+      return url.protocol === "https:" &&
+        this.allowedHosts.has(url.hostname) &&
+        !url.username && !url.password &&
+        !url.search && !url.hash &&
+        (url.pathname === "/" || url.pathname === "");
+    } catch {
+      return false;
+    }
+  }
+
+  async connect(config) {
+    if (!this.validateConfig(config)) {
+      throw new TypeError("HTTP transport configuration is invalid or its host is not allowlisted.");
+    }
+    const baseUrl = new URL(config.baseUrl);
+    baseUrl.pathname = "/";
+    return Object.freeze({ baseUrl: baseUrl.toString() });
+  }
+
+  async invoke(channel, request) {
+    if (!channel || typeof channel.baseUrl !== "string" ||
+        !isPlainObject(request) ||
+        typeof request.method !== "string" ||
+        typeof request.path !== "string") {
+      throw new TypeError("A connected HTTP channel and normalized request are required.");
+    }
+
+    const method = request.method.toUpperCase();
+    if (!this.allowedMethods.has(method)) {
+      throw new Error(`HTTP method is not allowlisted: ${method}`);
+    }
+    if (!request.path.startsWith("/") || request.path.startsWith("//") ||
+        request.path.includes("\\") || request.path.includes("\0") ||
+        request.path.includes("#")) {
+      throw new TypeError("HTTP request path must be a same-origin absolute path.");
+    }
+    if (request.body !== undefined || request.headers !== undefined) {
+      throw new TypeError("Per-request bodies and headers are not supported by this adapter.");
+    }
+
+    const baseUrl = new URL(channel.baseUrl);
+    const target = new URL(request.path, baseUrl);
+    if (target.origin !== baseUrl.origin || target.username || target.password) {
+      throw new Error("HTTP request target escaped the configured origin.");
+    }
+
+    let response;
+    try {
+      response = await this.fetchImpl(target, {
+        method,
+        headers: { accept: "application/json" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(this.timeoutMs)
+      });
+    } catch (cause) {
+      const error = new Error(cause?.name === "TimeoutError" || cause?.name === "AbortError"
+        ? "HTTP request timed out."
+        : "HTTP request failed.");
+      error.code = cause?.name === "TimeoutError" || cause?.name === "AbortError"
+        ? "HTTP_TIMEOUT"
+        : "HTTP_TRANSPORT_ERROR";
+      throw error;
+    }
+
+    if (response.status >= 300 && response.status < 400) {
+      const error = new Error("HTTP redirects are not followed.");
+      error.code = "HTTP_REDIRECT_REJECTED";
+      throw error;
+    }
+    if (!response.ok) {
+      const error = new Error(`HTTP request failed with status ${response.status}.`);
+      error.code = "HTTP_STATUS_ERROR";
+      error.status = response.status;
+      throw error;
+    }
+    if (response.status === 204 || method === "HEAD") return null;
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!JSON_CONTENT_TYPE.test(contentType)) {
+      const error = new Error("HTTP response content type is not JSON.");
+      error.code = "HTTP_CONTENT_TYPE_INVALID";
+      throw error;
+    }
+
+    const text = await readBoundedBody(response, this.maxResponseBytes);
+    try {
+      return JSON.parse(text);
+    } catch {
+      const error = new Error("HTTP response contains invalid JSON.");
+      error.code = "HTTP_JSON_INVALID";
+      throw error;
+    }
+  }
+
+  async health(channel) {
+    if (!channel || typeof channel.baseUrl !== "string") {
+      throw new TypeError("A connected HTTP channel is required.");
+    }
+    await this.invoke(channel, { method: "GET", path: "/" });
+    return { connected: true };
+  }
+
+  async close() {}
+}

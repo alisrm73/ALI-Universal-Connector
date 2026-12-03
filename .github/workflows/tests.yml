@@ -25,5 +25,7 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Run test suite
+      - name: Run unit test suite
         run: npm test
+      - name: Run live GitHub read-only integration
+        run: npm run test:integration
