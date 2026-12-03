@@ -24,8 +24,8 @@ function assertSchema(schema, path = "$schema") {
     if (schema[key] !== undefined && (!Number.isInteger(schema[key]) && !["minimum", "maximum"].includes(key))) {
       throw new TypeError(`Schema keyword "${key}" at ${path} must be an integer.`);
     }
-    if (schema[key] !== undefined && typeof schema[key] !== "number") {
-      throw new TypeError(`Schema keyword "${key}" at ${path} must be a number.`);
+    if (schema[key] !== undefined && (typeof schema[key] !== "number" || !Number.isFinite(schema[key]))) {
+      throw new TypeError(`Schema keyword "${key}" at ${path} must be a finite number.`);
     }
     if (["minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties"].includes(key) && schema[key] < 0) {
       throw new TypeError(`Schema keyword "${key}" at ${path} cannot be negative.`);
