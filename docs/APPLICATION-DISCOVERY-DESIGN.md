@@ -1,0 +1,116 @@
+# Application Discovery — Design Contract
+
+## Purpose
+
+Add a platform-neutral discovery layer so a host can find installed or reachable applications, determine whether each application exposes a supported integration interface, and prepare a connector candidate for explicit registration.
+
+The target is useful automatic discovery and safe connection setup. Discovery must not imply that every installed application is connectable.
+
+## Current implementation boundary
+
+The current universal runtime discovers connectors only from provider definitions configured by the host. It does not scan Android packages, inspect arbitrary application data, search the filesystem, or discover unknown network services automatically.
+
+This design introduces a separate discovery lifecycle without changing the existing connector registration, transport, permission, or approval guarantees.
+
+## Required lifecycle
+
+Every candidate must move through distinct states:
+
+1. **Application discovered** — a trusted discovery source reports an application identity and basic metadata.
+2. **Integration capability detected** — a source or capability probe provides evidence of a supported interface, such as MCP STDIO, MCP Streamable HTTP, or a declared HTTPS JSON API.
+3. **Connector candidate described** — the host has enough validated metadata and an explicit provider configuration to describe a possible connector.
+4. **Connector registered** — a trusted provider loads the definition and the existing registry validates it atomically.
+5. **Connection established** — the selected transport opens a channel and completes protocol discovery.
+6. **Permission granted** — the principal receives an explicit operation grant.
+7. **Operation approved** — each write/admin invocation receives its required per-call approval.
+
+These states must not be collapsed. In particular, discovering an application or interface must never automatically grant permissions.
+
+## Discovery source contract
+
+The core should accept trusted, host-supplied discovery sources through a narrow interface. A source may enumerate application candidates and report capability evidence. It must not be allowed to register executable code, invoke application operations, grant permissions, or bypass the existing transport manager.
+
+A candidate should contain only bounded metadata, for example:
+
+- stable source-scoped candidate ID;
+- display name and optional version;
+- platform/package identity when supplied by the host;
+- source type and evidence describing how it was found;
+- declared integration capabilities, if actually observed;
+- optional user-facing setup requirements.
+
+A capability report must distinguish observed evidence from an unverified suggestion. A package name or application label alone is not proof of an MCP or HTTP integration.
+
+The core must validate candidate shape, enforce result-count and size limits, reject duplicate candidate IDs within a source run, and return source errors without silently treating failed probes as successful discovery.
+
+## Supported discovery-source families
+
+### Android host source
+
+A future Android host adapter may use only platform APIs and permissions actually available to that host to enumerate eligible installed packages, inspect declared intents/deep links, and expose approved integration entry points.
+
+The Node.js core cannot enumerate Android packages by itself. Android package discovery therefore belongs in a separately implemented host adapter. It must not use unrestricted shell execution or infer that an app is connectable merely because it is installed.
+
+### Local MCP configuration source
+
+A host may supply explicitly selected MCP server configurations or scan only narrowly configured, user-approved configuration locations. The source must not execute arbitrary discovered commands during enumeration.
+
+Executable paths, arguments, working directories, environment keys, and server definitions remain subject to the existing transport allowlists and validation. Discovery should first describe a candidate; protocol connection and tools/list happen only in the later connection phase.
+
+### Remote MCP / HTTPS capability source
+
+Remote discovery must start from explicit trusted catalogs, user-supplied endpoints, or host-provided known service records. It must not scan arbitrary IP ranges, perform unrestricted network probing, or treat a domain's existence as proof of a supported integration.
+
+MCP Streamable HTTP continues to require HTTPS and the existing host allowlist. HTTPS JSON APIs require an explicit API description and allowed host. Authentication/OAuth is not introduced by this discovery design.
+
+### Provider catalog source
+
+A catalog may describe known provider packages or integration templates. Catalog entries are untrusted metadata until the host validates and installs a trusted provider implementation. The core must never dynamically import or execute code solely because a catalog advertised it.
+
+## Automatic connection policy
+
+The desired user experience is automatic discovery and, where safe and useful, automatic preparation/connection to an already trusted and explicitly configured integration.
+
+Automatic connection is allowed only when all required conditions are already satisfied:
+
+- the discovery source is trusted and enabled by the host;
+- the candidate exposes a supported protocol with sufficient evidence;
+- its endpoint or executable configuration passes the applicable allowlists;
+- the host has the platform permission needed to reach it;
+- the provider implementation is already trusted and installed.
+
+If any condition is missing, report the candidate and the exact missing requirement rather than silently skipping the distinction or attempting a broader access path.
+
+No discovery path may silently install an application/provider, request or grant Android permissions, acquire account credentials, or approve write/admin operations.
+
+## Security and privacy requirements
+
+- Discovery is metadata-only until the explicit connection phase.
+- No arbitrary shell commands, code loading, filesystem traversal, or network scanning.
+- Use source-specific allowlists and bounded timeouts/results.
+- Treat application names, package metadata, catalogs, and remote descriptions as untrusted input.
+- Do not expose private app data or secrets in candidate metadata or logs.
+- Do not grant operation permissions during discovery or registration.
+- Keep existing per-operation grant, schema validation, and write/admin approval checks mandatory.
+- Support source-level enable/disable and close/cancellation lifecycle.
+- Make partial source failures visible and isolated; one unavailable source must not erase successful results from other sources.
+
+## Incremental implementation plan
+
+1. Add and test the platform-neutral discovery-source contract and candidate validation. No Android APIs or real device scanning in this step.
+2. Add a local MCP configuration source that consumes only explicitly supplied/approved configuration records; test candidate discovery separately from process execution.
+3. Add capability verification for configured MCP STDIO and Streamable HTTP candidates using the existing transports and allowlists.
+4. Define the Android host adapter boundary. Implement it only when a real Android host component exists; do not claim package scanning from the Node.js core.
+5. Add optional trusted provider-catalog ingestion with strict metadata validation and no dynamic code execution.
+6. Integrate candidate selection with the existing provider registration lifecycle while preserving explicit permission grants and per-call approval.
+
+## Acceptance criteria
+
+- Discovery can report an installed/reachable application candidate without registering or connecting it.
+- Capability detection reports only evidence actually observed.
+- Unverified candidates remain candidates and are not represented as working connectors.
+- No candidate receives permission grants as a side effect of discovery or registration.
+- No process or network request is started during metadata-only enumeration.
+- Source limits, malformed metadata, duplicate IDs, timeouts, and source failures are covered by tests.
+- Existing connector, transport, permission, approval, and live integration tests remain green.
+- Documentation clearly states that Android package enumeration requires a future Android host adapter.
