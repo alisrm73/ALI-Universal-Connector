@@ -43,3 +43,21 @@ This automatic path is limited to explicitly approved local MCP configurations.
 Android package metadata alone still cannot trigger a connection, and this
 workflow does not scan installed Android packages. The native Android host
 boundary described in Step 4 remains required for on-device package discovery.
+
+
+## Step 6 implementation — declared integration-interface discovery
+
+`DeclaredIntegrationInterfaceDiscoverySource` is implemented in
+`src/sources/declared-integration-interface-discovery-source.js`.
+
+- It accepts an explicit trusted host callback, `inspectIntegrationInterfaces({ signal })`.
+- The host returns application metadata and interface declarations. Each interface is limited to the currently implemented protocol identifiers: `mcp-stdio`, `mcp-streamable-http`, or `https-json`.
+- A protocol capability is emitted only when the host marks that specific interface as verified. Unverified declarations remain evidence with `observed: false` and never become capabilities.
+- Application and interface identifiers must be unique; records and interface counts are bounded; unknown fields and unsupported protocols are rejected.
+- The source does not probe arbitrary network ports, launch applications, execute commands, connect to endpoints, register connectors, or grant permissions.
+- A verified protocol is discovery evidence only. A separate approved provider configuration and host permission are still required before connection.
+
+The focused tests are in
+`test/declared-integration-interface-discovery-source.test.js`.
+
+**Host boundary:** this source is a protocol-evidence adapter, not an Android implementation. A native host must implement the callback by inspecting trustworthy application-declared metadata or explicitly configured local interfaces. Until that host is implemented and exercised on-device, it does not activate automatic protocol scanning on Android.
