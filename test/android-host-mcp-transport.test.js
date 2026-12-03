@@ -40,7 +40,7 @@ function createExchange() {
     }
     return { jsonrpc: "2.0", id: request.id, result };
   };
-  return { exchange, calls };
+  return {\n    exchange, calls,\n    openSession: async () => ({ sessionId: "session-fixture" }),\n    closeSession: async () => {}\n  };
 }
 
 test("Android host transport discovers and invokes standard MCP through injected exchange", async () => {
@@ -78,7 +78,7 @@ test("Android host transport supports ALI-QX custom discovery dialect without pr
 });
 
 test("Android host transport rejects missing authorization identity and invalid responses", async () => {
-  const adapter = new AndroidHostMcpTransportAdapter({ exchange: async () => ({}) });
+  const adapter = new AndroidHostMcpTransportAdapter({\n    openSession: async () => ({ sessionId: "session-fixture" }),\n    exchange: async () => ({}),\n    closeSession: async () => {}\n  });
   assert.equal(adapter.validateConfig({ command: "node", args: [] }), false);
   assert.equal(adapter.validateConfig({ serverId: "../other" }), false);
   await assert.rejects(() => adapter.connect({ serverId: "valid.server" }), /invalid JSON-RPC response/);
