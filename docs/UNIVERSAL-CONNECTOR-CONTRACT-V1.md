@@ -359,3 +359,15 @@ Neither provider creates permission grants or approvals. The default-deny policy
 - Merge commit: `40e1c711285a9c8be65e7a05a238c910c9e37904`.
 - Pull-request CI [47100945262](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47100945262) completed successfully: 104 unit tests passed, 0 failed, 0 skipped; 4 live integration tests passed.
 - This is the first verified end-to-end connection from the unified runtime to an independently hosted public MCP Streamable HTTP server. It validates the public no-auth read-only echo path, not OAuth, authenticated services, or arbitrary third-party production servers.
+
+
+## 24. Live MCP Stateless 2026-07-28 runtime verification
+
+- Added `integration-tests/mcp-streamable-http-stateless.integration.js` against the public no-auth fixture at `https://mcptest.io/fixtures/echo-stateless/mcp`.
+- The test runs through `createUniversalConnectorRuntime` and verifies negotiation/discovery of the stateless MCP 2026-07-28 protocol, remote tool registration, denial before an explicit principal grant, and successful read-only `echo` invocation after the grant.
+- The fixture interaction is read-only and sends only a deterministic echo string. No credentials or external data mutations are involved.
+- The existing MCP Streamable HTTP adapter and pinned SDK worked without production-code changes; the SDK's automatic version negotiation selected the stateless protocol successfully.
+- Pull request [#23](https://github.com/alisrm73/ALI-Universal-Connector/pull/23) merged successfully.
+- Merge commit: `a3c3be1164e05ec310f66c53ea5f20d36b0ebced`.
+- Pull-request GitHub Actions run [47103098966](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47103098966) completed successfully: 104 unit tests passed, 0 failed, 0 skipped; 5 live integration tests passed, including the stateless 2026-07-28 fixture.
+- This verifies interoperability with the public stateless test fixture. It does not certify OAuth, authenticated MCP servers, or every third-party server implementation.
