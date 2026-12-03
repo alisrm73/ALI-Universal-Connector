@@ -108,9 +108,9 @@ test("enforces candidate count and serialized byte limits", async () => {
 
   const byteLimited = new ApplicationDiscovery({
     maxCandidateBytes: 256,
-    sources: [{ id: "size.source", source: { discover: async () => [candidate("large.app", { name: "x".repeat(300) })] } }]
+    sources: [{ id: "size.source", source: { discover: async () => [candidate("large.app", { name: "x".repeat(200) })] } }]
   });
-  assert.match((await byteLimited.discover()).errors[0].error, /at most 256 characters/);
+  assert.match((await byteLimited.discover()).errors[0].error, /exceeds the 256-byte limit/);
 });
 
 test("times out a source and aborts its signal", async () => {
@@ -165,4 +165,26 @@ test("closes sources once and rejects discovery after close", async () => {
   assert.equal(closes, 1);
   await assert.rejects(discovery.discover(), /closed/);
   assert.throws(() => discovery.registerSource("another.source", { discover: async () => [] }), /closed/);
+});
+
+test("close aborts active source work", async () => {
+  let signal;
+  const discovery = new ApplicationDiscovery({
+    sources: [{
+      id: "active.source",
+      source: {
+        discover: ({ signal: supplied }) => {
+          signal = supplied;
+          return new Promise(() => {});
+        },
+        close: async () => {}
+      }
+    }]
+  });
+  const pending = discovery.discover();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(await discovery.close(), true);
+  assert.equal(signal.aborted, true);
+  const result = await pending;
+  assert.match(result.errors[0].error, /closed/);
 });
