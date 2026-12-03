@@ -71,6 +71,21 @@ test("universal runtime discovers and invokes stateless request-once MCP tools",
     const definition = runtime.connectorRegistry.get("stateless.request.once");
     assert.equal(definition.operations.readStatus.access, "read");
 
+    await assert.rejects(
+      runtime.connectorManager.invoke(
+        "stateless.request.once",
+        "readStatus",
+        {},
+        { principalId }
+      ),
+      /Permission denied/
+    );
+    runtime.policy.grant({
+      principalId,
+      connectorId: "stateless.request.once",
+      operations: ["readStatus"]
+    });
+
     const result = await runtime.connectorManager.invoke(
       "stateless.request.once",
       "readStatus",
