@@ -114,3 +114,34 @@ No discovery path may silently install an application/provider, request or grant
 - Source limits, malformed metadata, duplicate IDs, timeouts, and source failures are covered by tests.
 - Existing connector, transport, permission, approval, and live integration tests remain green.
 - Documentation clearly states that Android package enumeration requires a future Android host adapter.
+
+
+## Step 1 implementation status
+
+The platform-neutral metadata discovery contract is implemented in `src/core/application-discovery.js` and exported as `ApplicationDiscovery`.
+
+A host registers trusted source objects with `discover({ signal })`. Each source returns candidate metadata only. The core validates candidate fields, protocol capability claims against observed evidence, per-source duplicate IDs, candidate counts, serialized byte limits, and bounded execution time. Source failures are isolated in the aggregate result so successful sources remain visible. A source may implement `close()`; closing the discovery manager aborts active source signals and closes registered sources.
+
+Example:
+
+```js
+const applicationDiscovery = new ApplicationDiscovery({
+  sources: [{
+    id: "host.packages",
+    source: {
+      discover: async ({ signal }) => {
+        // Return metadata from an authorized host API.
+        // Do not execute discovered applications or connect to them here.
+        return [];
+      },
+      close: async () => {}
+    }
+  }]
+});
+
+const result = await applicationDiscovery.discover();
+```
+
+This first step is deliberately separate from `ConnectorDiscovery`: application candidates are not connector manifests and are not registered as connectors. It does not scan Android packages itself, start MCP processes, make network requests, or grant permissions. Those behaviors require later host/provider adapters and separate tests.
+
+The focused automated tests are in `test/application-discovery.test.js`.
