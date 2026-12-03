@@ -10,13 +10,12 @@ import { HttpJsonTransportAdapter } from "../transports/http-json-adapter.js";
 import { McpStdioConnectorProvider } from "../providers/mcp-stdio-connector-provider.js";
 import { McpStreamableHttpConnectorProvider } from "../providers/mcp-streamable-http-connector-provider.js";
 import { HttpApiConnectorProvider } from "../providers/http-api-connector-provider.js";
+import { MCP_STREAMABLE_HTTP_TRANSPORT_ID, MCP_STREAMABLE_HTTP_PROVIDER_ID } from "./mcp-streamable-http-runtime.js";
 
 export const MCP_STDIO_TRANSPORT_ID = "mcp.stdio";
-export const MCP_STREAMABLE_HTTP_TRANSPORT_ID = "mcp.streamable-http";
 export const HTTP_JSON_TRANSPORT_ID = "http.json";
 
 export const MCP_STDIO_PROVIDER_ID = "mcp.stdio";
-export const MCP_STREAMABLE_HTTP_PROVIDER_ID = "mcp.streamable-http";
 export const HTTP_API_PROVIDER_ID = "http.json";
 
 function isPlainObject(value) {
