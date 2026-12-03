@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "io.ali.universalconnector.androidhost"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 23
