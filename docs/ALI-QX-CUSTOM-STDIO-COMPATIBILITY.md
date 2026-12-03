@@ -67,3 +67,26 @@ If the Termux project registry is intentionally enabled, add `ALI_QX_MCP_REGISTR
 ## Limits
 
 The adapter accepts newline-delimited JSON-RPC responses up to 2 MiB, a bounded tool list, and a configurable per-request timeout. It supports the custom ALI-QX STDIO dialect described above, not arbitrary MCP dialects.
+
+
+## ALI-QX operation access classification
+
+The universal runtime applies a reviewed access override table to the dedicated
+`aliQxStdio` provider because the current ALI-QX custom server does not publish
+sufficient read-only annotations.
+
+| Access | Operations |
+| --- | --- |
+| Read | `qx_environment_list`, `qx_project_select`, `qx_project_manifest_validate`, `qx_project_diagnose`, `qx_repair_propose`, `qx_repair_preview` |
+| Write | `qx_project_draft_create`, `qx_project_review_submit`, `qx_project_approve`, `qx_project_list`, `qx_smart_test` |
+| Admin | `qx_repair_execute` |
+
+`qx_project_list` remains write because the current Termux provider may clean up
+stale temporary files while listing projects. Separating that cleanup into its
+own operation is deferred until a later ALI-QX change is explicitly authorized.
+The reviewed ALI-QX overrides take precedence over per-server overrides; unknown
+tools continue to default to write. A server-provided `destructiveHint` remains
+admin under the generic MCP provider's existing rule.
+
+This is classification only. It does not invoke tools, change ALI-QX, or grant
+permissions. The existing permission and approval gates remain in force.
