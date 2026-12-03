@@ -225,11 +225,10 @@ class AndroidMessengerMcpSessionHost(
             val targetMessenger = remote
                 ?: throw IllegalStateException("Android MCP service is not connected.")
             val latch = CountDownLatch(1)
-            @VolatileBox var response: Bundle? = null
-            @VolatileBox var failure: Throwable? = null
+            val response = VolatileBox<Bundle?>(null)
             val replyMessenger = Messenger(Handler(Looper.getMainLooper()) { message ->
                 if (message.what == RESPONSE_MESSAGE) {
-                    response = Bundle(message.data)
+                    response.value = Bundle(message.data)
                     latch.countDown()
                 }
                 true
@@ -255,8 +254,7 @@ class AndroidMessengerMcpSessionHost(
             if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
                 throw IllegalStateException("Android MCP service request timed out.")
             }
-            failure?.let { throw it }
-            val result = response ?: throw IllegalStateException("Android MCP service returned no response.")
+            val result = response.value ?: throw IllegalStateException("Android MCP service returned no response.")
             if (!result.getBoolean(KEY_OK, false)) {
                 throw IllegalStateException(result.getString(KEY_ERROR) ?: "Android MCP service rejected the request.")
             }
