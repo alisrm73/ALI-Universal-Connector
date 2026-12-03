@@ -34,6 +34,8 @@ Some MCP servers do not publish tool annotations. In that case, tools still defa
 
 Overrides must reference tools actually returned by discovery; unknown names and invalid access values fail discovery/configuration rather than being ignored. An explicit MCP `destructiveHint: true` remains `admin` even if an override attempts to lower it. All non-overridden tools retain annotation-based classification and the safe default of `write`. This setting classifies operations; it does not automatically grant them. Every operation still requires a principal permission grant, and write/admin calls still require successful per-call approval.
 
+Verification record (2026-12-03): PR #27 merged as `78c964d2a22f1012fbcaf316cac4c978190b0a13`. GitHub Actions run #193 passed all 114 unit tests and all 5 live read-only integration tests. The checks cover explicit read/write overrides, rejection of invalid or unknown override entries, and preservation of `admin` for destructive tools.
+
 
 ## HTTP JSON API provider
 
