@@ -226,3 +226,60 @@ test("rejects unsupported or malformed schemas during connector registration", (
     { run: async () => true }
   ), /finite number/);
 });
+
+
+test("accepts standard JSON Schema description annotations without changing validation", async () => {
+  const registry = new ConnectorRegistry();
+  const policy = new PermissionPolicy();
+  registry.register(
+    {
+      id: "described.schema",
+      name: "Described Schema",
+      version: "1",
+      operations: {
+        echo: {
+          access: "read",
+          inputSchema: {
+            type: "object",
+            properties: {
+              message: {
+                type: "string",
+                description: "Text to echo back.",
+                minLength: 1
+              }
+            },
+            required: ["message"],
+            additionalProperties: false
+          }
+        }
+      }
+    },
+    { echo: async input => input }
+  );
+  policy.grant("described.schema", ["echo"]);
+  const manager = new ConnectorManager({ registry, policy });
+  assert.deepEqual(await manager.invoke("described.schema", "echo", {
+    message: "schema-description-ok"
+  }), { message: "schema-description-ok" });
+  await assert.rejects(
+    manager.invoke("described.schema", "echo", { message: "" }),
+    /minLength/
+  );
+  assert.throws(() => registry.register(
+    {
+      id: "invalid.description",
+      name: "Invalid Description",
+      version: "1",
+      operations: {
+        echo: {
+          access: "read",
+          inputSchema: {
+            type: "object",
+            properties: { message: { type: "string", description: 7 } }
+          }
+        }
+      }
+    },
+    { echo: async input => input }
+  ), /description.*must be a string/);
+});
