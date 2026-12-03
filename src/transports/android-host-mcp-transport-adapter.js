@@ -1,6 +1,7 @@
 const MAX_TOOLS = 256;
 const MAX_MESSAGE_BYTES = 2 * 1024 * 1024;
 const TOOL_NAME = /^[a-z][a-zA-Z0-9._-]{0,119}$/;
+const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" &&
@@ -8,18 +9,15 @@ function isPlainObject(value) {
 }
 
 /**
- * Android-host MCP transport.
- *
- * The Android host supplies exchange(), which routes one JSON-RPC request to an
- * already-authorized application integration endpoint and returns its response.
- * This adapter never starts processes, invokes shell commands, or discovers
- * arbitrary endpoints. Android service binding and user authorization remain
- * responsibilities of the native host.
+ * Session-based Android-host MCP transport.
+ * The native host owns application authorization and platform service binding.
+ * This adapter only exchanges JSON-RPC with a session explicitly opened by that host.
  */
 export class AndroidHostMcpTransportAdapter {
-  constructor({ exchange, maxTools = 64, requestTimeoutMs = 15000 } = {}) {
-    if (typeof exchange !== "function") {
-      throw new TypeError("An Android host exchange callback is required.");
+  constructor({ openSession, exchange, closeSession, maxTools = 64, requestTimeoutMs = 15000 } = {}) {
+    if (typeof openSession !== "function" || typeof exchange !== "function" ||
+        typeof closeSession !== "function") {
+      throw new TypeError("Android host openSession(), exchange(), and closeSession() callbacks are required.");
     }
     if (!Number.isInteger(maxTools) || maxTools < 1 || maxTools > MAX_TOOLS) {
       throw new TypeError("maxTools must be an integer from 1 to 256.");
@@ -27,7 +25,9 @@ export class AndroidHostMcpTransportAdapter {
     if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 100 || requestTimeoutMs > 120000) {
       throw new TypeError("requestTimeoutMs must be an integer from 100 to 120000.");
     }
+    this.openSession = openSession;
     this.exchange = exchange;
+    this.closeSession = closeSession;
     this.maxTools = maxTools;
     this.requestTimeoutMs = requestTimeoutMs;
     for (const method of ["validateConfig", "connect", "describe", "invoke", "health", "close"]) {
@@ -42,6 +42,16 @@ export class AndroidHostMcpTransportAdapter {
       (config.protocol === undefined || ["mcp", "ali-qx"].includes(config.protocol));
   }
 
+  async #withTimeout(callback) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.requestTimeoutMs);
+    try {
+      return await callback(controller.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async #request(channel, method, params = {}) {
     if (channel.closed) throw new Error("Android MCP channel is closed.");
     const id = channel.nextId++;
@@ -49,40 +59,43 @@ export class AndroidHostMcpTransportAdapter {
     if (Buffer.byteLength(JSON.stringify(request), "utf8") > MAX_MESSAGE_BYTES) {
       throw new Error("Android MCP request exceeds the 2 MiB limit.");
     }
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.requestTimeoutMs);
-    try {
-      const response = await this.exchange({
-        serverId: channel.serverId,
-        request,
-        signal: controller.signal
-      });
-      if (!isPlainObject(response) || response.jsonrpc !== "2.0" || response.id !== id) {
-        throw new Error("Android host returned an invalid JSON-RPC response.");
-      }
-      if (isPlainObject(response.error)) {
-        throw new Error(typeof response.error.message === "string"
-          ? response.error.message : "Android MCP request failed.");
-      }
-      if (!isPlainObject(response.result)) {
-        throw new Error("Android MCP response is missing a valid result.");
-      }
-      if (Buffer.byteLength(JSON.stringify(response), "utf8") > MAX_MESSAGE_BYTES) {
-        throw new Error("Android MCP response exceeds the 2 MiB limit.");
-      }
-      return response.result;
-    } finally {
-      clearTimeout(timer);
+    const response = await this.#withTimeout(signal => this.exchange({
+      serverId: channel.serverId,
+      sessionId: channel.sessionId,
+      request,
+      signal
+    }));
+    if (!isPlainObject(response) || response.jsonrpc !== "2.0" || response.id !== id) {
+      throw new Error("Android host returned an invalid JSON-RPC response.");
     }
+    if (isPlainObject(response.error)) {
+      throw new Error(typeof response.error.message === "string"
+        ? response.error.message : "Android MCP request failed.");
+    }
+    if (!isPlainObject(response.result)) {
+      throw new Error("Android MCP response is missing a valid result.");
+    }
+    if (Buffer.byteLength(JSON.stringify(response), "utf8") > MAX_MESSAGE_BYTES) {
+      throw new Error("Android MCP response exceeds the 2 MiB limit.");
+    }
+    return response.result;
   }
 
   async connect(config) {
     if (!this.validateConfig(config)) {
       throw new TypeError("Android MCP configuration requires a valid, pre-authorized serverId.");
     }
+    const protocol = config.protocol ?? "mcp";
+    const opened = await this.#withTimeout(signal =>
+      this.openSession({ serverId: config.serverId, protocol, signal }));
+    if (!isPlainObject(opened) || typeof opened.sessionId !== "string" ||
+        !SESSION_ID.test(opened.sessionId)) {
+      throw new Error("Android host did not return a valid session identity.");
+    }
     const channel = {
       serverId: config.serverId,
-      protocol: config.protocol ?? "mcp",
+      sessionId: opened.sessionId,
+      protocol,
       nextId: 1,
       closed: false,
       tools: new Map(),
@@ -90,7 +103,7 @@ export class AndroidHostMcpTransportAdapter {
     };
 
     try {
-      if (channel.protocol === "ali-qx") {
+      if (protocol === "ali-qx") {
         const meta = {
           "io.modelcontextprotocol/protocolVersion": "2026-07-28",
           "io.modelcontextprotocol/clientCapabilities": {}
@@ -121,6 +134,8 @@ export class AndroidHostMcpTransportAdapter {
       return channel;
     } catch (error) {
       channel.closed = true;
+      await this.closeSession({ serverId: channel.serverId, sessionId: channel.sessionId })
+        .catch(() => {});
       throw error;
     }
   }
@@ -183,5 +198,6 @@ export class AndroidHostMcpTransportAdapter {
   async close(channel) {
     if (!channel || channel.closed) return;
     channel.closed = true;
+    await this.closeSession({ serverId: channel.serverId, sessionId: channel.sessionId });
   }
 }
