@@ -14,7 +14,7 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(here, "..");
-const fixture = resolve(here, "fixtures/qx-mcp-fixture.js");
+const fixture = resolve(repositoryRoot, "test-fixtures/qx-mcp-fixture.js");
 
 function config() {
   return {
@@ -113,7 +113,7 @@ test("ALI-QX operations pass through ConnectorManager permissions and MCP transp
       {},
       { principalId: "user:ali" }
     );
-    assert.equal(result.structuredContent[0].id, "termux-local");
+    assert.equal(result.structuredContent.providers[0].id, "termux-local");
   } finally {
     await transportManager.close(channel.channelId);
   }
