@@ -1,4 +1,5 @@
 export { ConnectorRegistry } from "./core/connector-registry.js";
+export { createConnector } from "./core/create-connector.js";
 export { PermissionPolicy } from "./core/permission-policy.js";
 export { ConnectorManager } from "./core/connector-manager.js";
 export { CredentialVault } from "./core/credential-vault.js";
