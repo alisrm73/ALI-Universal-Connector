@@ -65,13 +65,14 @@ export function createUniversalConnectorRuntime({
   mcpStatelessRequestOnce,
   mcpStreamableHttp,
   httpJson,
+  androidHostMcp,
   requestApproval = async () => false
 } = {}) {
   if (typeof requestApproval !== "function") {
     throw new TypeError("requestApproval must be a function.");
   }
   for (const [name, config] of Object.entries({
-    mcpStdio, aliQxStdio, mcpStdioRequestOnce, mcpStatelessRequestOnce, mcpStreamableHttp, httpJson
+    mcpStdio, aliQxStdio, mcpStdioRequestOnce, mcpStatelessRequestOnce, mcpStreamableHttp, httpJson, androidHostMcp
   })) {
     if (config !== undefined && !isPlainObject(config)) {
       throw new TypeError(`${name} configuration must be a plain object.`);
@@ -85,6 +86,22 @@ export function createUniversalConnectorRuntime({
 
   const transportRegistry = new TransportRegistry();
   const providers = new Map();
+
+  if (androidHostMcp) {
+    const host = androidHostMcp.host;
+    if (!isPlainObject(host) || typeof host.openSession !== "function" ||
+        typeof host.exchange !== "function" || typeof host.closeSession !== "function") {
+      throw new TypeError("androidHostMcp.host must provide openSession(), exchange(), and closeSession().");
+    }
+    const adapter = new AndroidHostMcpTransportAdapter({
+      openSession: host.openSession,
+      exchange: host.exchange,
+      closeSession: host.closeSession,
+      ...(androidHostMcp.maxTools === undefined ? {} : { maxTools: androidHostMcp.maxTools }),
+      ...(androidHostMcp.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: androidHostMcp.requestTimeoutMs })
+    });
+    transportRegistry.register(ANDROID_HOST_MCP_TRANSPORT_ID, adapter);
+  }
 
   if (mcpStdio) {
     const adapter = new McpStdioTransportAdapter({
@@ -158,6 +175,16 @@ export function createUniversalConnectorRuntime({
     transportManager,
     requestApproval
   });
+
+  if (androidHostMcp) {
+    const provider = new McpStdioConnectorProvider({
+      transportManager,
+      transportId: ANDROID_HOST_MCP_TRANSPORT_ID,
+      servers: androidHostMcp.servers
+    });
+    discovery.registerProvider(ANDROID_HOST_MCP_PROVIDER_ID, provider);
+    providers.set(ANDROID_HOST_MCP_PROVIDER_ID, provider);
+  }
 
   if (mcpStdio) {
     const provider = new McpStdioConnectorProvider({
