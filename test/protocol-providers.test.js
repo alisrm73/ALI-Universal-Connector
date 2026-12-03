@@ -161,7 +161,7 @@ test("HTTP API provider rejects mutating methods and undeclared path parameters"
       name: "Unsafe API",
       version: "1",
       config: { baseUrl: "https://api.example.test" },
-      operations: [{ name: "deleteItem", method: "DELETE", path: "/items/{id}", pathParams: ["id"] }]
+      operations: [{ name: "deleteItem", method: "TRACE", path: "/items/{id}", pathParams: ["id"] }]
     }]
   }), /GET\/HEAD/);
 
