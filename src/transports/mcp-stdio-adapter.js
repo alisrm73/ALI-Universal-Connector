@@ -30,6 +30,12 @@ export class McpStdioTransportAdapter {
     this.allowedCommands = new Set(allowedCommands);
     this.allowedEnvironmentKeys = new Set(allowedEnvironmentKeys);
     this.maxTools = maxTools;
+
+    // TransportRegistry snapshots enumerable own methods; bind the lifecycle
+    // methods so this class instance remains compatible with that contract.
+    for (const method of ["validateConfig", "connect", "invoke", "health", "close"]) {
+      this[method] = this[method].bind(this);
+    }
   }
 
   validateConfig(config) {
