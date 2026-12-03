@@ -1,0 +1,9 @@
+{
+  "name": "ali-universal-connector",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A free, modular and permission-first connector core for external applications and services.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" }
+}
