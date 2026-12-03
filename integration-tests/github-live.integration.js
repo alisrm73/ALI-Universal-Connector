@@ -8,9 +8,9 @@ import {
   TransportManager,
   HttpJsonTransportAdapter,
   createGitHubConnector
-} from "../../src/index.js";
+} from "../src/index.js";
 
-test("reads public nodejs/node repository metadata through the permission-gated HTTP connector", async () => {
+test("reads public nodejs/node repository metadata through the permission-gated HTTP connector", async t => {
   const transportRegistry = new TransportRegistry();
   transportRegistry.register("http.json", new HttpJsonTransportAdapter({
     allowedHosts: ["api.github.com"],
@@ -28,17 +28,12 @@ test("reads public nodejs/node repository metadata through the permission-gated 
     const connectorRegistry = new ConnectorRegistry();
     connectorRegistry.register(connector.manifest, connector.handlers);
     const policy = new PermissionPolicy();
-    const manager = new ConnectorManager({
-      registry: connectorRegistry,
-      policy,
-      transportManager
-    });
+    const manager = new ConnectorManager({ registry: connectorRegistry, policy, transportManager });
 
     await assert.rejects(
-      manager.invoke("github.public", "getRepository", {
-        owner: "nodejs",
-        repo: "node"
-      }, { principalId: "user:live-integration" }),
+      manager.invoke("github.public", "getRepository", { owner: "nodejs", repo: "node" }, {
+        principalId: "user:live-integration"
+      }),
       /Permission denied/
     );
 
@@ -48,12 +43,21 @@ test("reads public nodejs/node repository metadata through the permission-gated 
       operations: ["getRepository"]
     });
 
-    const repository = await manager.invoke(
-      "github.public",
-      "getRepository",
-      { owner: "nodejs", repo: "node" },
-      { principalId: "user:live-integration" }
-    );
+    let repository;
+    try {
+      repository = await manager.invoke(
+        "github.public",
+        "getRepository",
+        { owner: "nodejs", repo: "node" },
+        { principalId: "user:live-integration" }
+      );
+    } catch (error) {
+      if (error.code === "HTTP_STATUS_ERROR" && error.status === 403 && error.rateLimited) {
+        t.skip("GitHub's unauthenticated API rate limit is exhausted for this runner.");
+        return;
+      }
+      throw error;
+    }
 
     assert.equal(repository.full_name.toLowerCase(), "nodejs/node");
     assert.equal(repository.private, false);
