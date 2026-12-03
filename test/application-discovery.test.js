@@ -175,7 +175,9 @@ test("close aborts active source work", async () => {
       source: {
         discover: ({ signal: supplied }) => {
           signal = supplied;
-          return new Promise(() => {});
+          return new Promise((resolve, reject) => {
+            supplied.addEventListener("abort", () => reject(new Error("source aborted")), { once: true });
+          });
         },
         close: async () => {}
       }
@@ -186,5 +188,6 @@ test("close aborts active source work", async () => {
   assert.equal(await discovery.close(), true);
   assert.equal(signal.aborted, true);
   const result = await pending;
-  assert.match(result.errors[0].error, /closed/);
+  assert.equal(result.errors.length, 1);
+  assert.match(result.errors[0].error, /aborted/);
 });
