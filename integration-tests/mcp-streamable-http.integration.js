@@ -20,7 +20,7 @@ test("unified runtime connects to a real public MCP Streamable HTTP server", asy
     },
     requestApproval: async request => {
       approvals.push(request);
-      return true;
+      return false;
     }
   });
 
@@ -34,7 +34,7 @@ test("unified runtime connects to a real public MCP Streamable HTTP server", asy
     );
     assert.ok(manifest, "the public remote MCP connector must be registered");
     assert.ok(manifest.operations.echo, "the remote echo tool must be discovered");
-    assert.equal(manifest.operations.echo.access, "write");
+    assert.equal(manifest.operations.echo.access, "read");
 
     const principalId = "integration:public-remote-mcp";
 
@@ -62,9 +62,7 @@ test("unified runtime connects to a real public MCP Streamable HTTP server", asy
       { principalId }
     );
 
-    assert.equal(approvals.length, 1, "write-classified tools must require per-call approval");
-    assert.equal(approvals[0].connectorId, "remote.mcptest.echo");
-    assert.equal(approvals[0].operation, "echo");
+    assert.equal(approvals.length, 0, "read-only tools must not request write approval");
     assert.equal(result.isError, false);
     assert.ok(Array.isArray(result.content));
     assert.equal(
