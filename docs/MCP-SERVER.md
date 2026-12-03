@@ -100,7 +100,7 @@ The ALI-QX repository already contains its own MCP server over STDIO and uses th
 `McpStdioTransportAdapter` uses the official MCP TypeScript client SDK with automatic protocol-version negotiation. It launches the configured process with an explicit executable and argument list; the SDK uses `shell: false`. Configuration requires:
 - An executable listed in the adapter's `allowedCommands`.
 - An absolute script path as the first argument and an absolute working directory.
-- Only environment variables listed in `allowedEnvironmentKeys`; by default the ALI-QX registry path variable is the only additional variable allowed.
+- Only environment variables listed in `allowedEnvironmentKeys`; the default allowlist is empty. Each application must explicitly allow only the environment keys it needs.
 - A bounded MCP message buffer and bounded discovered-tool count.
 
 After connection, `TransportManager.describe(channelId)` returns a cloned metadata object declared by the adapter. The MCP stdio adapter exposes only the server identity and discovered tool definitions; it does not expose the child process, raw channel, command configuration, or invocation capability.
@@ -125,7 +125,8 @@ The connector does not expose project draft creation, project review submission,
 ### Composition example
 ```js
 const adapter = new McpStdioTransportAdapter({
-  allowedCommands: [process.execPath]
+  allowedCommands: [process.execPath],
+  allowedEnvironmentKeys: ["ALI_QX_MCP_REGISTRY_DIR"]
 });
 transportRegistry.register("mcp-stdio", adapter);
 

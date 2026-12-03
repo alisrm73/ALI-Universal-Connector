@@ -13,7 +13,7 @@ function isPlainObject(value) {
 export class McpStdioTransportAdapter {
   constructor({
     allowedCommands = ["node"],
-    allowedEnvironmentKeys = ["ALI_QX_MCP_REGISTRY_DIR"],
+    allowedEnvironmentKeys = [],
     maxTools = 64
   } = {}) {
     if (!Array.isArray(allowedCommands) || allowedCommands.length === 0 ||
@@ -59,7 +59,6 @@ export class McpStdioTransportAdapter {
             value.includes("\0")) {
           return false;
         }
-        if (key === "ALI_QX_MCP_REGISTRY_DIR" && !path.isAbsolute(value)) return false;
       }
     }
 
