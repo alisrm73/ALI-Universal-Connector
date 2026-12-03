@@ -95,7 +95,7 @@ test("denied write approval prevents transport invocation", async () => {
 
 test("granted read and approved write operations reach transport through the core", async () => {
   const state = await setup({ approved: true });
-  state.policy.grant("sample.remote", ["readRemote", "writeRemote"]);
+  state.policy.grant({ principalId: "user:integration", connectorId: "sample.remote", operations: ["readRemote", "writeRemote"] });
 
   const readResult = await state.connectorManager.invoke(
     "sample.remote", "readRemote", { item: "read" },
