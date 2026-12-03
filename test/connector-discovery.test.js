@@ -93,7 +93,7 @@ test("rejects a provider batch containing an already registered connector withou
 
 test("validates provider registration and rejects unknown providers", async () => {
   const discovery = new ConnectorDiscovery({ registry: new ConnectorRegistry() });
-  assert.throws(() => discovery.registerProvider("invalid", {}), /Provider id/);
+  assert.throws(() => discovery.registerProvider("X", {}), /Provider id/);
   assert.throws(() => discovery.registerProvider("valid.provider", {}), /discover\(\) and load/);
   await assert.rejects(discovery.discover("missing.provider"), /Unknown connector provider/);
 });
