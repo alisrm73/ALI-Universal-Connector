@@ -1,0 +1,26 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission
+        android:name="io.ali.universalconnector.messengerlab.permission.BIND_MCP"
+        android:protectionLevel="signature" />
+
+    <queries>
+        <package android:name="io.ali.universalconnector.messengerlab.host" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="ALI Messenger Lab Provider"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <meta-data
+            android:name="io.ali.universalconnector.interfaces"
+            android:value='[{"id":"messenger-lab","protocol":"android-messenger-mcp","serviceClass":"io.ali.universalconnector.messengerlab.provider.MessengerLabProviderService"}]' />
+        <service
+            android:name=".MessengerLabProviderService"
+            android:exported="true"
+            android:permission="io.ali.universalconnector.messengerlab.permission.BIND_MCP">
+            <intent-filter>
+                <action android:name="io.ali.universalconnector.action.DISCOVER_INTEGRATION" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
