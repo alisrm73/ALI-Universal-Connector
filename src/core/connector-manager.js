@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
+import { INTERNAL_TRANSPORT_CAPABILITY } from "./internal-transport-capability.js";
 
 export class ConnectorManager {
-  constructor({ registry, policy, requestApproval = async () => false }) {
+  constructor({ registry, policy, transportManager, requestApproval = async () => false }) {
     if (!registry || !policy) throw new TypeError("A registry and permission policy are required.");
+    if (transportManager !== undefined && typeof transportManager.invoke !== "function") {
+      throw new TypeError("A valid transport manager is required.");
+    }
     if (typeof requestApproval !== "function") throw new TypeError("An approval handler is required.");
     this.registry = registry;
     this.policy = policy;
+    this.transportManager = transportManager;
     this.requestApproval = requestApproval;
   }
 
@@ -39,6 +44,13 @@ export class ConnectorManager {
 
     const handler = this.registry.getHandler(connectorId, operation);
     if (!handler) throw new Error(`Handler unavailable: ${connectorId}.${operation}`);
-    return handler(input, { requestId, principalId, resourceScope });
+
+    const invokeTransport = this.transportManager
+      ? (channelId, request) => this.transportManager.invoke(
+          channelId, request, INTERNAL_TRANSPORT_CAPABILITY
+        )
+      : undefined;
+
+    return handler(input, { requestId, principalId, resourceScope, invokeTransport });
   }
 }
