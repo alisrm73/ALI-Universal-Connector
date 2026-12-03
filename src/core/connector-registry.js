@@ -17,7 +17,7 @@ export class ConnectorRegistry {
     if (operationNames.length === 0) throw new TypeError("A connector must declare at least one operation.");
 
     for (const [operation, definition] of Object.entries(operations)) {
-      if (!/^[a-z][a-z0-9._-]{0,63}$/.test(operation)) throw new TypeError(`Invalid operation name: ${operation}`);
+      if (!/^[a-z][a-zA-Z0-9._-]{0,63}$/.test(operation)) throw new TypeError(`Invalid operation name: ${operation}`);
       if (!definition || !["read", "write"].includes(definition.access)) throw new TypeError(`Operation "${operation}" must declare access as "read" or "write".`);
       if (typeof handlers[operation] !== "function") throw new TypeError(`Missing handler for operation "${operation}".`);
     }
