@@ -156,3 +156,18 @@ The focused automated tests are in `test/application-discovery.test.js`.
 - Pull request merged by squash; merge commit: `d0d85539eda70d300b90e03760f260103cd2d12d`.
 
 The skipped live tests are an external rate-limit limitation, not test failures. The live MCP Stateless and Streamable HTTP checks passed.
+
+
+## Step 2 implementation — approved local MCP configuration source
+
+`LocalMcpConfigDiscoverySource` is implemented in `src/sources/local-mcp-config-discovery-source.js`.
+
+- It accepts only host-supplied records marked `approved: true`.
+- It supports local MCP STDIO configuration metadata and validates the command, bounded argument list, working directory, and bounded environment map.
+- It rejects unknown config fields, including shell execution options.
+- It reports the declared MCP STDIO interface as a configured capability backed by the explicit approved-config evidence.
+- It never spawns the configured process or performs MCP handshake/tool discovery.
+- Candidate metadata excludes the command, arguments, working directory, and environment values. The host can retrieve a defensive copy of the explicitly approved configuration from the source object for a later, separately controlled connection phase.
+- Tests verify no configuration details leak into candidate metadata, approval is required, invalid records are rejected, and returned configuration copies cannot mutate source state.
+
+This source discovers configured integration candidates, not arbitrary installed applications. Android package enumeration remains a separate future host adapter.
