@@ -74,7 +74,7 @@ test("refuses to start a discovered local MCP command outside the host allowlist
       allowedCommands: ["node"],
       allowedEnvironmentKeys: ["ALI_MCP_DISCOVERY_CALL_LOG"]
     }),
-    /allowlisted/
+    /Invalid transport configuration/
   );
   await rm(directory, { recursive: true, force: true });
 });
