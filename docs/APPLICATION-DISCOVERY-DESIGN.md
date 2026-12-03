@@ -145,3 +145,14 @@ const result = await applicationDiscovery.discover();
 This first step is deliberately separate from `ConnectorDiscovery`: application candidates are not connector manifests and are not registered as connectors. It does not scan Android packages itself, start MCP processes, make network requests, or grant permissions. Those behaviors require later host/provider adapters and separate tests.
 
 The focused automated tests are in `test/application-discovery.test.js`.
+
+
+### CI verification — PR #29
+
+- Pull request: https://github.com/alisrm73/ALI-Universal-Connector/pull/29
+- GitHub Actions run: `47115367616` (Connector Tests, run 198)
+- Unit tests: 126 passed, 0 failed.
+- Live integration tests: 2 passed, 0 failed, 3 skipped because the GitHub unauthenticated API rate limit was exhausted for the runner.
+- Pull request merged by squash; merge commit: `d0d85539eda70d300b90e03760f260103cd2d12d`.
+
+The skipped live tests are an external rate-limit limitation, not test failures. The live MCP Stateless and Streamable HTTP checks passed.
