@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   native-compile:
-    name: Compile Node.js 24 JNI library on Linux
+    name: Build Node.js 24 Android debug APK on Linux
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -57,10 +57,14 @@ jobs:
         working-directory: android-node24-smoke
         run: bash scripts/fetch-libnode-arm64.sh
 
-      - name: Compile JNI native library (no APK assembly)
+      - name: Assemble Android debug APK
         working-directory: android-node24-smoke
-        run: gradle --no-daemon --stacktrace :app:externalNativeBuildDebug
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
 
-      - name: Compile Android Kotlin source (no APK assembly)
-        working-directory: android-node24-smoke
-        run: gradle --no-daemon --stacktrace :app:compileDebugKotlin
+      - name: Upload experimental APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: node24-android-arm64-debug-apk
+          path: android-node24-smoke/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
