@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   android-host:
-    name: Test Android discovery and React Native bridge libraries
+    name: Test Android host libraries and temporary Messenger lab apps
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -43,3 +43,9 @@ jobs:
       - name: Compile React Native Android bridge library
         working-directory: android-host
         run: gradle :react-native-bridge:assembleDebug
+      - name: Compile temporary Messenger provider app
+        working-directory: android-host
+        run: gradle :messenger-lab-provider:assembleDebug
+      - name: Compile temporary Messenger host app
+        working-directory: android-host
+        run: gradle :messenger-lab-host:assembleDebug
