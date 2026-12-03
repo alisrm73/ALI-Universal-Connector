@@ -1,6 +1,7 @@
 export { ConnectorRegistry } from "./core/connector-registry.js";
 export { ConnectorDiscovery } from "./core/connector-discovery.js";
 export { ApplicationDiscovery } from "./core/application-discovery.js";
+export { AndroidPackageDiscoverySource } from "./sources/android-package-discovery-source.js";
 export { LocalMcpConfigDiscoverySource } from "./sources/local-mcp-config-discovery-source.js";
 export { createConnector } from "./core/create-connector.js";
 export { PermissionPolicy } from "./core/permission-policy.js";
