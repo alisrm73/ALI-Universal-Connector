@@ -247,3 +247,118 @@ test("discovered MCP operations remain behind permission grants and per-call app
   assert.equal(transportManager.calls.filter(call => call[0] === "invoke").length, 1);
   await provider.close();
 });
+
+
+test("HTTP API provider classifies mutations and routes JSON bodies through approval context", async () => {
+  const transportManager = fakeTransportManager();
+  const provider = new HttpApiConnectorProvider({
+    transportManager,
+    apis: [{
+      id: "content.api",
+      name: "Content API",
+      version: "1.0.0",
+      config: { baseUrl: "https://api.example.test" },
+      operations: [
+        {
+          name: "createItem",
+          method: "POST",
+          path: "/items",
+          bodyParam: "payload",
+          inputSchema: {
+            type: "object",
+            properties: {
+              payload: {
+                type: "object",
+                properties: { title: { type: "string" } },
+                required: ["title"],
+                additionalProperties: false
+              }
+            },
+            required: ["payload"],
+            additionalProperties: false
+          }
+        },
+        {
+          name: "deleteItem",
+          method: "DELETE",
+          path: "/items/{itemId}",
+          pathParams: ["itemId"],
+          inputSchema: {
+            type: "object",
+            properties: { itemId: { type: "string" } },
+            required: ["itemId"],
+            additionalProperties: false
+          }
+        }
+      ]
+    }]
+  });
+  const registry = new ConnectorRegistry();
+  const discovery = new ConnectorDiscovery({ registry });
+  discovery.registerProvider("http.api", provider);
+  await discovery.discover("http.api");
+
+  assert.equal(registry.get("content.api").operations.createItem.access, "write");
+  assert.equal(registry.get("content.api").operations.deleteItem.access, "admin");
+
+  const policy = new PermissionPolicy();
+  let approvals = 0;
+  let sent;
+  const manager = new ConnectorManager({
+    registry,
+    policy,
+    transportManager: {
+      invoke: async (channelId, request) => {
+        sent = { channelId, request };
+        return { accepted: true };
+      }
+    },
+    requestApproval: async request => {
+      approvals += 1;
+      return request.access === "write";
+    }
+  });
+  const principalId = "user:http-write-test";
+  policy.grant({
+    principalId,
+    connectorId: "content.api",
+    operations: ["createItem", "deleteItem"]
+  });
+
+  assert.deepEqual(await manager.invoke("content.api", "createItem", {
+    payload: { title: "Approved item" }
+  }, { principalId }), { accepted: true });
+  assert.deepEqual(sent, {
+    channelId: "channel-1",
+    request: {
+      method: "POST",
+      path: "/items",
+      body: { title: "Approved item" }
+    }
+  });
+  await assert.rejects(manager.invoke("content.api", "deleteItem", {
+    itemId: "item-1"
+  }, { principalId }), /Approval required/);
+  assert.equal(approvals, 2);
+  assert.equal(transportManager.calls.filter(call => call[0] === "invoke").length, 0);
+  await provider.close();
+});
+
+test("HTTP API provider rejects unsafe write method/body parameter combinations", () => {
+  const transportManager = fakeTransportManager();
+  assert.throws(() => new HttpApiConnectorProvider({
+    transportManager,
+    apis: [{
+      id: "badbody.api",
+      name: "Bad Body API",
+      version: "1.0.0",
+      config: { baseUrl: "https://api.example.test" },
+      operations: [{
+        name: "getItem",
+        method: "GET",
+        path: "/items",
+        bodyParam: "payload"
+      }]
+    }]
+  }), /invalid bodyParam/);
+});
