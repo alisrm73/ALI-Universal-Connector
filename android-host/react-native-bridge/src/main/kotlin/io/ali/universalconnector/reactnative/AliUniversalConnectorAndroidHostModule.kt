@@ -5,22 +5,26 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableArray
+import com.facebook.react.bridge.WritableMap
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.uimanager.ViewManager
 import io.ali.universalconnector.androidhost.AndroidDiscoveryHost
+import io.ali.universalconnector.androidhost.AndroidMcpSessionHost
+import io.ali.universalconnector.androidhost.UnavailableAndroidMcpSessionHost
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * React Native bridge for the Android discovery host.
- *
- * This module exposes metadata discovery only. It does not launch applications,
- * bind to their services, invoke MCP tools, connect endpoints, or grant access.
+ * React Native bridge for discovery and host-supplied MCP sessions.
+ * Session operations are denied unless the host app injects an authorized
+ * AndroidMcpSessionHost implementation.
  */
 class AliUniversalConnectorAndroidHostModule(
-    reactContext: ReactApplicationContext
+    reactContext: ReactApplicationContext,
+    private val sessionHost: AndroidMcpSessionHost = UnavailableAndroidMcpSessionHost
 ) : ReactContextBaseJavaModule(reactContext) {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val discoveryHost = AndroidDiscoveryHost(reactContext.applicationContext)
@@ -29,34 +33,75 @@ class AliUniversalConnectorAndroidHostModule(
 
     @ReactMethod
     fun listInstalledApplications(promise: Promise) {
-        execute(promise) {
-            toWritableArray(discoveryHost.listInstalledApplications())
-        }
+        execute(promise) { toWritableArray(discoveryHost.listInstalledApplications()) }
     }
 
     @ReactMethod
     fun inspectIntegrationInterfaces(promise: Promise) {
+        execute(promise) { toWritableArray(discoveryHost.inspectIntegrationInterfaces()) }
+    }
+
+    @ReactMethod
+    fun openSession(serverId: String, protocol: String, promise: Promise) {
         execute(promise) {
-            toWritableArray(discoveryHost.inspectIntegrationInterfaces())
+            requireServerId(serverId)
+            require(protocol == "mcp" || protocol == "ali-qx") { "Unsupported MCP protocol." }
+            toWritableMap(sessionHost.openSession(serverId, protocol))
         }
     }
 
-    private fun execute(promise: Promise, operation: () -> WritableArray) {
+    @ReactMethod
+    fun exchange(serverId: String, sessionId: String, request: ReadableMap, promise: Promise) {
+        execute(promise) {
+            requireServerId(serverId)
+            requireSessionId(sessionId)
+            val payload = request.toHashMap()
+            require(payload["jsonrpc"] == "2.0") { "Only JSON-RPC 2.0 requests are accepted." }
+            toWritableMap(sessionHost.exchange(serverId, sessionId, payload))
+        }
+    }
+
+    @ReactMethod
+    fun closeSession(serverId: String, sessionId: String, promise: Promise) {
+        execute(promise) {
+            requireServerId(serverId)
+            requireSessionId(sessionId)
+            sessionHost.closeSession(serverId, sessionId)
+            Arguments.createMap().apply { putBoolean("closed", true) }
+        }
+    }
+
+    private fun requireServerId(value: String) {
+        require(Regex("^[a-z0-9][a-z0-9._-]{1,127}$").matches(value)) {
+            "Invalid Android integration server ID."
+        }
+    }
+
+    private fun requireSessionId(value: String) {
+        require(Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$").matches(value)) {
+            "Invalid Android MCP session ID."
+        }
+    }
+
+    private fun execute(promise: Promise, operation: () -> Any) {
         try {
             worker.execute {
                 try {
                     promise.resolve(operation())
                 } catch (error: Throwable) {
-                    promise.reject("ANDROID_DISCOVERY_FAILED", error.message, error)
+                    promise.reject("ANDROID_HOST_OPERATION_FAILED", error.message, error)
                 }
             }
         } catch (error: Throwable) {
-            promise.reject("ANDROID_DISCOVERY_UNAVAILABLE", error.message, error)
+            promise.reject("ANDROID_HOST_UNAVAILABLE", error.message, error)
         }
     }
 
     private fun toWritableArray(records: List<Map<String, Any?>>): WritableArray =
         Arguments.makeNativeArray(records.map { Arguments.makeNativeMap(it) })
+
+    private fun toWritableMap(record: Map<String, Any?>): WritableMap =
+        Arguments.makeNativeMap(record)
 
     override fun invalidate() {
         worker.shutdownNow()
@@ -68,11 +113,12 @@ class AliUniversalConnectorAndroidHostModule(
     }
 }
 
-/** Register this package in the future host app's React Native package list. */
-class AliUniversalConnectorAndroidHostPackage : ReactPackage {
+class AliUniversalConnectorAndroidHostPackage(
+    private val sessionHost: AndroidMcpSessionHost = UnavailableAndroidMcpSessionHost
+) : ReactPackage {
     override fun createNativeModules(
         reactContext: ReactApplicationContext
-    ): List<NativeModule> = listOf(AliUniversalConnectorAndroidHostModule(reactContext))
+    ): List<NativeModule> = listOf(AliUniversalConnectorAndroidHostModule(reactContext, sessionHost))
 
     override fun createViewManagers(
         reactContext: ReactApplicationContext
