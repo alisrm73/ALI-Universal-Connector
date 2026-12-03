@@ -5,15 +5,15 @@ const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 export class ConnectorRegistry {
   #connectors = new Map();
 
-  register(manifest, handlers) {
-    if (!manifest || typeof manifest !== "object") throw new TypeError("A connector manifest is required.");
+  #prepare(manifest, handlers, reservedIds) {
+    if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) throw new TypeError("A connector manifest is required.");
     const { id, name, version, operations } = manifest;
     if (typeof id !== "string" || !ID_PATTERN.test(id)) throw new TypeError("Connector id must be 2-64 lowercase letters, digits, dots, underscores or hyphens.");
-    if (this.#connectors.has(id)) throw new Error(`Connector "${id}" is already registered.`);
+    if (this.#connectors.has(id) || reservedIds.has(id)) throw new Error(`Connector "${id}" is already registered.`);
     if (typeof name !== "string" || !name.trim()) throw new TypeError("Connector name is required.");
     if (typeof version !== "string" || !version.trim()) throw new TypeError("Connector version is required.");
     if (!operations || typeof operations !== "object" || Array.isArray(operations)) throw new TypeError("Connector operations must be an object.");
-    if (!handlers || typeof handlers !== "object") throw new TypeError("Connector handlers are required.");
+    if (!handlers || typeof handlers !== "object" || Array.isArray(handlers)) throw new TypeError("Connector handlers are required.");
 
     const operationNames = Object.keys(operations);
     if (operationNames.length === 0) throw new TypeError("A connector must declare at least one operation.");
@@ -27,11 +27,33 @@ export class ConnectorRegistry {
       if (typeof handlers[operation] !== "function") throw new TypeError(`Missing handler for operation "${operation}".`);
     }
 
-    this.#connectors.set(id, {
+    const prepared = {
       manifest: structuredClone({ id, name, version, operations }),
       handlers: { ...handlers }
-    });
-    return this.get(id);
+    };
+    reservedIds.add(id);
+    return prepared;
+  }
+
+  register(manifest, handlers) {
+    return this.registerMany([{ manifest, handlers }])[0];
+  }
+
+  registerMany(definitions) {
+    if (!Array.isArray(definitions) || definitions.length === 0) {
+      throw new TypeError("A non-empty connector definitions array is required.");
+    }
+
+    const reservedIds = new Set();
+    const prepared = definitions.map(({ manifest, handlers }) =>
+      this.#prepare(manifest, handlers, reservedIds)
+    );
+
+    // All definitions are validated and copied before the registry is mutated.
+    for (const [index, [id, entry]] of prepared.entries()) {
+      this.#connectors.set(entry.manifest.id, entry);
+    }
+    return prepared.map(({ manifest }) => this.get(manifest.id));
   }
 
   get(id) {
