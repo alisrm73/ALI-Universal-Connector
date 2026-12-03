@@ -3,10 +3,11 @@ name: Connector Tests
 on:
   push:
     branches:
-      - feat/connector-core-foundation
+      - main
+      - 'feat/**'
   pull_request:
     branches:
-      - feat/connector-core-foundation
+      - main
 
 permissions:
   contents: read

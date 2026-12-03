@@ -1,3 +1,4 @@
+import { validateValue } from "./schema-validator.js";
 import { randomUUID } from "node:crypto";
 import { INTERNAL_TRANSPORT_CAPABILITY } from "./internal-transport-capability.js";
 
@@ -29,6 +30,8 @@ export class ConnectorManager {
       throw new Error(`Permission denied: ${connectorId}.${operation}`);
     }
 
+    validateValue(input, definition.inputSchema, `input for ${connectorId}.${operation}`);
+
     const approvalRequired = definition.access === "write"
       || definition.access === "admin"
       || definition.approval === "required"
@@ -51,6 +54,8 @@ export class ConnectorManager {
         )
       : undefined;
 
-    return handler(input, { requestId, principalId, resourceScope, invokeTransport });
+    const result = await handler(input, { requestId, principalId, resourceScope, invokeTransport });
+    validateValue(result, definition.outputSchema, `output from ${connectorId}.${operation}`);
+    return result;
   }
 }

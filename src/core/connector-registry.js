@@ -1,3 +1,5 @@
+import { assertValidSchema } from "./schema-validator.js";
+
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 
 export class ConnectorRegistry {
@@ -20,6 +22,8 @@ export class ConnectorRegistry {
       if (!/^[a-z][a-zA-Z0-9._-]{0,63}$/.test(operation)) throw new TypeError(`Invalid operation name: ${operation}`);
       if (!definition || !["read", "write", "admin"].includes(definition.access)) throw new TypeError(`Operation "${operation}" must declare access as "read", "write", or "admin".`);
       if (definition.approval !== undefined && !["never", "required", "policy"].includes(definition.approval)) throw new TypeError(`Operation "${operation}" has an invalid approval policy.`);
+      assertValidSchema(definition.inputSchema, `operations.${operation}.inputSchema`);
+      assertValidSchema(definition.outputSchema, `operations.${operation}.outputSchema`);
       if (typeof handlers[operation] !== "function") throw new TypeError(`Missing handler for operation "${operation}".`);
     }
 

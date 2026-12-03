@@ -151,3 +151,78 @@ test("rejects unknown approval policy values", () => {
     { run: async () => true }
   ), /invalid approval policy/);
 });
+
+
+test("validates operation input before calling its handler", async () => {
+  const registry = new ConnectorRegistry();
+  const policy = new PermissionPolicy();
+  let calls = 0;
+  registry.register(
+    {
+      id: "schema.app", name: "Schema App", version: "1",
+      operations: {
+        create: {
+          access: "read",
+          inputSchema: {
+            type: "object",
+            properties: { title: { type: "string", minLength: 2 }, count: { type: "integer", minimum: 1 } },
+            required: ["title"],
+            additionalProperties: false
+          }
+        }
+      }
+    },
+    { create: async input => { calls += 1; return input; } }
+  );
+  policy.grant("schema.app", ["create"]);
+  const manager = new ConnectorManager({ registry, policy });
+
+  await assert.rejects(manager.invoke("schema.app", "create", { title: "x", extra: true }), error =>
+    error.code === "SCHEMA_VALIDATION_FAILED" && /minLength/.test(error.message) && /not allowed/.test(error.message)
+  );
+  assert.equal(calls, 0);
+  assert.deepEqual(await manager.invoke("schema.app", "create", { title: "valid", count: 2 }), { title: "valid", count: 2 });
+  assert.equal(calls, 1);
+});
+
+test("validates operation output after the handler returns", async () => {
+  const registry = new ConnectorRegistry();
+  const policy = new PermissionPolicy();
+  let calls = 0;
+  registry.register(
+    {
+      id: "output.app", name: "Output App", version: "1",
+      operations: { read: { access: "read", outputSchema: { type: "object", required: ["ok"], properties: { ok: { type: "boolean" } }, additionalProperties: false } } }
+    },
+    { read: async () => { calls += 1; return { ok: "yes" }; } }
+  );
+  policy.grant("output.app", ["read"]);
+  const manager = new ConnectorManager({ registry, policy });
+
+  await assert.rejects(manager.invoke("output.app", "read"), error =>
+    error.code === "SCHEMA_VALIDATION_FAILED" && /must be boolean/.test(error.message)
+  );
+  assert.equal(calls, 1);
+});
+
+test("rejects unsupported or malformed schemas during connector registration", () => {
+  const registry = new ConnectorRegistry();
+  assert.throws(() => registry.register(
+    { id: "bad.schema", name: "Bad Schema", version: "1", operations: {
+      run: { access: "read", inputSchema: { type: "object", pattern: "unsafe" } }
+    } },
+    { run: async () => true }
+  ), /Unsupported schema keyword/);
+  assert.throws(() => registry.register(
+    { id: "bad.type", name: "Bad Type", version: "1", operations: {
+      run: { access: "read", outputSchema: { type: "binary" } }
+    } },
+    { run: async () => true }
+  ), /Unsupported schema type/);
+  assert.throws(() => registry.register(
+    { id: "bad.bound", name: "Bad Bound", version: "1", operations: {
+      run: { access: "read", inputSchema: { type: "number", minimum: Number.NaN } }
+    } },
+    { run: async () => true }
+  ), /finite number/);
+});

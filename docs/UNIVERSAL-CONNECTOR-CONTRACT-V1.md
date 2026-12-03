@@ -35,7 +35,7 @@ Every connector must declare a manifest with:
 Each operation definition must include:
 - `access`: one of `read`, `write`, or `admin`.
 - `description`: what the operation does.
-- `inputSchema` and `outputSchema`: versioned validation schemas (may be introduced incrementally, but are required before production connector certification).
+- `inputSchema` and `outputSchema`: optional during migration, but both are required before production connector certification. When present, they are validated at registration and enforced on every invocation.
 - `resourceScopes`: the resource types/identifiers the operation may access.
 - `approval`: `never`, `required`, or `policy`; policy may require approval based on context.
 - `idempotency`: whether safe retry is supported.
@@ -125,7 +125,7 @@ Audit records include request ID, timestamp, principal, connector, operation, re
 - Each transport adapter has isolated tests and does not bypass core policy.
 
 ## 12. Current implementation gap
-The current foundation supports an in-memory connector registry, separate `read`/`write`/`admin` operation classes, principal- and scope-isolated grants, revocation, and one-invocation approval for write/admin operations. A transport registry and lifecycle manager are implemented with adapter registration, configuration validation, connect, invoke, health, and close. Transport channels are addressed by opaque IDs; closing removes the channel before adapter cleanup so a cleanup failure cannot leave it callable. Transport invocation now requires an internal capability held by `ConnectorManager`; application connector handlers receive a mediated invocation function only after the core permission and approval gates pass. Calling `TransportManager.invoke` directly without that capability is rejected and covered by an integration test. The transport layer does not grant permissions. Schema validation, credential storage, durable audit records, timeouts, cancellation, bounded concurrency, and network destination/SSRF controls are not yet implemented. These remain requirements, not features claimed as complete.
+The current foundation supports an in-memory connector registry, separate `read`/`write`/`admin` operation classes, principal- and scope-isolated grants, revocation, and one-invocation approval for write/admin operations. A transport registry and lifecycle manager are implemented with adapter registration, configuration validation, connect, invoke, health, and close. Transport channels are addressed by opaque IDs; closing removes the channel before adapter cleanup so a cleanup failure cannot leave it callable. Transport invocation now requires an internal capability held by `ConnectorManager`; application connector handlers receive a mediated invocation function only after the core permission and approval gates pass. Calling `TransportManager.invoke` directly without that capability is rejected and covered by an integration test. The transport layer does not grant permissions. The connector core also validates operation input before approval/handler dispatch and validates handler output before returning it, when the corresponding schema is declared. The dependency-free validator currently supports `type`, `properties`, `required`, `additionalProperties` (boolean), `items`, `enum`, `const`, numeric bounds, and string/array/object size bounds. Unsupported schema keywords and malformed schemas are rejected during registration. Schemas remain optional for backwards compatibility, so production connectors must declare both input and output schemas. Credential storage, durable audit records, timeouts, cancellation, bounded concurrency, and network destination/SSRF controls are not yet implemented. These remain requirements, not features claimed as complete.
 
 
 ## 13. Foundation verification record
@@ -137,3 +137,13 @@ The current foundation supports an in-memory connector registry, separate `read`
 - Scope verified by this run: Node.js test suite configured by `.github/workflows/tests.yml` on Node.js 20.
 - No APK was built, generated, or attached.
 - This verification establishes the current connector-core and transport foundation only. It does not certify external integrations or the outstanding production requirements listed in Section 12.
+
+
+## 14. Operation schema validation verification
+- Added a dependency-free schema validator with a deliberately bounded supported keyword set.
+- Connector registration rejects malformed schemas and unsupported keywords.
+- Declared input schemas are enforced after permission checks and before approval/handler execution.
+- Declared output schemas are enforced after handler completion and before results are returned.
+- Schema failures use error code `SCHEMA_VALIDATION_FAILED` and do not include the rejected payload.
+- Schemas remain optional for backwards compatibility; they are required for production connector certification.
+- Verification is pending the dedicated GitHub Actions run for `feat/operation-schema-validation`.
