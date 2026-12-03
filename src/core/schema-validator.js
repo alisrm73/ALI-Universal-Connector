@@ -1,7 +1,7 @@
 const SUPPORTED_TYPES = new Set(["object", "array", "string", "number", "integer", "boolean", "null"]);
 const SUPPORTED_KEYWORDS = new Set([
   "type", "properties", "required", "additionalProperties", "items",
-  "enum", "const", "minimum", "maximum", "minLength", "maxLength",
+  "enum", "const", "description", "minimum", "maximum", "minLength", "maxLength",
   "minItems", "maxItems", "minProperties", "maxProperties"
 ]);
 
@@ -17,6 +17,9 @@ function assertSchema(schema, path = "$schema") {
     }
   }
 
+  if (schema.description !== undefined && typeof schema.description !== "string") {
+    throw new TypeError(`Schema description at ${path} must be a string.`);
+  }
   if (schema.type !== undefined && !SUPPORTED_TYPES.has(schema.type)) {
     throw new TypeError(`Unsupported schema type at ${path}.`);
   }
