@@ -1,0 +1,45 @@
+const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{1,63}$/;
+
+export class ConnectorRegistry {
+  #connectors = new Map();
+
+  register(manifest, handlers) {
+    if (!manifest || typeof manifest !== "object") throw new TypeError("A connector manifest is required.");
+    const { id, name, version, operations } = manifest;
+    if (typeof id !== "string" || !ID_PATTERN.test(id)) throw new TypeError("Connector id must be 2-64 lowercase letters, digits, dots, underscores or hyphens.");
+    if (this.#connectors.has(id)) throw new Error(`Connector "${id}" is already registered.`);
+    if (typeof name !== "string" || !name.trim()) throw new TypeError("Connector name is required.");
+    if (typeof version !== "string" || !version.trim()) throw new TypeError("Connector version is required.");
+    if (!operations || typeof operations !== "object" || Array.isArray(operations)) throw new TypeError("Connector operations must be an object.");
+    if (!handlers || typeof handlers !== "object") throw new TypeError("Connector handlers are required.");
+
+    const operationNames = Object.keys(operations);
+    if (operationNames.length === 0) throw new TypeError("A connector must declare at least one operation.");
+
+    for (const [operation, definition] of Object.entries(operations)) {
+      if (!/^[a-z][a-zA-Z0-9._-]{0,63}$/.test(operation)) throw new TypeError(`Invalid operation name: ${operation}`);
+      if (!definition || !["read", "write", "admin"].includes(definition.access)) throw new TypeError(`Operation "${operation}" must declare access as "read", "write", or "admin".`);
+      if (definition.approval !== undefined && !["never", "required", "policy"].includes(definition.approval)) throw new TypeError(`Operation "${operation}" has an invalid approval policy.`);
+      if (typeof handlers[operation] !== "function") throw new TypeError(`Missing handler for operation "${operation}".`);
+    }
+
+    this.#connectors.set(id, {
+      manifest: structuredClone({ id, name, version, operations }),
+      handlers: { ...handlers }
+    });
+    return this.get(id);
+  }
+
+  get(id) {
+    const entry = this.#connectors.get(id);
+    return entry ? structuredClone(entry.manifest) : null;
+  }
+
+  getHandler(id, operation) {
+    return this.#connectors.get(id)?.handlers[operation] ?? null;
+  }
+
+  list() {
+    return [...this.#connectors.values()].map(({ manifest }) => structuredClone(manifest));
+  }
+}

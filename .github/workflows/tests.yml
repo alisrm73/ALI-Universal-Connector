@@ -1,0 +1,26 @@
+name: Connector Tests
+
+on:
+  push:
+    branches:
+      - feat/connector-core-foundation
+  pull_request:
+    branches:
+      - feat/connector-core-foundation
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Run Node.js tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run test suite
+        run: npm test
