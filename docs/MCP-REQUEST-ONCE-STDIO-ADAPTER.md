@@ -1,42 +1,67 @@
-# MCP Request-Once STDIO Adapter
+# MCP Stateless Request-Once STDIO Adapter
 
 ## Purpose
 
-`McpRequestOnceStdioTransportAdapter` supports MCP servers that accept one client session per process invocation and then exit. It is an additional transport; the existing persistent `McpStdioTransportAdapter` remains unchanged.
+`McpStatelessRequestOnceStdioTransportAdapter` supports stateless MCP-style servers that process one JSON-RPC request per process invocation, read all input through EOF, emit one JSON-RPC response, and exit. It is a separate optional transport. The persistent STDIO adapter and the standard MCP request-once adapter remain unchanged.
+
+## Profile and configuration
+
+Configure `mcpStatelessRequestOnce` in `createUniversalConnectorRuntime`. Each server uses the regular MCP server definition shape, with a `config` containing:
+
+- `command`, `args`, and absolute `cwd`, constrained by the explicit executable allowlist.
+- `profile.protocolVersion`: required protocol version string.
+- `profile.envelope`: optional JSON object sent as the first input line. It supports wrappers that require a private request envelope before the JSON-RPC message.
+- `profile.clientCapabilities`: optional JSON object, defaulting to `{}`.
+- `profile.discoverMethod`: optional discovery method name; defaults to `server/discover`. Set to `null` when the server has no separate discovery method.
+- `profile.listToolsMethod` and `profile.callToolMethod`: optional method names, defaulting to `tools/list` and `tools/call`.
+- `env`: optional environment overrides whose keys must be allowlisted.
+
+Example profile for a server that expects a first-line wrapper envelope and stateless protocol metadata:
+
+```js
+{
+  command: process.execPath,
+  args: ["/absolute/path/to/mobile-stdio.js"],
+  cwd: "/absolute/path/to/server",
+  profile: {
+    protocolVersion: "2026-07-28",
+    envelope: { workspaceBridge: null },
+    clientCapabilities: {}
+  }
+}
+```
+
+The envelope is configuration supplied by the trusted host. Do not place secrets in it unless the host has an explicit, secure reason to do so.
 
 ## Lifecycle
 
-- Runtime construction registers the adapter and provider without starting a process.
-- Explicit provider discovery starts a fresh process, negotiates MCP, reads the tool list, and closes the process before returning.
-- Each tool invocation starts a new process, negotiates MCP, refreshes the tool list, calls the requested tool, and closes the process before returning.
-- Health checks also use a fresh process and close it after checking the tool list.
-- The transport channel retains only the validated process configuration and discovered metadata, not a live process.
+- Runtime construction registers the optional adapter without starting a process.
+- Discovery invokes `server/discover` (unless disabled) and `tools/list` in separate fresh child processes.
+- Each tool invocation refreshes discovery, then invokes `tools/call` in another fresh child process.
+- Health checks use fresh process invocations.
+- Every process receives a complete input envelope and one JSON-RPC request, then stdin is closed. The adapter requires exactly one JSON-RPC response and a successful process exit.
+- No child process or live protocol session survives an adapter method. The channel retains validated configuration and discovered tool metadata only.
 
-## Configuration
+## Safety and compatibility
 
-Configure it as the separate optional `mcpStdioRequestOnce` block in `createUniversalConnectorRuntime`:
+- Executable commands and environment keys remain allowlisted.
+- Arguments and working directory are explicit; no shell is invoked.
+- Process timeouts, response size limits, and envelope size limits are enforced.
+- The adapter does not scan installed applications, discover arbitrary executables, or grant permissions.
+- Connector operations still pass through the existing permission policy and connector manager.
+- The profile generalizes the stateless request/response pattern; it does not claim compatibility with every MCP server. A server must implement the configured methods, metadata contract, envelope, and one-response process lifecycle.
+- The existing `McpRequestOnceStdioTransportAdapter` and persistent `McpStdioTransportAdapter` are unchanged.
 
-- `allowedCommands`: explicit executable allowlist.
-- `allowedEnvironmentKeys`: optional environment-variable name allowlist; defaults to none.
-- `maxTools`: optional tool limit.
-- `servers`: explicit MCP server definitions using the same shape as the persistent STDIO provider.
+## ALI-QX compatibility target
 
-The request-once transport and provider IDs are `mcp.stdio.request-once`. The persistent provider remains `mcp.stdio`.
+The ALI-QX mobile bridge reads a two-line input: a JSON envelope followed by a JSON-RPC request. It requires `io.modelcontextprotocol/protocolVersion` and `io.modelcontextprotocol/clientCapabilities` inside `params._meta` on every request. It exposes `server/discover`, `tools/list`, and `tools/call` without an `initialize` handshake. This profile is designed to represent that contract with:
 
-## Security and scope
+- `protocolVersion: "2026-07-28"`
+- `envelope: { workspaceBridge: null }` for the Termux-only path
+- default methods `server/discover`, `tools/list`, and `tools/call`
 
-- Commands and environment keys remain allowlisted.
-- The adapter does not scan arbitrary installed applications or execute discovered remote code.
-- Discovery still requires a configured trusted provider/server definition. A host application may later supply definitions from its own application-discovery workflow.
-- Discovery does not grant permissions. Operations continue through `ConnectorManager`, explicit principal grants, and per-invocation approval for write/admin operations.
-- A fresh process is used for each discovery, health check, and tool invocation. This adds process startup overhead and does not preserve server-side in-memory state between calls.
-- This adapter is protocol-generic. Compatibility with a particular server must be verified; the presence of the adapter does not imply that every MCP server implements request-once behavior.
+This documents the matching wire contract; actual ALI-QX execution remains a separate integration test and has not yet been claimed.
 
-## Verification and stable merge
+## Verification
 
-- Added adapter, universal-runtime wiring, public exports, request-once runtime tests, and this lifecycle documentation.
-- The test covers explicit executable/environment allowlists, no process launch during runtime construction, discovery, permission denial before a principal grant, repeated tool invocations, and channel cleanup.
-- GitHub Actions run [47105907365](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47105907365) completed successfully. Dependency installation, the full unit test suite, and the live read-only GitHub integration step all passed.
-- Pull request [#24](https://github.com/alisrm73/ALI-Universal-Connector/pull/24) was squash-merged into `main`.
-- Merge commit: `c9ccf2615adfbd3ba49c9786e812562f0c091d0a`.
-- No ALI-QX files were changed. No APK was built, generated, or attached.
+The fixture tests exercise envelope parsing, stateless protocol metadata, discovery, tool listing, tool invocation, read-only classification, permission policy integration, health checks, and the optional discovery-method setting. No ALI-QX files are modified by this adapter work.
