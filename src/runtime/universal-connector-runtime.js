@@ -5,6 +5,7 @@ import { PermissionPolicy } from "../core/permission-policy.js";
 import { TransportRegistry } from "../transports/transport-registry.js";
 import { TransportManager } from "../transports/transport-manager.js";
 import { McpStdioTransportAdapter } from "../transports/mcp-stdio-adapter.js";
+import { McpRequestOnceStdioTransportAdapter } from "../transports/mcp-request-once-stdio-adapter.js";
 import { McpStreamableHttpTransportAdapter } from "../transports/mcp-streamable-http-adapter.js";
 import { HttpJsonTransportAdapter } from "../transports/http-json-adapter.js";
 import { McpStdioConnectorProvider } from "../providers/mcp-stdio-connector-provider.js";
@@ -13,9 +14,11 @@ import { HttpApiConnectorProvider } from "../providers/http-api-connector-provid
 import { MCP_STREAMABLE_HTTP_TRANSPORT_ID, MCP_STREAMABLE_HTTP_PROVIDER_ID } from "./mcp-streamable-http-runtime.js";
 
 export const MCP_STDIO_TRANSPORT_ID = "mcp.stdio";
+export const MCP_REQUEST_ONCE_STDIO_TRANSPORT_ID = "mcp.stdio.request-once";
 export const HTTP_JSON_TRANSPORT_ID = "http.json";
 
 export const MCP_STDIO_PROVIDER_ID = "mcp.stdio";
+export const MCP_REQUEST_ONCE_STDIO_PROVIDER_ID = "mcp.stdio.request-once";
 export const HTTP_API_PROVIDER_ID = "http.json";
 
 function isPlainObject(value) {
@@ -30,6 +33,7 @@ function isPlainObject(value) {
  */
 export function createUniversalConnectorRuntime({
   mcpStdio,
+  mcpStdioRequestOnce,
   mcpStreamableHttp,
   httpJson,
   requestApproval = async () => false
@@ -38,13 +42,14 @@ export function createUniversalConnectorRuntime({
     throw new TypeError("requestApproval must be a function.");
   }
   for (const [name, config] of Object.entries({
-    mcpStdio, mcpStreamableHttp, httpJson
+    mcpStdio, mcpStdioRequestOnce, mcpStreamableHttp, httpJson
   })) {
     if (config !== undefined && !isPlainObject(config)) {
       throw new TypeError(`${name} configuration must be a plain object.`);
     }
   }
-  if (mcpStdio === undefined && mcpStreamableHttp === undefined && httpJson === undefined) {
+  if (mcpStdio === undefined && mcpStdioRequestOnce === undefined &&
+      mcpStreamableHttp === undefined && httpJson === undefined) {
     throw new TypeError("Configure at least one supported protocol provider.");
   }
 
@@ -58,6 +63,15 @@ export function createUniversalConnectorRuntime({
       ...(mcpStdio.maxTools === undefined ? {} : { maxTools: mcpStdio.maxTools })
     });
     transportRegistry.register(MCP_STDIO_TRANSPORT_ID, adapter);
+  }
+
+  if (mcpStdioRequestOnce) {
+    const adapter = new McpRequestOnceStdioTransportAdapter({
+      allowedCommands: mcpStdioRequestOnce.allowedCommands,
+      allowedEnvironmentKeys: mcpStdioRequestOnce.allowedEnvironmentKeys ?? [],
+      ...(mcpStdioRequestOnce.maxTools === undefined ? {} : { maxTools: mcpStdioRequestOnce.maxTools })
+    });
+    transportRegistry.register(MCP_REQUEST_ONCE_STDIO_TRANSPORT_ID, adapter);
   }
 
   if (mcpStreamableHttp) {
@@ -102,6 +116,16 @@ export function createUniversalConnectorRuntime({
     });
     discovery.registerProvider(MCP_STDIO_PROVIDER_ID, provider);
     providers.set(MCP_STDIO_PROVIDER_ID, provider);
+  }
+
+  if (mcpStdioRequestOnce) {
+    const provider = new McpStdioConnectorProvider({
+      transportManager,
+      transportId: MCP_REQUEST_ONCE_STDIO_TRANSPORT_ID,
+      servers: mcpStdioRequestOnce.servers
+    });
+    discovery.registerProvider(MCP_REQUEST_ONCE_STDIO_PROVIDER_ID, provider);
+    providers.set(MCP_REQUEST_ONCE_STDIO_PROVIDER_ID, provider);
   }
 
   if (mcpStreamableHttp) {
