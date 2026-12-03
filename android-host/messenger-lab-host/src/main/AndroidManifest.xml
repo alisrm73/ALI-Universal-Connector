@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="io.ali.universalconnector.messengerlab.permission.BIND_MCP" />
+
+    <queries>
+        <package android:name="io.ali.universalconnector.messengerlab.provider" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="ALI Messenger Lab Host"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity
+            android:name=".MessengerLabHostActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
