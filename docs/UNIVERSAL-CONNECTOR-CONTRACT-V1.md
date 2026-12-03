@@ -1,6 +1,6 @@
 # Universal Connector Contract v1
 ## Status
-Implemented connector foundation and operation schema validation, merged into `main` on 2026-12-03 (latest completed stable merge at the time of this record: `3c0f7cc51aa00fbad7bdb8e0118c13c4b9fbea2d`).
+Implemented connector foundation, operation schema validation, and MCP Streamable HTTP adapter, merged into `main` on 2026-12-03 (latest stable merge: `7c71e09abf55273342b7a73f75e1918f7fe4cf66`).
 This document defines the boundary between the connector core, transport adapters, application connectors, and the permission system. The connector core and transport lifecycle foundation described below are implemented; production integrations and the remaining gaps in Section 12 are not claimed as complete.
 
 ## 1. Design goals
@@ -182,3 +182,12 @@ The current foundation supports an in-memory connector registry, separate `read`
 - GitHub Actions run [47060318732](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47060318732) completed successfully on Node.js 20: 41 tests passed, 0 failed, 0 skipped; all job steps succeeded.
 - This verification establishes local Streamable HTTP protocol interoperability and adapter-level policy dispatch. It does not certify remote ChatGPT connectivity or a production authentication provider.
 - No APK was built, generated, or attached.
+
+
+## 18. MCP adapter stable merge record
+- Pull request [#4](https://github.com/alisrm73/ALI-Universal-Connector/pull/4) was merged into `main`.
+- Merge commit: `7c71e09abf55273342b7a73f75e1918f7fe4cf66`.
+- Tested head commit: `57b6d54c84ec995703389356708bf61b310e7ece`.
+- Final verification run: [47060460475](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47060460475) — completed successfully on Node.js 20; 41 tests passed, 0 failed, 0 skipped, and all job steps succeeded.
+- Stable baseline: `main` at merge commit `7c71e09abf55273342b7a73f75e1918f7fe4cf66`, pending this post-merge documentation commit and its CI verification.
+- No APK was built, generated, or attached. No files in ALI-QX were changed.
