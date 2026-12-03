@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   android-host:
-    name: Test Android discovery library
+    name: Test Android discovery and React Native bridge libraries
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -40,3 +40,6 @@ jobs:
       - name: Compile Android host library
         working-directory: android-host
         run: gradle :host:assembleDebug
+      - name: Compile React Native Android bridge library
+        working-directory: android-host
+        run: gradle :react-native-bridge:assembleDebug
