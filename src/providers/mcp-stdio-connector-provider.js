@@ -8,6 +8,13 @@ function requireTransportManager(value) {
   }
 }
 
+function isValidAccessOverrides(value) {
+  if (value === undefined) return true;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.entries(value).every(([name, access]) =>
+    OPERATION_ID.test(name) && ["read", "write", "admin"].includes(access));
+}
+
 function validateServers(servers, kind) {
   if (!Array.isArray(servers) || servers.length === 0 || servers.length > 100) {
     throw new TypeError(`At least one and at most 100 ${kind} server definitions are required.`);
@@ -20,11 +27,8 @@ function validateServers(servers, kind) {
         typeof server.version !== "string" || !server.version.trim() ||
         !server.config || typeof server.config !== "object" || Array.isArray(server.config) ||
         ids.has(server.id) ||
-        (server.accessOverrides !== undefined &&
-          (!server.accessOverrides || typeof server.accessOverrides !== "object" ||
-           Array.isArray(server.accessOverrides) ||
-           Object.entries(server.accessOverrides).some(([name, access]) =>
-             !OPERATION_ID.test(name) || !["read", "write", "admin"].includes(access))))) {
+        !isValidAccessOverrides(server.accessOverrides) ||
+        !isValidAccessOverrides(server.defaultAccessOverrides)) {
       throw new TypeError(`Each ${kind} server needs a unique connector id, name, version, and transport config.`);
     }
     ids.add(server.id);
@@ -77,7 +81,10 @@ export class McpStdioConnectorProvider {
             throw new TypeError(`MCP server "${server.id}" exposed an invalid or duplicate tool definition.`);
           }
           const annotations = tool.annotations ?? {};
-          const override = server.accessOverrides?.[tool.name];
+          // Reviewed provider defaults take precedence; explicit overrides remain
+          // available for tools outside that fixed ALI-QX policy.
+          const override = server.defaultAccessOverrides?.[tool.name] ??
+            server.accessOverrides?.[tool.name];
           const access = annotations.destructiveHint === true
             ? "admin"
             : override ?? (annotations.readOnlyHint === true ? "read" : "write");
