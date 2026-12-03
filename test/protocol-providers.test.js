@@ -85,6 +85,61 @@ test("MCP provider discovers tools and defaults unknown access hints to write", 
   assert.ok(transportManager.calls.some(call => call[0] === "close"));
 });
 
+
+test("MCP provider applies explicit per-server access overrides for servers without annotations", async () => {
+  const transportManager = fakeTransportManager({
+    metadataByChannel: new Map([["channel-1", {
+      tools: [
+        { name: "listItems", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+        { name: "updateItem", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+        { name: "removeItem", inputSchema: { type: "object", properties: {}, additionalProperties: false }, annotations: { destructiveHint: true } }
+      ]
+    }]])
+  });
+  const provider = new McpStdioConnectorProvider({
+    transportManager,
+    servers: [{
+      id: "overrides.mcp",
+      name: "Overrides MCP",
+      version: "1.0.0",
+      config: { command: "node", args: ["/opt/overrides/server.js"], cwd: "/opt/overrides" },
+      accessOverrides: { listItems: "read", updateItem: "write" }
+    }]
+  });
+  const registry = new ConnectorRegistry();
+  const discovery = new ConnectorDiscovery({ registry });
+  discovery.registerProvider("mcp.overrides", provider);
+  const result = await discovery.discover("mcp.overrides");
+  assert.equal(result.registered[0].operations.listItems.access, "read");
+  assert.equal(result.registered[0].operations.updateItem.access, "write");
+  assert.equal(result.registered[0].operations.removeItem.access, "admin");
+  await provider.close();
+});
+
+test("MCP provider rejects invalid or unknown per-server access overrides", async () => {
+  const transportManager = fakeTransportManager();
+  const base = {
+    id: "invalid.overrides",
+    name: "Invalid Overrides",
+    version: "1.0.0",
+    config: { command: "node", args: ["/opt/invalid/server.js"], cwd: "/opt/invalid" }
+  };
+  assert.throws(() => new McpStdioConnectorProvider({
+    transportManager,
+    servers: [{ ...base, accessOverrides: { readItems: "superuser" } }]
+  }), /Each MCP server needs/);
+
+  const provider = new McpStdioConnectorProvider({
+    transportManager: fakeTransportManager({
+      metadataByChannel: new Map([["channel-1", {
+        tools: [{ name: "knownTool", inputSchema: { type: "object" } }]
+      }]])
+    }),
+    servers: [{ ...base, accessOverrides: { unknownTool: "read" } }]
+  });
+  await assert.rejects(provider.discover(), /access override for an unknown tool/);
+});
+
 test("MCP provider rejects malformed tool names and closes channels after discovery failure", async () => {
   const transportManager = fakeTransportManager({
     metadataByChannel: new Map([["channel-1", {

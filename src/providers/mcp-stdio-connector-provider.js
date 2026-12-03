@@ -19,7 +19,12 @@ function validateServers(servers, kind) {
         typeof server.name !== "string" || !server.name.trim() ||
         typeof server.version !== "string" || !server.version.trim() ||
         !server.config || typeof server.config !== "object" || Array.isArray(server.config) ||
-        ids.has(server.id)) {
+        ids.has(server.id) ||
+        (server.accessOverrides !== undefined &&
+          (!server.accessOverrides || typeof server.accessOverrides !== "object" ||
+           Array.isArray(server.accessOverrides) ||
+           Object.entries(server.accessOverrides).some(([name, access]) =>
+             !OPERATION_ID.test(name) || !["read", "write", "admin"].includes(access))))) {
       throw new TypeError(`Each ${kind} server needs a unique connector id, name, version, and transport config.`);
     }
     ids.add(server.id);
@@ -28,7 +33,8 @@ function validateServers(servers, kind) {
 
 /**
  * Discovers tools from explicitly configured, trusted MCP STDIO servers.
- * Unknown tools default to write access; only an explicit readOnlyHint grants read classification.
+ * Unknown tools default to write access. Explicit per-server accessOverrides can classify
+ * tools whose MCP server does not publish annotations; destructiveHint always remains admin.
  */
 export class McpStdioConnectorProvider {
   #transportManager;
@@ -71,9 +77,10 @@ export class McpStdioConnectorProvider {
             throw new TypeError(`MCP server "${server.id}" exposed an invalid or duplicate tool definition.`);
           }
           const annotations = tool.annotations ?? {};
-          const access = annotations.readOnlyHint === true
-            ? "read"
-            : annotations.destructiveHint === true ? "admin" : "write";
+          const override = server.accessOverrides?.[tool.name];
+          const access = annotations.destructiveHint === true
+            ? "admin"
+            : override ?? (annotations.readOnlyHint === true ? "read" : "write");
           operations[tool.name] = {
             access,
             description: typeof tool.description === "string" ? tool.description : undefined,
@@ -83,6 +90,12 @@ export class McpStdioConnectorProvider {
             toolName: tool.name,
             arguments: input
           });
+        }
+
+        for (const operationName of Object.keys(server.accessOverrides ?? {})) {
+          if (!Object.hasOwn(operations, operationName)) {
+            throw new TypeError(`MCP server "${server.id}" configured an access override for an unknown tool: ${operationName}.`);
+          }
         }
 
         const definition = {
