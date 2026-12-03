@@ -26,13 +26,41 @@ class IntegrationInterfaceDeclarationParserTest {
             packageName = "example.reader",
             rawMetadata = """[{"id":"reader-api","protocol":"https-json"}]""",
             isTrusted = { packageName, interfaceId, protocol ->
-                packageName == "example.reader"
-                    && interfaceId == "reader-api"
-                    && protocol == "https-json"
+                packageName == "example.reader" &&
+                    interfaceId == "reader-api" &&
+                    protocol == "https-json"
             }
         )
 
         assertTrue(result.single()["verified"] as Boolean)
+    }
+
+    @Test
+    fun `android messenger service declaration exposes its component only as metadata`() {
+        val result = IntegrationInterfaceDeclarationParser.parse(
+            packageName = "example.reader",
+            rawMetadata = """[{"id":"reader-mcp","protocol":"android-messenger-mcp","serviceClass":"example.reader.connector.McpService"}]""",
+            isTrusted = { _, _, _ -> false }
+        )
+
+        assertEquals("example.reader.connector.McpService", result.single()["serviceClass"])
+        assertFalse(result.single()["verified"] as Boolean)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `android messenger protocol requires a fully qualified service class`() {
+        IntegrationInterfaceDeclarationParser.parse(
+            "example.reader",
+            """[{"id":"reader-mcp","protocol":"android-messenger-mcp","serviceClass":".McpService"}]"""
+        ) { _, _, _ -> true }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `service class is rejected for non messenger protocols`() {
+        IntegrationInterfaceDeclarationParser.parse(
+            "example.reader",
+            """[{"id":"reader-api","protocol":"https-json","serviceClass":"example.reader.McpService"}]"""
+        ) { _, _, _ -> false }
     }
 
     @Test(expected = IllegalArgumentException::class)
