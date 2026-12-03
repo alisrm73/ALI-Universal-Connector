@@ -50,7 +50,7 @@ export class ConnectorRegistry {
     );
 
     // All definitions are validated and copied before the registry is mutated.
-    for (const [index, [id, entry]] of prepared.entries()) {
+    for (const entry of prepared) {
       this.#connectors.set(entry.manifest.id, entry);
     }
     return prepared.map(({ manifest }) => this.get(manifest.id));
