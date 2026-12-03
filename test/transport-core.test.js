@@ -44,28 +44,28 @@ test("validates configuration before connecting", async () => {
   assert.equal(instance.calls.some(call => call[0] === "connect"), false);
 });
 
-test("runs the complete channel lifecycle", async () => {
+test("protects direct invocation while running the channel lifecycle", async () => {
   const { manager, instance } = setup();
   const { channelId } = await manager.connect("local.test", { endpoint: "local" });
-  assert.deepEqual(await manager.invoke(channelId, { requestId: "r1", operation: "ping" }), { ok: true });
+  await assert.rejects(manager.invoke(channelId, { requestId: "r1", operation: "ping" }), /Direct transport invocation is forbidden/);
   assert.deepEqual(await manager.health(channelId), { status: "ok" });
   assert.equal(await manager.close(channelId), true);
   assert.equal(manager.openChannelCount, 0);
-  assert.deepEqual(instance.calls.map(call => call[0]), ["validateConfig", "connect", "invoke", "health", "close"]);
+  assert.deepEqual(instance.calls.map(call => call[0]), ["validateConfig", "connect", "health", "close"]);
 });
 
 test("fails closed when adapter close throws", async () => {
   const { manager } = setup({ close: async () => { throw new Error("close failed"); } });
   const { channelId } = await manager.connect("local.test");
   await assert.rejects(manager.close(channelId), /close failed/);
-  await assert.rejects(manager.invoke(channelId, {}), /unavailable/);
+  await assert.rejects(manager.invoke(channelId, {}), /Direct transport invocation is forbidden/);
   assert.equal(manager.openChannelCount, 0);
 });
 
 test("rejects operations on unknown channels and transports", async () => {
   const { manager } = setup();
   await assert.rejects(manager.connect("missing.transport"), /Unknown transport/);
-  await assert.rejects(manager.invoke("missing-channel", {}), /unavailable/);
+  await assert.rejects(manager.invoke("missing-channel", {}), /Direct transport invocation is forbidden/);
   await assert.rejects(manager.health("missing-channel"), /unavailable/);
   assert.equal(await manager.close("missing-channel"), false);
 });
