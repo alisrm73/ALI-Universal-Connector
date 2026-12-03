@@ -57,3 +57,46 @@ Discovery registers the complete provider batch atomically. New connectors recei
 - Every tool invocation continues through `ConnectorManager`; explicit principal grants and write/admin approval remain mandatory.
 
 Register `McpStreamableHttpTransportAdapter` under `mcp.streamable-http` and pass that transport ID to the provider. The existing MCP STDIO transport and provider remain available independently.
+
+
+## Ready-to-use remote MCP runtime
+
+`createMcpStreamableHttpRuntime` is the composition entry point for the remote MCP client. It creates and registers the `mcp.streamable-http` transport, constructs its `TransportManager`, creates the connector registry and discovery service, constructs the remote provider, and registers that provider as `mcp.streamable-http`.
+
+```js
+import { createMcpStreamableHttpRuntime } from "ali-universal-connector";
+
+const runtime = createMcpStreamableHttpRuntime({
+  allowedHosts: ["mcp.example.com"],
+  servers: [{
+    id: "remote.docs",
+    name: "Remote Docs",
+    version: "1.0.0",
+    config: { url: "https://mcp.example.com/mcp" }
+  }],
+  // Supply the application's real approval UI/callback.
+  // If omitted, write/admin calls are denied.
+  requestApproval: async approval => showApprovalDialog(approval)
+});
+
+await runtime.discover();
+
+// Grant only the operations the selected principal may use.
+runtime.policy.grant({
+  principalId: "user:123",
+  connectorId: "remote.docs",
+  operations: ["search"]
+});
+
+const result = await runtime.connectorManager.invoke(
+  "remote.docs",
+  "search",
+  { query: "connector setup" },
+  { principalId: "user:123" }
+);
+
+// Close the provider session when it is no longer needed.
+await runtime.close();
+```
+
+The runtime factory performs wiring only. It does not discover servers until `runtime.discover()` is called, does not grant any permissions, and does not provide an approval UI or authentication/OAuth implementation. The caller must supply explicit HTTPS host allowlisting and trusted server definitions. Read calls still require a principal grant; write/admin calls additionally require a successful one-time approval. `runtime.close()` closes the provider's transport channels and invalidates its discovered handlers.
