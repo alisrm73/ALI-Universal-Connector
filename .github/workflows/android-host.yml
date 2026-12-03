@@ -33,7 +33,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.9.2'
       - name: Run Android host unit tests
         working-directory: android-host
         run: gradle :host:testDebugUnitTest
