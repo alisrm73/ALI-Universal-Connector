@@ -1,0 +1,127 @@
+# Universal Connector Contract v1
+## Status
+Draft baseline for implementation in `feat/connector-core-foundation`.
+This document defines the boundary between the connector core, transport adapters, application connectors, and the permission system. It does not claim that transport adapters or external-app integrations are implemented yet.
+
+## 1. Design goals
+- One stable contract for different external applications and services.
+- Keep transport details outside the connector core.
+- Deny access by default; grant only named capabilities and operations.
+- Separate permission grants from per-action approval.
+- Never expose credentials to connector handlers unless a connector explicitly needs a scoped credential.
+- Keep the core usable without a paid API, hosted service, or mandatory AI provider.
+- Make every adapter replaceable and independently testable.
+
+## 2. Architecture boundaries
+1. **Connector Core** — validates manifests, stores registered connectors, resolves operations, enforces policy, and dispatches calls.
+2. **Transport Adapter** — establishes and manages a communication channel (for example HTTPS API, MCP, local process/stdio, or a future supported protocol). It translates transport messages into the core invocation contract. A transport adapter must not grant permissions.
+3. **Application Connector** — describes one external application and implements its declared operations using an approved transport adapter.
+4. **Credential Vault** — stores secrets outside manifests, logs, and ordinary connector metadata. The core receives only a credential handle or a narrowly scoped credential provider.
+5. **Permission Policy** — decides whether a connector operation is allowed for the current principal and resource scope.
+6. **Approval Gate** — asks for explicit user approval for operations classified as sensitive or mutating. Approval is not a substitute for a permission grant.
+7. **Audit Record** — records the decision and operation metadata without recording secret values or sensitive payloads.
+
+## 3. Connector manifest
+Every connector must declare a manifest with:
+- `id`: stable, unique, lowercase identifier.
+- `name`: human-readable name.
+- `version`: connector contract/version identifier.
+- `description`: optional purpose.
+- `provider`: optional application/vendor identity.
+- `transports`: supported transport identifiers and required configuration schema; never include secret values.
+- `capabilities`: explicit high-level capability identifiers.
+- `operations`: a non-empty map of operation definitions.
+
+Each operation definition must include:
+- `access`: one of `read`, `write`, or `admin`.
+- `description`: what the operation does.
+- `inputSchema` and `outputSchema`: versioned validation schemas (may be introduced incrementally, but are required before production connector certification).
+- `resourceScopes`: the resource types/identifiers the operation may access.
+- `approval`: `never`, `required`, or `policy`; policy may require approval based on context.
+- `idempotency`: whether safe retry is supported.
+
+Unknown manifest fields may be retained as namespaced metadata, but must never weaken security decisions. An operation not declared in the manifest is not callable.
+
+## 4. Invocation contract
+A normalized invocation contains:
+- `requestId`: unique request identifier.
+- `connectorId` and `operation`.
+- `principal`: the user or authorized agent on whose behalf the call is made.
+- `input`: schema-validated operation input.
+- `resourceScope`: explicit target resource(s), where applicable.
+- `deadline` and optional cancellation signal.
+- `credentialRef`: optional opaque reference, never a raw secret in logs.
+
+A normalized result contains either:
+- `ok: true`, `data`, and safe metadata; or
+- `ok: false`, a stable error `code`, safe `message`, and optional retry guidance.
+
+Transport-specific envelopes must not leak into application connector handlers.
+
+## 5. Transport contract
+A transport adapter must implement a small lifecycle:
+- `validateConfig(config)` — reject invalid or unsafe configuration.
+- `connect(config, context)` — establish a channel without granting permissions.
+- `invoke(channel, request)` — send one normalized request and return a normalized response.
+- `health(channel)` — report connectivity without exposing credentials.
+- `close(channel)` — release resources.
+
+Requirements:
+- HTTPS adapters must validate TLS certificates and must not silently downgrade to plaintext.
+- Local-process adapters must use an explicit executable and argument list; never interpolate untrusted input into a shell command.
+- MCP adapters must treat tool descriptions and remote responses as untrusted data and enforce local policy before dispatch.
+- Network destinations must be constrained by connector configuration and an allowlist/policy to reduce SSRF risk.
+- Timeouts, payload limits, cancellation, and bounded concurrency are mandatory defaults.
+- A disconnected or unavailable transport fails closed; it must not fall back to a less secure transport automatically.
+
+## 6. Permission model
+Permissions are granted to a principal for a specific connector, operation, and optional resource scope.
+- Default: deny.
+- A connector registration does not grant permission.
+- A transport connection does not grant permission.
+- Granting `read` does not grant `write` or `admin`.
+- `admin` is separate and must never be implied by `write`.
+- Grants must be revocable; revocation takes effect before the next invocation.
+- A connector cannot grant permissions to itself or another connector.
+- Scope mismatch is a denial.
+- Unknown operations and unknown permission levels are denials.
+
+## 7. Approval model
+Approval is a separate, explicit gate:
+- Mutating operations (`write`) require approval by default.
+- Destructive, external-publication, financial, account-security, or broad administrative actions require approval even if a future policy marks other writes as low-risk.
+- Approval must identify the connector, operation, target/resource, and material effect.
+- Approval is bound to one invocation and expires; it cannot be reused for another request.
+- Missing, denied, expired, or ambiguous approval means no handler is called.
+- The system must not infer approval from a prior grant, connection, or user silence.
+
+## 8. Credentials and data handling
+- Secrets are never stored in manifests, source control, ordinary settings, audit logs, or error messages.
+- Use an OS-backed secure store where available; otherwise require an explicitly configured encrypted vault. Do not invent a plaintext fallback.
+- Tokens should be scoped, short-lived where supported, and refreshable without exposing refresh tokens to application code.
+- Redact authorization headers, cookies, tokens, and configured sensitive fields from logs.
+- Disconnect/revoke must clear in-memory credential material and invalidate the relevant session where supported.
+- Data collection is limited to the declared operation and resource scope.
+
+## 9. Errors and audit
+Stable error categories include: `CONNECTOR_NOT_FOUND`, `OPERATION_NOT_DECLARED`, `INVALID_MANIFEST`, `INVALID_INPUT`, `PERMISSION_DENIED`, `SCOPE_DENIED`, `APPROVAL_REQUIRED`, `APPROVAL_DENIED`, `TRANSPORT_UNAVAILABLE`, `TIMEOUT`, `RATE_LIMITED`, and `REMOTE_ERROR`.
+Audit records include request ID, timestamp, principal, connector, operation, resource scope, decision, and result category. They must exclude secrets and avoid storing full payloads by default.
+
+## 10. Versioning and compatibility
+- This document is contract version `1`.
+- Manifest, transport, and invocation versions are explicit and independently evolvable.
+- Breaking changes require a new major contract version and migration notes.
+- Connectors must declare supported contract versions; incompatible connectors are rejected rather than guessed into compatibility.
+
+## 11. Acceptance criteria before production use
+- Invalid manifests and undeclared operations are rejected.
+- No access is possible without an explicit grant.
+- Read, write, and admin permissions are independently enforced.
+- A write without a one-time approval never reaches its handler.
+- Revocation and resource-scope restrictions are tested.
+- Transport failures, timeouts, oversized payloads, and cancellation fail safely.
+- Credentials are absent from logs, errors, manifests, and test snapshots.
+- Each transport adapter has isolated tests and does not bypass core policy.
+
+## 12. Current implementation gap
+The current foundation has an in-memory registry, a simple operation grant policy, and a manager that distinguishes only `read` and `write` with a write approval callback. It does not yet implement transport adapters, principal/resource scopes, schemas, credential storage, audit records, timeouts, or the `admin` access level. These are requirements for subsequent implementation, not features claimed as complete.
