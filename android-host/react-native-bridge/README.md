@@ -85,3 +85,81 @@ Android's service manifest permission checks and Binder identity guidance are do
 - No arbitrary service discovery, implicit service binding, shell, or child-process execution is used.
 - No APK, standalone host app, or physical-device end-to-end test is included.
 - Node.js Mobile runtime compatibility with this repository's `engines.node >=20` requirement remains unresolved.
+
+
+## Implementing the provider side in a cooperating app
+
+The library now includes `AliUniversalConnectorMcpService`, an abstract Android `Service` base class implementing the Messenger request/reply envelope and session ownership checks. A cooperating app can depend on the Android host library and subclass it:
+
+```kotlin
+class MyConnectorService : AliUniversalConnectorMcpService() {
+    override fun isTrustedConnector(callingUid: Int): Boolean {
+        // Resolve packages from the OS-provided UID, then verify the expected
+        // connector signing certificate using this app's own pinned policy.
+        val packages = packageManager.getPackagesForUid(callingUid) ?: return false
+        return packages.any { packageName ->
+            packageManager.hasSigningCertificate(
+                packageName,
+                trustedConnectorCertificateSha256,
+                PackageManager.CERT_INPUT_SHA256
+            )
+        }
+    }
+
+    override fun isOperationAuthorized(
+        callingUid: Int,
+        serverId: String,
+        action: String,
+        payload: JSONObject
+    ): Boolean {
+        // Check the user's current consent and the operation's access tier.
+        return consentStore.isConnectorEnabled(callingUid, serverId) &&
+            permissionPolicy.allows(callingUid, serverId, action, payload)
+    }
+
+    override fun onOpenMcpSession(
+        callingUid: Int,
+        serverId: String,
+        protocol: String,
+        payload: JSONObject
+    ): String = mcpEngine.openSession(callingUid, protocol)
+
+    override fun onExchangeMcpSession(
+        callingUid: Int,
+        serverId: String,
+        sessionId: String,
+        request: JSONObject
+    ): JSONObject = mcpEngine.exchange(callingUid, sessionId, request)
+
+    override fun onCloseMcpSession(
+        callingUid: Int,
+        serverId: String,
+        sessionId: String
+    ) {
+        mcpEngine.closeSession(callingUid, sessionId)
+    }
+}
+```
+
+The example is illustrative: `trustedConnectorCertificateSha256`, `consentStore`, `permissionPolicy`, and `mcpEngine` are owned by the target application and must be implemented there. The target must not trust a package name supplied in the incoming Bundle; it derives package identity from `Message.sendingUid`.
+
+Declare the concrete service in the target application's manifest:
+
+```xml
+<service
+    android:name=".MyConnectorService"
+    android:exported="true">
+    <intent-filter>
+        <action android:name="io.ali.universalconnector.action.DISCOVER_INTEGRATION" />
+    </intent-filter>
+</service>
+```
+
+Also add the application metadata declaration shown above, with the exact fully qualified service class. If both apps share a signing certificate, prefer a signature-level manifest permission as an additional OS-enforced boundary. For independently signed apps, keep the target-side caller certificate pin and user consent checks mandatory.
+
+The base class:
+- Requires a valid Messenger sender UID and checks the target app's caller-trust callback on every message.
+- Calls the target app's authorization callback for every open, exchange, and close request.
+- Validates message/action/protocol identifiers, JSON-RPC 2.0 requests and response IDs, and the 2 MiB payload limit.
+- Binds each session to the actual caller UID and connector integration ID; cross-caller and cross-integration session use is rejected.
+- Keeps sessions in memory; the target app must tolerate process death and reconnect by opening a new session.
