@@ -18,7 +18,7 @@ export class ConnectorRegistry {
 
     for (const [operation, definition] of Object.entries(operations)) {
       if (!/^[a-z][a-zA-Z0-9._-]{0,63}$/.test(operation)) throw new TypeError(`Invalid operation name: ${operation}`);
-      if (!definition || !["read", "write"].includes(definition.access)) throw new TypeError(`Operation "${operation}" must declare access as "read" or "write".`);
+      if (!definition || !["read", "write", "admin"].includes(definition.access)) throw new TypeError(`Operation "${operation}" must declare access as "read", "write", or "admin".`);
       if (typeof handlers[operation] !== "function") throw new TypeError(`Missing handler for operation "${operation}".`);
     }
 
