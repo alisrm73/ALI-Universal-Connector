@@ -20,11 +20,7 @@ function cloneJson(value) {
 
 /**
  * Generic stateless/request-once MCP STDIO adapter.
- *
- * It sends exactly one JSON-RPC request to a fresh child process, closes stdin,
- * reads the single response, and waits for process exit. A profile describes
- * the server's stateless MCP version and optional first-line process envelope.
- * No MCP client session or child process survives an adapter method.
+ * Each child receives one complete envelope/request and exits after one response.
  */
 export class McpStatelessRequestOnceStdioTransportAdapter {
   constructor({
@@ -81,7 +77,7 @@ export class McpStatelessRequestOnceStdioTransportAdapter {
 
     const profile = config.profile;
     for (const method of ["discoverMethod", "listToolsMethod", "callToolMethod"]) {
-      if (profile[method] !== undefined &&
+      if (profile[method] !== undefined && profile[method] !== null &&
           (typeof profile[method] !== "string" || !METHOD_NAME.test(profile[method]))) {
         return false;
       }
@@ -124,8 +120,7 @@ export class McpStatelessRequestOnceStdioTransportAdapter {
       method,
       params: { ...params, _meta: this.#meta(profile) }
     };
-    const envelope = profile.envelope ?? {};
-    const input = JSON.stringify(envelope) + "\n" + JSON.stringify(message) + "\n";
+    const input = JSON.stringify(profile.envelope ?? {}) + "\n" + JSON.stringify(message) + "\n";
     if (Buffer.byteLength(input, "utf8") > this.maxMessageBytes) {
       throw new Error("MCP request exceeds the configured message limit.");
     }
@@ -208,20 +203,14 @@ export class McpStatelessRequestOnceStdioTransportAdapter {
     const profile = config.profile;
     let serverInfo = null;
     if (profile.discoverMethod !== null) {
-      const discovery = await this.#request(
-        config,
-        profile.discoverMethod ?? "server/discover"
-      );
+      const discovery = await this.#request(config, profile.discoverMethod ?? "server/discover");
       if (discovery.resultType !== "complete") {
         throw new Error("Stateless MCP discovery did not return a complete result.");
       }
       serverInfo = discovery._meta?.[SERVER_INFO_META] ?? discovery.serverInfo ?? null;
     }
 
-    const listed = await this.#request(
-      config,
-      profile.listToolsMethod ?? "tools/list"
-    );
+    const listed = await this.#request(config, profile.listToolsMethod ?? "tools/list");
     const tools = listed.tools;
     if (!Array.isArray(tools) || tools.length === 0 || tools.length > this.maxTools) {
       throw new Error("MCP server returned an invalid, empty, or oversized tool list.");
@@ -253,11 +242,7 @@ export class McpStatelessRequestOnceStdioTransportAdapter {
       throw new TypeError("Stateless MCP request-once configuration is invalid or not allowlisted.");
     }
     const { toolMap, serverInfo } = await this.#discoverTools(config);
-    return Object.freeze({
-      config: cloneJson(config),
-      tools: toolMap,
-      serverInfo
-    });
+    return Object.freeze({ config: cloneJson(config), tools: toolMap, serverInfo });
   }
 
   describe(channel) {
