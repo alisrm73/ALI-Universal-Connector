@@ -151,3 +151,14 @@ The current foundation supports an in-memory connector registry, separate `read`
 - Merge commit: `3c0f7cc51aa00fbad7bdb8e0118c13c4b9fbea2d`.
 - Tested head commit: `dbaf5f49e2f1d6d7715d3693b69174d81946dd83`.
 - No APK was built, generated, or attached.
+
+
+## 15. Secure credential vault boundary
+- Added a platform-neutral `CredentialVault` API requiring an explicitly configured provider that declares `os-backed` or `encrypted` security.
+- There is no plaintext, filesystem, environment-variable, or in-memory production fallback. Missing or invalid providers fail closed.
+- Credentials are accepted as non-empty byte arrays and are never returned by `store`; callers receive an opaque random reference and non-secret scope metadata.
+- Secret use is callback-scoped through `withCredential`, bound to the principal and connector. The temporary byte array is zeroed after the callback settles.
+- Provider errors are replaced with generic errors to avoid disclosing provider-supplied secret-bearing messages.
+- Provider implementations remain trusted security boundaries. The security-level declaration is not cryptographic proof; each concrete provider must be reviewed and tested for protected-at-rest storage, key management, scope enforcement, deletion, and failure behavior.
+- Tests use an in-memory provider strictly as a test double. No production provider is bundled or claimed complete in this milestone.
+- See [Secure Credential Vault Contract](CREDENTIAL-VAULT.md) for the provider interface and limitations.
