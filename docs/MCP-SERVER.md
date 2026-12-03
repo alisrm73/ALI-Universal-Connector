@@ -92,7 +92,6 @@ OpenAI's current ChatGPT documentation states that custom MCP connections are co
 ## Verification
 The GitHub Actions run [47060318732](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47060318732) passed on Node.js 20 with 41 tests, including a real MCP client connecting over Streamable HTTP, listing a declared tool, and invoking it through the connector manager.
 
-
 ## ALI-QX stdio client connector
 
 The ALI-QX repository already contains its own MCP server over STDIO and uses the modern MCP protocol revision `2026-07-28`. The universal connector acts as its MCP client; ALI-QX remains unchanged.
@@ -124,7 +123,6 @@ Every exposed operation is classified as `read` and still requires an explicit c
 The connector does not expose project draft creation, project review submission, project approval, smart-test execution, repair execution, or QX language code execution. It does not grant filesystem access, shell access, write access, or permission to bypass QX's own approval controls.
 
 ### Composition example
-
 ```js
 const adapter = new McpStdioTransportAdapter({
   allowedCommands: [process.execPath]
@@ -157,3 +155,45 @@ The sample paths are configuration inputs supplied by the trusted local host; th
 The final ALI-QX connector verification run [47061341167](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47061341167) passed with 47 tests. The channel metadata and single-connection composition run [47061545657](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47061545657) passed with 49 tests. The final regression run [47061706947](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47061706947) passed with 50 tests, including nested MCP error forwarding.
 
 Remote ChatGPT connectivity remains untested. The MCP client connector only establishes the local ALI-QX side of the bridge; a reachable HTTPS endpoint, a supported ChatGPT plan, and a production authentication callback are still required for the ChatGPT side.
+
+## On-device ALI-QX integration verification — 2026-12-03
+
+This record documents a manual integration test performed from Termux on Android. It is separate from the GitHub Actions test suite and does not claim that ChatGPT itself connected to the local device.
+
+### Test environment
+- Android 13 device, ARM64.
+- Termux with Node.js `v24.22.3`.
+- Universal Connector checkout: `main` at `48e4f3fc5ac0957d387372c70d27cdc1e448f035`.
+- ALI-QX repository was used only as the local MCP server process and read-only integration target. No ALI-QX source files were changed.
+- The connector checkout was copied from Android shared storage into Termux's private home because `npm install` in shared storage failed with an Android symlink permission error (`EACCES`). `npm install` succeeded in the Termux home copy.
+- Local regression suite: 50 tests passed, 0 failed, 0 skipped.
+- The local install produced untracked `node_modules/` and `package-lock.json` in the Termux working copy; these were not added to Git.
+
+### Live MCP connection and discovery
+- A persistent MCP STDIO session was opened through `McpStdioTransportAdapter`, using the explicitly allowlisted Node executable, the ALI-QX `src/stdio.js` entry point, an absolute working directory, and the explicit approved-project registry path.
+- Connection result: success.
+- Server identity: `ali-qx-mcp-bridge`, version `0.1.0`.
+- Tools discovered from the running server: 12.
+- Tools exposed by the Universal Connector after its allowlist/schema filtering: 6.
+- Tools skipped by the connector: 6. The observed skipped tools were project draft creation, project review submission, project approval, repair preview, smart-test execution, and repair execution.
+- Exposed tools observed in this runtime: `qx_project_manifest_validate`, `qx_environment_list`, `qx_project_list`, `qx_project_select`, `qx_project_diagnose`, and `qx_repair_propose`. This is the runtime result for this ALI-QX server version; it is not a claim that every tool named in the connector's broader allowlist is present or schema-compatible in every server build.
+
+### Invocations performed through ConnectorManager
+Each tested operation was explicitly granted to `user:owner` before invocation. The tests did not call the ALI-QX MCP tools directly around the Universal Connector permission layer.
+
+1. `qx_environment_list`: succeeded with `isError: false`. The provider response identified `termux-local` and its `project.list` and `project.open` capabilities.
+2. `qx_project_list`: succeeded with `isError: false` and an empty structured result (`[]`). This confirms the provider responded; it also confirms that no approved projects were listed in the selected registry at test time.
+3. `qx_project_manifest_validate`: invoked with the intentionally minimal input `{ project: {} }`. ALI-QX returned `isError: true`, code `QX_MCP_PROJECT_STATUS_INVALID`, and message `Stored project manifest has an unsupported status`. The outer MCP layer preserved the downstream error instead of misreporting it as success. This is an expected validation-error observation, not a successful validation of a real project manifest.
+4. `qx_project_diagnose`: succeeded with `isError: false` and returned a structured synthetic diagnostic with phase `unknown`, certainty `insufficient_information`, and a generated `qxdiag:` identifier. Whether ALI-QX persists this diagnostic record was not verified.
+
+### Not tested / safety boundaries
+- `qx_project_select` was not invoked because the project list was empty and no real project ID was available.
+- `qx_repair_propose` was not invoked because it may create a proposal and must not be treated as a harmless read-only query without confirming its side effects.
+- No project creation, review, approval, repair execution, smart test, workspace mutation, or QX language execution was attempted.
+- The empty manifest validation input was a controlled negative test only.
+- No ALI-QX files were edited, created, or deleted by this integration test.
+- No APK was built, generated, or attached.
+- No remote HTTPS endpoint, tunnel, production authentication callback, or ChatGPT account connection was tested.
+
+### Stabilization gate before adding another application connector
+The on-device verification above records the successful local connection and tested calls, but it does not complete remote ChatGPT connectivity or the untested operations. Do not begin the next application integration (including an invoicing connector) until this verification record is reviewed, the documentation change is merged, and the connector's remaining integration boundaries are explicitly assessed.
