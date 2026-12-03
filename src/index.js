@@ -11,6 +11,7 @@ export { registerConnectorTools } from "./mcp/register-connector-tools.js";
 export { startHttpMcpServer } from "./mcp/http-server.js";
 export { McpStdioTransportAdapter } from "./transports/mcp-stdio-adapter.js";
 export { McpRequestOnceStdioTransportAdapter } from "./transports/mcp-request-once-stdio-adapter.js";
+export { McpStatelessRequestOnceStdioTransportAdapter } from "./transports/mcp-stateless-request-once-stdio-adapter.js";
 export { McpStreamableHttpTransportAdapter } from "./transports/mcp-streamable-http-adapter.js";
 export { HttpJsonTransportAdapter } from "./transports/http-json-adapter.js";
 export { createAliQxConnector } from "./connectors/ali-qx-connector.js";
@@ -24,8 +25,10 @@ export {
   createUniversalConnectorRuntime,
   MCP_STDIO_TRANSPORT_ID,
   MCP_REQUEST_ONCE_STDIO_TRANSPORT_ID,
+  MCP_STATELESS_REQUEST_ONCE_STDIO_TRANSPORT_ID,
   HTTP_JSON_TRANSPORT_ID,
   MCP_STDIO_PROVIDER_ID,
   MCP_REQUEST_ONCE_STDIO_PROVIDER_ID,
+  MCP_STATELESS_REQUEST_ONCE_STDIO_PROVIDER_ID,
   HTTP_API_PROVIDER_ID
 } from "./runtime/universal-connector-runtime.js";
