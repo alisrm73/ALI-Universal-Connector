@@ -68,8 +68,8 @@ test("universal runtime discovers and invokes stateless request-once MCP tools",
     assert.equal(discovered.discovered, 1);
     assert.equal(discovered.registered[0].id, "stateless.request.once");
 
-    const definition = await runtime.connectorRegistry.get("stateless.request.once");
-    assert.equal(definition.manifest.operations.readStatus.access, "read");
+    const definition = runtime.connectorRegistry.get("stateless.request.once");
+    assert.equal(definition.operations.readStatus.access, "read");
 
     const result = await runtime.connectorManager.invoke(
       "stateless.request.once",
@@ -79,18 +79,13 @@ test("universal runtime discovers and invokes stateless request-once MCP tools",
     );
     assert.equal(result.structuredContent.status, "ready");
     assert.equal(result.content[0].text, "stateless-fixture-ok");
-
-    const health = await runtime.transportManager.health(
-      [...runtime.transportManager.openChannelIds ?? []][0]
-    ).catch(() => null);
-    assert.equal(health, null);
   } finally {
     await runtime.close();
   }
   assert.equal(runtime.transportManager.openChannelCount, 0);
 });
 
-test("stateless request-once adapter can skip a separate discovery method", async () => {
+test("stateless request-once adapter supports health checks and optional discovery method", async () => {
   const adapter = new McpStatelessRequestOnceStdioTransportAdapter({
     allowedCommands: [process.execPath]
   });
