@@ -172,12 +172,9 @@ export function createUniversalConnectorRuntime({
       transportId: ALI_QX_STDIO_TRANSPORT_ID,
       servers: aliQxStdio.servers.map(server => ({
         ...server,
-        // Keep the reviewed ALI-QX classifications authoritative. Unknown tools
-        // continue to default to write in McpStdioConnectorProvider.
-        accessOverrides: {
-          ...(server.accessOverrides ?? {}),
-          ...ALI_QX_DEFAULT_ACCESS_OVERRIDES
-        }
+        // Apply the reviewed ALI-QX policy only to matching tools. The provider
+        // still validates any explicit per-server overrides against discovered tools.
+        defaultAccessOverrides: ALI_QX_DEFAULT_ACCESS_OVERRIDES
       }))
     });
     discovery.registerProvider(ALI_QX_STDIO_PROVIDER_ID, provider);
