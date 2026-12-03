@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { jsonSchemaToZod } from "../src/mcp/json-schema-to-zod.js";
 import { registerConnectorTools } from "../src/mcp/register-connector-tools.js";
 import { startHttpMcpServer } from "../src/mcp/http-server.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 const manifest = {
   id: "sample-app",
@@ -100,4 +101,40 @@ test("HTTP MCP endpoint requires an explicit authenticated principal", async t =
     body: "{}"
   });
   assert.equal(response.status, 401);
+});
+
+test("Streamable HTTP client can discover and invoke a permission-gated connector tool", async t => {
+  const runtime = await startHttpMcpServer({
+    registry: { list: () => [manifest] },
+    connectorManager: {
+      async invoke(connectorId, operation, input, context) {
+        assert.equal(connectorId, "sample-app");
+        assert.equal(operation, "read_status");
+        assert.equal(context.principalId, "user:verified");
+        return { status: "ready", detail: input.detail };
+      }
+    },
+    authenticateRequest: async () => ({ principalId: "user:verified" }),
+    host: "127.0.0.1",
+    port: 0,
+    allowedHostnames: ["127.0.0.1"]
+  });
+  t.after(() => runtime.close());
+
+  const client = new Client({ name: "ali-connector-test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(
+    new URL(`http://127.0.0.1:${runtime.address.port}/mcp`)
+  );
+  t.after(() => client.close());
+
+  await client.connect(transport);
+  const listed = await client.listTools();
+  assert.ok(listed.tools.some(tool => tool.name === "sample-app.read_status"));
+
+  const result = await client.callTool({
+    name: "sample-app.read_status",
+    arguments: { detail: true }
+  });
+  assert.deepEqual(result.structuredContent, { status: "ready", detail: true });
+  assert.notEqual(result.isError, true);
 });
