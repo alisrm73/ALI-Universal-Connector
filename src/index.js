@@ -4,3 +4,6 @@ export { ConnectorManager } from "./core/connector-manager.js";
 export { CredentialVault } from "./core/credential-vault.js";
 export { TransportRegistry } from "./transports/transport-registry.js";
 export { TransportManager } from "./transports/transport-manager.js";
+export { jsonSchemaToZod } from "./mcp/json-schema-to-zod.js";
+export { registerConnectorTools } from "./mcp/register-connector-tools.js";
+export { startHttpMcpServer } from "./mcp/http-server.js";

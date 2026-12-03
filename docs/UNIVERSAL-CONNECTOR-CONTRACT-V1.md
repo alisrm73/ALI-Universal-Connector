@@ -1,6 +1,6 @@
 # Universal Connector Contract v1
 ## Status
-Implemented connector foundation and operation schema validation, merged into `main` on 2026-12-03 (latest merge commit `3c0f7cc51aa00fbad7bdb8e0118c13c4b9fbea2d`).
+Implemented connector foundation and operation schema validation, merged into `main` on 2026-12-03 (latest completed stable merge at the time of this record: `3c0f7cc51aa00fbad7bdb8e0118c13c4b9fbea2d`).
 This document defines the boundary between the connector core, transport adapters, application connectors, and the permission system. The connector core and transport lifecycle foundation described below are implemented; production integrations and the remaining gaps in Section 12 are not claimed as complete.
 
 ## 1. Design goals
@@ -125,8 +125,7 @@ Audit records include request ID, timestamp, principal, connector, operation, re
 - Each transport adapter has isolated tests and does not bypass core policy.
 
 ## 12. Current implementation gap
-The current foundation supports an in-memory connector registry, separate `read`/`write`/`admin` operation classes, principal- and scope-isolated grants, revocation, and one-invocation approval for write/admin operations. A transport registry and lifecycle manager are implemented with adapter registration, configuration validation, connect, invoke, health, and close. Transport channels are addressed by opaque IDs; closing removes the channel before adapter cleanup so a cleanup failure cannot leave it callable. Transport invocation now requires an internal capability held by `ConnectorManager`; application connector handlers receive a mediated invocation function only after the core permission and approval gates pass. Calling `TransportManager.invoke` directly without that capability is rejected and covered by an integration test. The transport layer does not grant permissions. The connector core also validates operation input before approval/handler dispatch and validates handler output before returning it, when the corresponding schema is declared. The dependency-free validator currently supports `type`, `properties`, `required`, `additionalProperties` (boolean), `items`, `enum`, `const`, numeric bounds, and string/array/object size bounds. Unsupported schema keywords and malformed schemas are rejected during registration. Schemas remain optional for backwards compatibility, so production connectors must declare both input and output schemas. Credential storage, durable audit records, timeouts, cancellation, bounded concurrency, and network destination/SSRF controls are not yet implemented. These remain requirements, not features claimed as complete.
-
+The current foundation supports an in-memory connector registry, separate `read`/`write`/`admin` operation classes, principal- and scope-isolated grants, revocation, and one-invocation approval for write/admin operations. A transport registry and lifecycle manager are implemented with adapter registration, configuration validation, connect, invoke, health, and close. Transport channels are addressed by opaque IDs; closing removes the channel before adapter cleanup so a cleanup failure cannot leave it callable. Transport invocation now requires an internal capability held by `ConnectorManager`; application connector handlers receive a mediated invocation function only after the core permission and approval gates pass. Calling `TransportManager.invoke` directly without that capability is rejected and covered by an integration test. The transport layer does not grant permissions. The connector core also validates operation input before approval/handler dispatch and validates handler output before returning it, when the corresponding schema is declared. The dependency-free validator currently supports `type`, `properties`, `required`, `additionalProperties` (boolean), `items`, `enum`, `const`, numeric bounds, and string/array/object size bounds. Unsupported schema keywords and malformed schemas are rejected during registration. Schemas remain optional for backwards compatibility, so production connectors must declare both input and output schemas. The MCP server adapter is implemented as described in Section 17. No production application connector (including ALI-QX) is included yet. Durable audit records, timeouts, cancellation, bounded concurrency, and network destination/SSRF controls are not yet implemented. These remain requirements, not features claimed as complete.
 
 ## 13. Foundation verification record
 - Stable baseline: `main`, package version `0.1.0`.
@@ -137,7 +136,6 @@ The current foundation supports an in-memory connector registry, separate `read`
 - Scope verified by this run: Node.js test suite configured by `.github/workflows/tests.yml` on Node.js 20.
 - No APK was built, generated, or attached.
 - This verification establishes the current connector-core and transport foundation only. It does not certify external integrations or the outstanding production requirements listed in Section 12.
-
 
 ## 14. Operation schema validation verification
 - Added a dependency-free schema validator with a deliberately bounded supported keyword set.
@@ -152,7 +150,6 @@ The current foundation supports an in-memory connector registry, separate `read`
 - Tested head commit: `dbaf5f49e2f1d6d7715d3693b69174d81946dd83`.
 - No APK was built, generated, or attached.
 
-
 ## 15. Secure credential vault boundary
 - Added a platform-neutral `CredentialVault` API requiring an explicitly configured provider that declares `os-backed` or `encrypted` security.
 - There is no plaintext, filesystem, environment-variable, or in-memory production fallback. Missing or invalid providers fail closed.
@@ -163,7 +160,6 @@ The current foundation supports an in-memory connector registry, separate `read`
 - Tests use an in-memory provider strictly as a test double. No production provider is bundled or claimed complete in this milestone.
 - See [Secure Credential Vault Contract](CREDENTIAL-VAULT.md) for the provider interface and limitations.
 
-
 ## 16. Secure credential vault verification record
 - Added `CredentialVault` and exported it from the package entry point.
 - Added tests for secure-provider requirement, byte-only input, opaque references, scoped retrieval/deletion, callback-scoped use, buffer zeroing, and provider-error redaction.
@@ -171,4 +167,18 @@ The current foundation supports an in-memory connector registry, separate `read`
 - Merged pull request: [#3](https://github.com/alisrm73/ALI-Universal-Connector/pull/3).
 - Merge commit: `cb47b0258bd5d878c87f37116053f97bbc193fe4`.
 - No concrete production credential provider is included; platform-specific providers remain future work.
+- No APK was built, generated, or attached.
+
+## 17. MCP server adapter implementation and verification
+- Added an MCP tool bridge that exposes only operations already declared by registered connector manifests. Tool names use the `connector-id.operation` form.
+- MCP input validation is generated from the connector's supported JSON Schema subset using Zod 4.
+- Every MCP tool call is dispatched through `ConnectorManager.invoke` with the authenticated `principalId`; the MCP adapter does not receive or call `TransportManager` directly.
+- Existing permission grants, resource-scope checks, schema checks, and per-invocation write/admin approval remain enforced by the core manager.
+- Added a stateless Streamable HTTP endpoint at `/mcp` using the official Model Context Protocol TypeScript SDK. The endpoint currently accepts POST requests and JSON responses.
+- HTTP startup fails unless the caller supplies an explicit `authenticateRequest` callback. The callback must return a non-empty `principalId`; missing, rejected, or invalid identities receive HTTP 401.
+- Host and Origin validation use explicit allowlists. The default bind address is loopback (`127.0.0.1`); remote exposure requires deliberate configuration, a trusted HTTPS tunnel/proxy, and a real authentication callback.
+- No built-in OAuth provider, public deployment, ALI-QX application connector, or ChatGPT account connection is included yet. These are separate remaining integration tasks.
+- Added an end-to-end test using the official MCP client SDK: it initializes a Streamable HTTP connection, discovers the registered tool, invokes it, and verifies the authenticated principal reaches the connector manager.
+- GitHub Actions run [47060318732](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47060318732) completed successfully on Node.js 20: 41 tests passed, 0 failed, 0 skipped; all job steps succeeded.
+- This verification establishes local Streamable HTTP protocol interoperability and adapter-level policy dispatch. It does not certify remote ChatGPT connectivity or a production authentication provider.
 - No APK was built, generated, or attached.
