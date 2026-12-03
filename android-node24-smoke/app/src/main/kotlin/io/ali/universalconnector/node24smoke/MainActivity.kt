@@ -29,7 +29,7 @@ class MainActivity : Activity() {
             setPadding(24, 24, 24, 24)
         }
         runButton = Button(this).apply {
-            text = "Run Node.js 24 smoke test"
+            text = "Run Node.js 24 + connector module test"
             setOnClickListener { runSmokeTest() }
         }
         val layout = LinearLayout(this).apply {
@@ -43,15 +43,20 @@ class MainActivity : Activity() {
 
     private fun runSmokeTest() {
         runButton.isEnabled = false
-        status.text = "Starting native Node.js runtime..."
+        status.text = "Starting Node.js and loading connector module..."
         val script = File(filesDir, "node24-smoke.mjs")
         val output = File(filesDir, "node24-smoke-result.json")
+        val moduleFile = File(filesDir, "permission-policy.mjs")
         File(cacheDir, "node-compile-cache").mkdirs()
         output.delete()
+        assets.open("permission-policy.mjs").use { input ->
+            moduleFile.outputStream().use { destination -> input.copyTo(destination) }
+        }
         script.writeText(
-            "import { writeFileSync } from 'node:fs';\n" +
-            "const result = { version: process.version, mobile: process.versions.mobile ?? null, arch: process.arch, platform: process.platform };\n" +
-            "writeFileSync(process.argv[2], JSON.stringify(result));\n"
+            "import { writeFileSync } from 'node:fs';\\n" +
+            "import { PermissionPolicy } from './permission-policy.mjs';\\n" +
+            "const result = { version: process.version, mobile: process.versions.mobile ?? null, arch: process.arch, platform: process.platform, moduleLoaded: typeof PermissionPolicy === 'function', moduleExport: 'PermissionPolicy' };\\n" +
+            "writeFileSync(process.argv[2], JSON.stringify(result));\\n"
         )
         Thread {
             val exitCode = nativeStart(
@@ -61,7 +66,7 @@ class MainActivity : Activity() {
                 filesDir.absolutePath
             )
             val result = if (output.isFile) output.readText() else "No result file was produced."
-            runOnUiThread { status.text = "node::Start exit code: " + exitCode + "\n" + result }
+            runOnUiThread { status.text = "node::Start exit code: " + exitCode + "\\n" + result }
         }.start()
     }
 }
