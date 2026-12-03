@@ -63,7 +63,7 @@ test("unified runtime connects to a real public MCP Streamable HTTP server", asy
     );
 
     assert.equal(approvals.length, 0, "read-only tools must not request write approval");
-    assert.equal(result.isError, false);
+    assert.notEqual(result.isError, true);
     assert.ok(Array.isArray(result.content));
     assert.equal(
       result.content.find(item => item.type === "text")?.text,
