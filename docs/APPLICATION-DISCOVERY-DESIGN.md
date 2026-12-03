@@ -15,7 +15,7 @@
 
 The focused tests are in `test/android-package-discovery-source.test.js`.
 
-**Important device boundary:** this source is an adapter contract and metadata normalizer, not a native Android implementation. A real Android host must still implement the callback using `PackageManager` and declare the appropriate package visibility in its Android manifest. Until that host exists and is exercised on-device, automatic scanning of installed Android packages is not considered operational.
+**Important device boundary:** this source is an adapter contract and metadata normalizer, not a native Android implementation. The native library implementation is now available under `android-host/`. It implements the callback using `PackageManager` and declares restricted package visibility in its manifest. The library still needs to be embedded in a host Android application and connected to the Node.js callbacks; until that bridge is added and the behavior is exercised on-device, end-to-end automatic scanning is not considered operational.
 
 
 ## Step 5 implementation — approved local MCP auto-connection
@@ -60,4 +60,18 @@ boundary described in Step 4 remains required for on-device package discovery.
 The focused tests are in
 `test/declared-integration-interface-discovery-source.test.js`.
 
-**Host boundary:** this source is a protocol-evidence adapter, not an Android implementation. A native host must implement the callback by inspecting trustworthy application-declared metadata or explicitly configured local interfaces. Until that host is implemented and exercised on-device, it does not activate automatic protocol scanning on Android.
+**Host boundary:** this source is a protocol-evidence adapter, not an Android implementation. The native library under `android-host/` reads application-declared interface metadata. Its trust policy defaults to denying every declaration; only an explicit host policy can mark an interface verified. The library must still be embedded in a host Android application and bridged to the Node.js callback, then exercised on-device, before end-to-end protocol discovery is considered operational.
+
+
+## Step 7 implementation — native Android discovery host library
+
+A standalone Android library project is now provided under `android-host/`.
+
+- `AndroidDiscoveryHost.listInstalledApplications()` uses Android `PackageManager` to return package name, label, version, enabled state, launchability, and the declared discovery-service action where present.
+- `AndroidDiscoveryHost.inspectIntegrationInterfaces()` reads the application metadata key `io.ali.universalconnector.interfaces` and normalizes supported protocol declarations for the existing Node.js discovery source.
+- Package visibility is deliberately limited to launcher applications and packages declaring `io.ali.universalconnector.action.DISCOVER_INTEGRATION`. The library does not request `QUERY_ALL_PACKAGES`; Android may hide other installed packages.
+- The library does not launch or bind to applications/services, execute commands, probe arbitrary endpoints, connect, register connectors, or grant permissions.
+- App-provided interface metadata is untrusted. The trust policy defaults to false and must explicitly approve a package/interface/protocol tuple before `verified=true` is emitted.
+- A separate Android CI workflow runs the Kotlin unit tests and compiles the library AAR. It does not build an APK.
+
+**Remaining host integration boundary:** the repository still has no Android application/bootstrap or JavaScript bridge. A future host app must embed this library and pass its two methods into the existing Node.js discovery callbacks. The library implementation is present, but live scanning on the user's device is not yet activated or verified.
