@@ -160,6 +160,8 @@ export class HttpJsonTransportAdapter {
       const error = new Error(`HTTP request failed with status ${response.status}.`);
       error.code = "HTTP_STATUS_ERROR";
       error.status = response.status;
+      error.rateLimited = response.status === 403 &&
+        response.headers.get("x-ratelimit-remaining") === "0";
       throw error;
     }
     if (response.status === 204 || method === "HEAD") return null;

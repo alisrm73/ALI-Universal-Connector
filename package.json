@@ -7,7 +7,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "test": "node --test",
-    "test:integration": "node --test test/integration/*.integration.js"
+    "test:integration": "node --test integration-tests/*.integration.js"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",

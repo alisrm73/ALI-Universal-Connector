@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { HttpJsonTransportAdapter } from "../src/index.js";
 
-function jsonResponse(value, status = 200) {
+function jsonResponse(value, status = 200, headers = {}) {
   return new Response(JSON.stringify(value), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8" }
+    headers: { "content-type": "application/json; charset=utf-8", ...headers }
   });
 }
 
@@ -94,6 +94,22 @@ test("reports HTTP status failures without exposing response bodies", async () =
   await assert.rejects(adapter.invoke(channel, { method: "GET", path: "/" }), error =>
     error.code === "HTTP_STATUS_ERROR" && error.status === 404 &&
     !error.message.includes("private response details"));
+});
+
+test("marks only explicit GitHub exhausted-rate-limit responses as rate limited", async () => {
+  const limited = createAdapter(async () => jsonResponse({}, 403, {
+    "x-ratelimit-remaining": "0"
+  }));
+  const channel = await limited.connect({ baseUrl: "https://api.github.com" });
+  await assert.rejects(limited.invoke(channel, { method: "GET", path: "/" }), error =>
+    error.code === "HTTP_STATUS_ERROR" && error.rateLimited === true);
+
+  const forbidden = createAdapter(async () => jsonResponse({}, 403, {
+    "x-ratelimit-remaining": "12"
+  }));
+  const forbiddenChannel = await forbidden.connect({ baseUrl: "https://api.github.com" });
+  await assert.rejects(forbidden.invoke(forbiddenChannel, { method: "GET", path: "/" }), error =>
+    error.code === "HTTP_STATUS_ERROR" && error.rateLimited === false);
 });
 
 test("health checks the configured endpoint and close is safe", async () => {
