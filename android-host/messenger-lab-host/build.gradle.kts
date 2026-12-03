@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "io.ali.universalconnector.messengerlab.host"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.ali.universalconnector.messengerlab.host"
