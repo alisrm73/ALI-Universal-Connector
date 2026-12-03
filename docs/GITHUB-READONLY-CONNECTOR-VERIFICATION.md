@@ -20,9 +20,9 @@ This change adds focused automated coverage for the generic HTTPS JSON transport
 
 ## Verified result
 
-GitHub Actions run [47077562025](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47077562025), on commit `e962158ee6a4cce0a910645dc3c0f38ac6dba503`, completed successfully on 2026-12-03.
+GitHub Actions run [47079401450](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47079401450), on commit `0db32d355eac6cc66d7d950803f509f6445b1a71`, completed successfully on 2026-12-03 with the full restored adapter regression suite.
 
-- Unit suite: 71 passed, 0 failed, 0 skipped.
+- Unit suite: 74 passed, 0 failed, 0 skipped.
 - Live integration suite: 2 passed, 0 failed, 0 skipped.
 - Both live tests read public `nodejs/node` metadata through the permission-gated read-only GitHub connector path.
 - The newly added test confirmed denial before granting the exact read operation, then succeeded after the grant.
