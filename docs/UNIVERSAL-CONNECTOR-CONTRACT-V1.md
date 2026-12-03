@@ -266,3 +266,15 @@ Neither provider creates permission grants or approvals. The default-deny policy
 - The HTTP transport accepts JSON request bodies only for POST/PUT/PATCH, sets a fixed JSON content type, and enforces a configurable `maxRequestBytes` limit (default 1 MiB; maximum 10 MiB). Arbitrary per-request headers remain unsupported.
 - Every write/admin invocation continues through `ConnectorManager`: an explicit principal grant is required, followed by per-invocation approval. A denied approval prevents transport invocation.
 - This milestone does not add authentication or credential acquisition for external account APIs. It does not relax HTTPS host allowlisting, same-origin path checks, redirect rejection, response-size limits, or JSON response validation.
+
+
+## 17. HTTP API write support verification and stable merge
+- Added permission-derived HTTP API operation levels: GET/HEAD = read, POST/PUT/PATCH = write, DELETE = admin. API definitions cannot downgrade these levels.
+- Added schema-declared object/array request body mapping for POST/PUT/PATCH, fixed JSON content type, JSON-safe value validation, and bounded request size (default 1 MiB; maximum 10 MiB).
+- Arbitrary per-request headers remain unsupported. Authentication and credential acquisition are not part of this milestone.
+- Tests verify that missing grants block invocation, write/admin approval is requested per call, and denied approval prevents transport invocation.
+- Pull request [#17](https://github.com/alisrm73/ALI-Universal-Connector/pull/17) merged successfully into `main`.
+- Merge commit: `335ae475767fa8611d55afc19f02d347d1d00af0`.
+- Pre-merge unit tests: 92 passed, 0 failed, 0 skipped. Two live read-only integration tests passed.
+- Post-merge GitHub Actions run [47083592012](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47083592012) completed successfully.
+- No ALI-QX files were changed. No APK was built, generated, or attached.
