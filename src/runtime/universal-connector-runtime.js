@@ -23,6 +23,24 @@ export const HTTP_JSON_TRANSPORT_ID = "http.json";
 
 export const MCP_STDIO_PROVIDER_ID = "mcp.stdio";
 export const ALI_QX_STDIO_PROVIDER_ID = "ali-qx.stdio";
+
+// ALI-QX currently omits access annotations. Keep its known operations classified
+// conservatively until the ALI-QX server publishes authoritative metadata.
+export const ALI_QX_DEFAULT_ACCESS_OVERRIDES = Object.freeze({
+  qx_environment_list: "read",
+  qx_project_select: "read",
+  qx_project_manifest_validate: "read",
+  qx_project_diagnose: "read",
+  qx_repair_propose: "read",
+  qx_repair_preview: "read",
+  qx_project_draft_create: "write",
+  qx_project_review_submit: "write",
+  qx_project_approve: "write",
+  // qx_project_list also performs temporary-file cleanup in the current ALI-QX provider.
+  qx_project_list: "write",
+  qx_smart_test: "write",
+  qx_repair_execute: "admin"
+});
 export const MCP_REQUEST_ONCE_STDIO_PROVIDER_ID = "mcp.stdio.request-once";
 export const MCP_STATELESS_REQUEST_ONCE_STDIO_PROVIDER_ID = "mcp.stdio.stateless-request-once";
 export const HTTP_API_PROVIDER_ID = "http.json";
@@ -152,7 +170,15 @@ export function createUniversalConnectorRuntime({
     const provider = new McpStdioConnectorProvider({
       transportManager,
       transportId: ALI_QX_STDIO_TRANSPORT_ID,
-      servers: aliQxStdio.servers
+      servers: aliQxStdio.servers.map(server => ({
+        ...server,
+        // Keep the reviewed ALI-QX classifications authoritative. Unknown tools
+        // continue to default to write in McpStdioConnectorProvider.
+        accessOverrides: {
+          ...(server.accessOverrides ?? {}),
+          ...ALI_QX_DEFAULT_ACCESS_OVERRIDES
+        }
+      }))
     });
     discovery.registerProvider(ALI_QX_STDIO_PROVIDER_ID, provider);
     providers.set(ALI_QX_STDIO_PROVIDER_ID, provider);
