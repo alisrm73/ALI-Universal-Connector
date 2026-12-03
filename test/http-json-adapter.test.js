@@ -225,3 +225,29 @@ test("rejects invalid HTTP request size limits", () => {
     allowedHosts: ["api.github.com"], maxRequestBytes: 0
   }), /maxRequestBytes/);
 });
+
+
+test("rejects cyclic, accessor-backed, and non-JSON request body values", async () => {
+  const adapter = createAdapter(async () => jsonResponse({ ok: true }), {
+    allowedMethods: ["POST"]
+  });
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  const cyclic = {};
+  cyclic.self = cyclic;
+  await assert.rejects(adapter.invoke(channel, {
+    method: "POST", path: "/items", body: cyclic
+  }), /unsupported value/);
+
+  const accessor = {};
+  Object.defineProperty(accessor, "secret", {
+    enumerable: true,
+    get() { throw new Error("getter must not execute"); }
+  });
+  await assert.rejects(adapter.invoke(channel, {
+    method: "POST", path: "/items", body: accessor
+  }), /accessor/);
+
+  await assert.rejects(adapter.invoke(channel, {
+    method: "POST", path: "/items", body: { value: 1n }
+  }), /unsupported value/);
+});
