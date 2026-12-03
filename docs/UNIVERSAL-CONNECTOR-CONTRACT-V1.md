@@ -335,3 +335,14 @@ Neither provider creates permission grants or approvals. The default-deny policy
 
 - Added a live integration test through `createUniversalConnectorRuntime` against GitHub's public HTTPS JSON API. It verifies the real HTTP provider discovery path, denies access before a principal grant, and successfully reads public repository metadata after the grant.
 - GitHub Actions run [47099580193](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47099580193) completed successfully: 102 unit tests passed and 3 live read-only integration tests passed.
+
+
+## 22. Real local MCP STDIO runtime verification
+
+- Added `test-fixtures/universal-stdio-server.js`, a deterministic local child-process fixture speaking the MCP STDIO protocol used by the current client SDK.
+- Added an end-to-end test through `createUniversalConnectorRuntime`: it launches the actual Node child process, discovers its tool, verifies that invocation is denied before a principal grant, grants the declared read operation, invokes the tool successfully, and closes the runtime.
+- The first CI attempt exposed an incorrect expectation in the new test about the discovery result shape. The runtime had already launched the child process and completed discovery; the assertion was corrected to check the actual `ConnectorDiscovery` result. No production runtime code change was required.
+- Pull request [#21](https://github.com/alisrm73/ALI-Universal-Connector/pull/21) merged successfully.
+- Merge commit: `94559ba902f238ea31456aa3655d2865947f26d1`.
+- Pull-request GitHub Actions run [47100106210](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47100106210) completed successfully: 103 unit tests passed, 0 failed, 0 skipped; 3 live read-only integration tests passed.
+- This verifies local MCP STDIO child-process startup, discovery, permission enforcement, tool invocation, and shutdown using the deterministic fixture. It does not yet verify a third-party production MCP server or an actual ALI-QX installation.
