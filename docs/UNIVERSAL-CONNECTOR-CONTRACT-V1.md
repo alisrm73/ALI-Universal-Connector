@@ -332,3 +332,6 @@ Neither provider creates permission grants or approvals. The default-deny policy
 - Pull request [#20](https://github.com/alisrm73/ALI-Universal-Connector/pull/20) merged into `main` using squash merge.
 - Merge commit: `0d1bfa89929f4261fba7cc19546fd6e1f6b01fbb`.
 - Post-merge GitHub Actions run [47099344312](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47099344312) completed successfully: 102 unit tests passed, 0 failed, 0 skipped; 2 live read-only GitHub integration tests passed.
+
+- Added a live integration test through `createUniversalConnectorRuntime` against GitHub's public HTTPS JSON API. It verifies the real HTTP provider discovery path, denies access before a principal grant, and successfully reads public repository metadata after the grant.
+- GitHub Actions run [47099580193](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47099580193) completed successfully: 102 unit tests passed and 3 live read-only integration tests passed.
