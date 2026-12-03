@@ -31,3 +31,12 @@ The request-once transport and provider IDs are `mcp.stdio.request-once`. The pe
 - Discovery does not grant permissions. Operations continue through `ConnectorManager`, explicit principal grants, and per-invocation approval for write/admin operations.
 - A fresh process is used for each discovery, health check, and tool invocation. This adds process startup overhead and does not preserve server-side in-memory state between calls.
 - This adapter is protocol-generic. Compatibility with a particular server must be verified; the presence of the adapter does not imply that every MCP server implements request-once behavior.
+
+## Verification and stable merge
+
+- Added adapter, universal-runtime wiring, public exports, request-once runtime tests, and this lifecycle documentation.
+- The test covers explicit executable/environment allowlists, no process launch during runtime construction, discovery, permission denial before a principal grant, repeated tool invocations, and channel cleanup.
+- GitHub Actions run [47105907365](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47105907365) completed successfully. Dependency installation, the full unit test suite, and the live read-only GitHub integration step all passed.
+- Pull request [#24](https://github.com/alisrm73/ALI-Universal-Connector/pull/24) was squash-merged into `main`.
+- Merge commit: `c9ccf2615adfbd3ba49c9786e812562f0c091d0a`.
+- No ALI-QX files were changed. No APK was built, generated, or attached.
