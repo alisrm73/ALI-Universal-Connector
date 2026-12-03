@@ -103,7 +103,7 @@ export class HttpApiConnectorProvider {
             ...(operation.outputSchema ? { outputSchema: operation.outputSchema } : {}),
             ...(operation.description ? { description: operation.description } : {})
           };
-          handlers[operation.name] = async input => {
+          handlers[operation.name] = async (input, context) => {
             let path = operation.path;
             for (const name of operation.pathParams ?? []) {
               if (!Object.hasOwn(input, name)) throw new TypeError(`Missing HTTP path parameter: ${name}`);
@@ -116,10 +116,10 @@ export class HttpApiConnectorProvider {
             }
             const suffix = query.toString();
             if (suffix) path += (path.includes("?") ? "&" : "?") + suffix;
-            return this.#transportManager.invoke(channelId, {
+            return context.invokeTransport(channelId, {
               method: operation.method,
               path
-            }, input.__internalTransportCapability);
+            });
           };
         }
 
