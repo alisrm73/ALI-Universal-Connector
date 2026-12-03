@@ -1,43 +1,60 @@
 "use strict";
 
-/**
- * React Native-side request dispatcher.
- *
- * Install once after importing nodejs-mobile-react-native. The host app must
- * register AliUniversalConnectorAndroidHostPackage in its React Native host.
- */
+const MAX_MESSAGE_BYTES = 2 * 1024 * 1024;
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** React Native-side dispatcher for discovery and Android MCP session calls. */
 export function installAndroidHostNodeBridge({ nodejs, nativeModule }) {
   if (!nodejs?.channel?.addListener || !nodejs?.channel?.post) {
     throw new TypeError("nodejs-mobile-react-native channel is required.");
   }
-  if (!nativeModule ||
-      typeof nativeModule.listInstalledApplications !== "function" ||
-      typeof nativeModule.inspectIntegrationInterfaces !== "function") {
-    throw new TypeError("AliUniversalConnectorAndroidHost native module is required.");
+  const requiredMethods = [
+    "listInstalledApplications", "inspectIntegrationInterfaces",
+    "openSession", "exchange", "closeSession"
+  ];
+  if (!nativeModule || requiredMethods.some(name => typeof nativeModule[name] !== "function")) {
+    throw new TypeError("AliUniversalConnectorAndroidHost native module is incomplete.");
   }
 
   let closed = false;
-  const listener = async request => {
-    if (closed || !request || !Number.isSafeInteger(request.id)) return;
+  const listener = async message => {
+    if (closed || !isRecord(message) || !Number.isSafeInteger(message.id) ||
+        typeof message.operation !== "string" || !isRecord(message.payload ?? {})) return;
     try {
-      let result;
-      if (request.operation === "listInstalledApplications") {
-        result = await nativeModule.listInstalledApplications();
-      } else if (request.operation === "inspectIntegrationInterfaces") {
-        result = await nativeModule.inspectIntegrationInterfaces();
-      } else {
-        throw new Error("Unsupported Android discovery operation.");
+      if (Buffer.byteLength(JSON.stringify(message), "utf8") > MAX_MESSAGE_BYTES) {
+        throw new Error("Android host bridge request exceeds the 2 MiB limit.");
       }
-      nodejs.channel.post("ali-android-host-response", {
-        id: request.id,
-        ok: true,
-        result
-      });
+      const payload = message.payload ?? {};
+      let result;
+      switch (message.operation) {
+        case "listInstalledApplications":
+          result = await nativeModule.listInstalledApplications();
+          break;
+        case "inspectIntegrationInterfaces":
+          result = await nativeModule.inspectIntegrationInterfaces();
+          break;
+        case "openSession":
+          result = await nativeModule.openSession(payload.serverId, payload.protocol ?? "mcp");
+          break;
+        case "exchange":
+          if (!isRecord(payload.request)) throw new Error("A JSON-RPC request object is required.");
+          result = await nativeModule.exchange(payload.serverId, payload.sessionId, payload.request);
+          break;
+        case "closeSession":
+          result = await nativeModule.closeSession(payload.serverId, payload.sessionId);
+          break;
+        default:
+          throw new Error("Unsupported Android host operation.");
+      }
+      nodejs.channel.post("ali-android-host-response", { id: message.id, ok: true, result });
     } catch (error) {
       nodejs.channel.post("ali-android-host-response", {
-        id: request.id,
+        id: message.id,
         ok: false,
-        error: error instanceof Error ? error.message : "Android discovery failed."
+        error: error instanceof Error ? error.message : "Android host operation failed."
       });
     }
   };
