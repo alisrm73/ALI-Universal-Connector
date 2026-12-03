@@ -6,6 +6,30 @@ function isPlainObject(value) {
 const HOST_PATTERN = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 const JSON_CONTENT_TYPE = /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i;
 
+
+function assertJsonBody(value, path = "$body", seen = new WeakSet()) {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return;
+  if (typeof value === "number" && Number.isFinite(value)) return;
+  if (typeof value !== "object" || seen.has(value)) {
+    throw new TypeError(`HTTP JSON request body contains an unsupported value at ${path}.`);
+  }
+  if (!Array.isArray(value) && !isPlainObject(value)) {
+    throw new TypeError(`HTTP JSON request body contains a non-JSON object at ${path}.`);
+  }
+  if (Object.getOwnPropertySymbols(value).length) {
+    throw new TypeError(`HTTP JSON request body contains symbol keys at ${path}.`);
+  }
+  seen.add(value);
+  for (const key of Object.keys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !Object.hasOwn(descriptor, "value")) {
+      throw new TypeError(`HTTP JSON request body contains an accessor at ${path}.`);
+    }
+    assertJsonBody(descriptor.value, `${path}.${key}`, seen);
+  }
+  seen.delete(value);
+}
+
 async function readBoundedBody(response, maxBytes) {
   if (!response.body) return "";
   const reader = response.body.getReader();
@@ -141,6 +165,7 @@ export class HttpJsonTransportAdapter {
       if (!isPlainObject(request.body) && !Array.isArray(request.body)) {
         throw new TypeError("HTTP JSON request body must be an object or array.");
       }
+      assertJsonBody(request.body);
       serializedBody = JSON.stringify(request.body);
       if (new TextEncoder().encode(serializedBody).byteLength > this.maxRequestBytes) {
         const error = new Error("HTTP request body exceeded the configured size limit.");
