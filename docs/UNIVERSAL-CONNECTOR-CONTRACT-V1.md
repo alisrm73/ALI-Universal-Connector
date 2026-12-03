@@ -346,3 +346,16 @@ Neither provider creates permission grants or approvals. The default-deny policy
 - Merge commit: `94559ba902f238ea31456aa3655d2865947f26d1`.
 - Pull-request GitHub Actions run [47100106210](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47100106210) completed successfully: 103 unit tests passed, 0 failed, 0 skipped; 3 live read-only integration tests passed.
 - This verifies local MCP STDIO child-process startup, discovery, permission enforcement, tool invocation, and shutdown using the deterministic fixture. It does not yet verify a third-party production MCP server or an actual ALI-QX installation.
+
+
+## 23. Live remote MCP Streamable HTTP verification
+
+- Added `integration-tests/mcp-streamable-http.integration.js` against the public, no-auth MCP test fixture documented at `https://mcptest.io/fixtures/echo-stateful/mcp`.
+- The test runs through `createUniversalConnectorRuntime` and verifies real HTTPS connection, MCP protocol negotiation, remote tool discovery, registration, denial before an explicit principal grant, and successful invocation of the remote `echo` tool after the grant.
+- The remote fixture marks `echo` as read-only. The connector correctly classifies it as `read` and does not request write approval. The test sends only a deterministic echo string and does not change external data.
+- The first live attempt exposed that the schema validator rejected the standard JSON Schema `description` annotation. The validator now accepts this annotation only when it is a string; it remains non-operative metadata and does not weaken value validation. A focused unit test covers both acceptance and rejection of an invalid description type.
+- A subsequent test assertion was aligned with the MCP response contract: `isError` is optional and may be absent on successful results.
+- Pull request [#22](https://github.com/alisrm73/ALI-Universal-Connector/pull/22) merged successfully.
+- Merge commit: `40e1c711285a9c8be65e7a05a238c910c9e37904`.
+- Pull-request CI [47100945262](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47100945262) completed successfully: 104 unit tests passed, 0 failed, 0 skipped; 4 live integration tests passed.
+- This is the first verified end-to-end connection from the unified runtime to an independently hosted public MCP Streamable HTTP server. It validates the public no-auth read-only echo path, not OAuth, authenticated services, or arbitrary third-party production servers.
