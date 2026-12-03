@@ -8,10 +8,12 @@ internal object IntegrationInterfaceDeclarationParser {
     private const val MAX_METADATA_CHARS = 16 * 1024
     private const val MAX_INTERFACES = 20
     private val idPattern = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+    private val serviceClassPattern = Regex("^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+$")
     private val supportedProtocols = setOf(
         "mcp-stdio",
         "mcp-streamable-http",
-        "https-json"
+        "https-json",
+        "android-messenger-mcp"
     )
 
     fun parse(
@@ -34,7 +36,7 @@ internal object IntegrationInterfaceDeclarationParser {
             val item = declarations.optJSONObject(index)
                 ?: throw IllegalArgumentException("Integration interface at index $index must be an object.")
 
-            val allowedKeys = setOf("id", "protocol", "detail")
+            val allowedKeys = setOf("id", "protocol", "detail", "serviceClass")
             val keys = item.keys().asSequence().toSet()
             require(keys.all { it in allowedKeys }) {
                 "Integration interface at index $index contains an unsupported field."
@@ -48,6 +50,17 @@ internal object IntegrationInterfaceDeclarationParser {
                 "Unsupported integration protocol: $protocol"
             }
 
+            val serviceClass = item.optString("serviceClass", "").trim()
+            if (protocol == "android-messenger-mcp") {
+                require(serviceClassPattern.matches(serviceClass)) {
+                    "android-messenger-mcp requires a fully qualified serviceClass."
+                }
+            } else {
+                require(serviceClass.isEmpty()) {
+                    "serviceClass is only valid for android-messenger-mcp."
+                }
+            }
+
             val detail = item.optString("detail", "").trim()
             require(detail.length <= 512) { "Integration interface detail is too long." }
 
@@ -56,6 +69,7 @@ internal object IntegrationInterfaceDeclarationParser {
                 put("id", id)
                 put("protocol", protocol)
                 put("verified", verifiedByHostPolicy)
+                if (serviceClass.isNotEmpty()) put("serviceClass", serviceClass)
                 if (detail.isNotEmpty()) put("detail", detail)
             }
         }
