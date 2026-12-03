@@ -105,9 +105,10 @@ class AndroidMessengerMcpSessionHost(
     override fun closeSession(serverId: String, sessionId: String) {
         require(validServerId(serverId)) { "Invalid Android integration server ID." }
         require(validSessionId(sessionId)) { "Invalid Android MCP session ID." }
-        val session = sessions.remove(sessionId)
+        val session = sessions[sessionId]
             ?: throw IllegalStateException("Android MCP session is not open.")
         require(session.serverId == serverId) { "Android MCP session belongs to a different integration." }
+        check(sessions.remove(sessionId, session)) { "Android MCP session is already closing." }
         try {
             session.request(ACTION_CLOSE, serverId, null, sessionId, emptyMap())
         } finally {
