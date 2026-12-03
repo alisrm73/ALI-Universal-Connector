@@ -77,6 +77,7 @@ Requirements:
 ## 6. Permission model
 Permissions are granted to a principal for a specific connector, operation, and optional resource scope.
 - Default: deny.
+- Grants are keyed by principal, connector, operation, and optional resource scope. Omitting the scope on a grant means connector-wide access; supplying a scope limits the grant to an exact flat key/value scope match.
 - A connector registration does not grant permission.
 - A transport connection does not grant permission.
 - Granting `read` does not grant `write` or `admin`.
@@ -124,4 +125,4 @@ Audit records include request ID, timestamp, principal, connector, operation, re
 - Each transport adapter has isolated tests and does not bypass core policy.
 
 ## 12. Current implementation gap
-The current foundation has an in-memory registry, a simple operation grant policy, and a manager that distinguishes only `read` and `write` with a write approval callback. It does not yet implement transport adapters, principal/resource scopes, schemas, credential storage, audit records, timeouts, or the `admin` access level. These are requirements for subsequent implementation, not features claimed as complete.
+The current foundation now supports an in-memory registry, separate `read`/`write`/`admin` operation classes, grants isolated by principal and optional exact resource scope, revocation, and a one-invocation approval callback for every write/admin operation. The approval callback receives request identity and target scope. Transport adapters, schema validation, credential storage, durable audit records, timeouts, and cancellation are not yet implemented. These remain requirements for subsequent implementation, not features claimed as complete.
