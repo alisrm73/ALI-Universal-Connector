@@ -9,6 +9,14 @@ function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function isSupportedType(type) {
+  if (typeof type === "string") return SUPPORTED_TYPES.has(type);
+  return Array.isArray(type)
+    && type.length > 0
+    && type.every(item => typeof item === "string" && SUPPORTED_TYPES.has(item))
+    && new Set(type).size === type.length;
+}
+
 function assertSchema(schema, path = "$schema") {
   if (!isPlainObject(schema)) throw new TypeError(`Schema at ${path} must be an object.`);
   for (const keyword of Object.keys(schema)) {
@@ -20,7 +28,7 @@ function assertSchema(schema, path = "$schema") {
   if (schema.description !== undefined && typeof schema.description !== "string") {
     throw new TypeError(`Schema description at ${path} must be a string.`);
   }
-  if (schema.type !== undefined && !SUPPORTED_TYPES.has(schema.type)) {
+  if (schema.type !== undefined && !isSupportedType(schema.type)) {
     throw new TypeError(`Unsupported schema type at ${path}.`);
   }
   for (const key of ["minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties"]) {
@@ -48,8 +56,10 @@ function assertSchema(schema, path = "$schema") {
   if (schema.required !== undefined && (!Array.isArray(schema.required) || schema.required.some(key => typeof key !== "string") || new Set(schema.required).size !== schema.required.length)) {
     throw new TypeError(`Schema required at ${path} must contain unique property names.`);
   }
-  if (schema.additionalProperties !== undefined && typeof schema.additionalProperties !== "boolean") {
-    throw new TypeError(`Schema additionalProperties at ${path} must be a boolean.`);
+  if (schema.additionalProperties !== undefined
+    && typeof schema.additionalProperties !== "boolean"
+    && !isPlainObject(schema.additionalProperties)) {
+    throw new TypeError(`Schema additionalProperties at ${path} must be a boolean or schema object.`);
   }
   if (schema.properties !== undefined && !isPlainObject(schema.properties)) {
     throw new TypeError(`Schema properties at ${path} must be an object.`);
@@ -61,9 +71,13 @@ function assertSchema(schema, path = "$schema") {
     assertSchema(child, `${path}.properties.${key}`);
   }
   if (schema.items !== undefined) assertSchema(schema.items, `${path}.items`);
+  if (isPlainObject(schema.additionalProperties)) {
+    assertSchema(schema.additionalProperties, `${path}.additionalProperties`);
+  }
 }
 
 function matchesType(value, type) {
+  if (Array.isArray(type)) return type.some(candidate => matchesType(value, candidate));
   switch (type) {
     case "object": return isPlainObject(value);
     case "array": return Array.isArray(value);
@@ -77,8 +91,9 @@ function matchesType(value, type) {
 }
 
 function validateAt(value, schema, path, errors) {
-  if (schema.type && !matchesType(value, schema.type)) {
-    errors.push(`${path} must be ${schema.type}`);
+  if (schema.type !== undefined && !matchesType(value, schema.type)) {
+    const expected = Array.isArray(schema.type) ? schema.type.join(" or ") : schema.type;
+    errors.push(`${path} must be ${expected}`);
     return;
   }
   if (schema.const !== undefined && !isDeepEqual(value, schema.const)) errors.push(`${path} must equal the declared constant`);
@@ -105,8 +120,13 @@ function validateAt(value, schema, path, errors) {
       if (!Object.hasOwn(value, key)) errors.push(`${path}.${key} is required`);
     }
     for (const [key, childValue] of Object.entries(value)) {
-      if (Object.hasOwn(properties, key)) validateAt(childValue, properties[key], `${path}.${key}`, errors);
-      else if (schema.additionalProperties === false) errors.push(`${path}.${key} is not allowed`);
+      if (Object.hasOwn(properties, key)) {
+        validateAt(childValue, properties[key], `${path}.${key}`, errors);
+      } else if (schema.additionalProperties === false) {
+        errors.push(`${path}.${key} is not allowed`);
+      } else if (isPlainObject(schema.additionalProperties)) {
+        validateAt(childValue, schema.additionalProperties, `${path}.${key}`, errors);
+      }
     }
   }
 }
