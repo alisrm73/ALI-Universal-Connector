@@ -22,9 +22,7 @@ export { createMcpStreamableHttpRuntime, MCP_STREAMABLE_HTTP_TRANSPORT_ID, MCP_S
 export {
   createUniversalConnectorRuntime,
   MCP_STDIO_TRANSPORT_ID,
-  MCP_STREAMABLE_HTTP_TRANSPORT_ID,
   HTTP_JSON_TRANSPORT_ID,
   MCP_STDIO_PROVIDER_ID,
-  MCP_STREAMABLE_HTTP_PROVIDER_ID,
   HTTP_API_PROVIDER_ID
 } from "./runtime/universal-connector-runtime.js";
