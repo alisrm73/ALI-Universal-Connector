@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { jsonSchemaToZod } from "../src/mcp/json-schema-to-zod.js";
+import { registerConnectorTools } from "../src/mcp/register-connector-tools.js";
+import { startHttpMcpServer } from "../src/mcp/http-server.js";
+
+const manifest = {
+  id: "sample-app",
+  name: "Sample App",
+  version: "1.0.0",
+  operations: {
+    read_status: {
+      access: "read",
+      description: "Read the current status.",
+      inputSchema: {
+        type: "object",
+        properties: { detail: { type: "boolean" } },
+        required: [],
+        additionalProperties: false
+      },
+      outputSchema: { type: "object" }
+    }
+  }
+};
+
+test("JSON Schema input is converted with required, type and extra-property rules", () => {
+  const schema = jsonSchemaToZod({
+    type: "object",
+    properties: {
+      name: { type: "string", minLength: 2 },
+      count: { type: "integer", minimum: 1, maximum: 4 }
+    },
+    required: ["name"],
+    additionalProperties: false
+  });
+
+  assert.equal(schema.safeParse({ name: "Ali", count: 2 }).success, true);
+  assert.equal(schema.safeParse({ name: "A", count: 2 }).success, false);
+  assert.equal(schema.safeParse({ count: 2 }).success, false);
+  assert.equal(schema.safeParse({ name: "Ali", extra: true }).success, false);
+});
+
+test("only declared connector operations are registered as MCP tools", async () => {
+  const tools = new Map();
+  const calls = [];
+  const server = {
+    registerTool(name, definition, handler) {
+      tools.set(name, { definition, handler });
+    }
+  };
+  const registry = { list: () => [manifest] };
+  const connectorManager = {
+    async invoke(...args) {
+      calls.push(args);
+      return { status: "ready" };
+    }
+  };
+
+  const names = registerConnectorTools({
+    server, registry, connectorManager, principalId: "user:ali"
+  });
+
+  assert.deepEqual(names, ["sample-app.read_status"]);
+  assert.deepEqual([...tools.keys()], ["sample-app.read_status"]);
+  const tool = tools.get("sample-app.read_status");
+  assert.equal(tool.definition.annotations.readOnlyHint, true);
+  const result = await tool.handler({ detail: true });
+  assert.deepEqual(calls, [["sample-app", "read_status", { detail: true }, { principalId: "user:ali" }]]);
+  assert.deepEqual(result.structuredContent, { status: "ready" });
+});
+
+test("connector policy failures are returned as MCP tool errors", async () => {
+  const tools = new Map();
+  registerConnectorTools({
+    server: { registerTool: (name, definition, handler) => tools.set(name, handler) },
+    registry: { list: () => [manifest] },
+    connectorManager: { invoke: async () => { throw new Error("Permission denied"); } }
+  });
+
+  const result = await tools.get("sample-app.read_status")({ detail: false });
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, "Permission denied");
+});
+
+test("HTTP MCP endpoint requires an explicit authenticated principal", async t => {
+  const runtime = await startHttpMcpServer({
+    registry: { list: () => [manifest] },
+    connectorManager: { invoke: async () => ({ status: "ready" }) },
+    authenticateRequest: async () => null,
+    host: "127.0.0.1",
+    port: 0,
+    allowedHostnames: ["127.0.0.1"]
+  });
+  t.after(() => runtime.close());
+
+  const address = runtime.address;
+  const response = await fetch(`http://127.0.0.1:${address.port}/mcp`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}"
+  });
+  assert.equal(response.status, 401);
+});

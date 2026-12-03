@@ -5,5 +5,10 @@
   "description": "A free, modular and permission-first connector core for external applications and services.",
   "type": "module",
   "engines": { "node": ">=20" },
-  "scripts": { "test": "node --test" }
+  "scripts": { "test": "node --test" },
+  "dependencies": {
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "^4.0.0"
+  }
 }
