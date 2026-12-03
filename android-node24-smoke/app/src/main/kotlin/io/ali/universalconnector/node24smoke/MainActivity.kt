@@ -53,10 +53,10 @@ class MainActivity : Activity() {
             moduleFile.outputStream().use { destination -> input.copyTo(destination) }
         }
         script.writeText(
-            "import { writeFileSync } from 'node:fs';\\n" +
-            "import { PermissionPolicy } from './permission-policy.mjs';\\n" +
-            "const result = { version: process.version, mobile: process.versions.mobile ?? null, arch: process.arch, platform: process.platform, moduleLoaded: typeof PermissionPolicy === 'function', moduleExport: 'PermissionPolicy' };\\n" +
-            "writeFileSync(process.argv[2], JSON.stringify(result));\\n"
+            "import { writeFileSync } from 'node:fs';\n" +
+            "import { PermissionPolicy } from './permission-policy.mjs';\n" +
+            "const result = { version: process.version, mobile: process.versions.mobile ?? null, arch: process.arch, platform: process.platform, moduleLoaded: typeof PermissionPolicy === 'function', moduleExport: 'PermissionPolicy' };\n" +
+            "writeFileSync(process.argv[2], JSON.stringify(result));\n"
         )
         Thread {
             val exitCode = nativeStart(
@@ -66,7 +66,7 @@ class MainActivity : Activity() {
                 filesDir.absolutePath
             )
             val result = if (output.isFile) output.readText() else "No result file was produced."
-            runOnUiThread { status.text = "node::Start exit code: " + exitCode + "\\n" + result }
+            runOnUiThread { status.text = "node::Start exit code: " + exitCode + "\n" + result }
         }.start()
     }
 }
