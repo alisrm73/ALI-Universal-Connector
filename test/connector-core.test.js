@@ -283,3 +283,67 @@ test("accepts standard JSON Schema description annotations without changing vali
     { echo: async input => input }
   ), /description.*must be a string/);
 });
+
+
+test("supports union types and validates schema-valued additionalProperties", async () => {
+  const registry = new ConnectorRegistry();
+  const policy = new PermissionPolicy();
+  let calls = 0;
+  registry.register(
+    {
+      id: "union.schema",
+      name: "Union Schema",
+      version: "1",
+      operations: {
+        inspect: {
+          access: "read",
+          inputSchema: {
+            type: "object",
+            properties: {
+              digest: { type: ["string", "null"] }
+            },
+            required: ["digest"],
+            additionalProperties: { type: "string", minLength: 2 }
+          }
+        }
+      }
+    },
+    { inspect: async input => { calls += 1; return input; } }
+  );
+  policy.grant("union.schema", ["inspect"]);
+  const manager = new ConnectorManager({ registry, policy });
+
+  assert.deepEqual(await manager.invoke("union.schema", "inspect", {
+    digest: null,
+    label: "ok"
+  }), { digest: null, label: "ok" });
+  assert.deepEqual(await manager.invoke("union.schema", "inspect", {
+    digest: "sha256",
+    label: "ok"
+  }), { digest: "sha256", label: "ok" });
+  await assert.rejects(
+    manager.invoke("union.schema", "inspect", { digest: 7, label: "ok" }),
+    error => error.code === "SCHEMA_VALIDATION_FAILED" && /digest must be string or null/.test(error.message)
+  );
+  await assert.rejects(
+    manager.invoke("union.schema", "inspect", { digest: null, count: 3 }),
+    error => error.code === "SCHEMA_VALIDATION_FAILED" && /count must be string/.test(error.message)
+  );
+  assert.equal(calls, 2);
+});
+
+test("rejects malformed union types and additionalProperties schemas", () => {
+  const registry = new ConnectorRegistry();
+  for (const [id, inputSchema] of [
+    ["empty.union", { type: [] }],
+    ["unknown.union", { type: ["string", "binary"] }],
+    ["duplicate.union", { type: ["string", "string"] }],
+    ["bad.additional", { type: "object", additionalProperties: "string" }],
+    ["bad.additional.schema", { type: "object", additionalProperties: { type: "binary" } }]
+  ]) {
+    assert.throws(() => registry.register(
+      { id, name: id, version: "1", operations: { run: { access: "read", inputSchema } } },
+      { run: async input => input }
+    ));
+  }
+});
