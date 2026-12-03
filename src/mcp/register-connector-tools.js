@@ -10,6 +10,10 @@ function formatResult(value) {
   }
 }
 
+function isObject(value) {
+  return value !== null && typeof value === "object";
+}
+
 export function registerConnectorTools({ server, registry, connectorManager, principalId = "user:default" }) {
   if (!server || typeof server.registerTool !== "function") {
     throw new TypeError("An MCP server with registerTool() is required.");
@@ -57,10 +61,20 @@ export function registerConnectorTools({ server, registry, connectorManager, pri
             input,
             { principalId }
           );
+
+          const hasMcpContent = isObject(result) && Array.isArray(result.content);
           const response = {
-            content: [{ type: "text", text: formatResult(result) }]
+            content: hasMcpContent
+              ? result.content
+              : [{ type: "text", text: formatResult(result) }]
           };
-          if (result !== null && typeof result === "object" && !Array.isArray(result)) {
+
+          if (isObject(result) && Object.hasOwn(result, "isError") && result.isError === true) {
+            response.isError = true;
+          }
+          if (isObject(result) && isObject(result.structuredContent)) {
+            response.structuredContent = result.structuredContent;
+          } else if (isObject(result) && !hasMcpContent) {
             response.structuredContent = result;
           }
           return response;

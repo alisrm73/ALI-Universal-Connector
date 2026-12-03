@@ -83,6 +83,26 @@ test("connector policy failures are returned as MCP tool errors", async () => {
   assert.equal(result.content[0].text, "Permission denied");
 });
 
+test("nested MCP tool errors are forwarded without being converted to success", async () => {
+  const tools = new Map();
+  registerConnectorTools({
+    server: { registerTool: (name, definition, handler) => tools.set(name, handler) },
+    registry: { list: () => [manifest] },
+    connectorManager: {
+      invoke: async () => ({
+        content: [{ type: "text", text: "QX operation failed" }],
+        structuredContent: { code: "QX_FAILURE" },
+        isError: true
+      })
+    }
+  });
+
+  const result = await tools.get("sample-app.read_status")({ detail: false });
+  assert.equal(result.isError, true);
+  assert.deepEqual(result.content, [{ type: "text", text: "QX operation failed" }]);
+  assert.deepEqual(result.structuredContent, { code: "QX_FAILURE" });
+});
+
 test("HTTP MCP endpoint requires an explicit authenticated principal", async t => {
   const runtime = await startHttpMcpServer({
     registry: { list: () => [manifest] },
