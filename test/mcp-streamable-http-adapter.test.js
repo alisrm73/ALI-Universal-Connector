@@ -4,12 +4,13 @@ import {
   McpStreamableHttpTransportAdapter,
   McpStreamableHttpConnectorProvider,
   TransportRegistry,
-  TransportManager
+  TransportManager,
+  createMcpStreamableHttpRuntime
 } from "../src/index.js";
 
 const endpoint = "https://mcp.example.test/mcp";
 
-function fakeMcpFetch(calls = []) {
+function fakeMcpFetch(calls = [], { readOnlyHint = true } = {}) {
   return async (url, init = {}) => {
     calls.push({ url: String(url), init });
     assert.equal(init.redirect, "error");
@@ -49,7 +50,7 @@ function fakeMcpFetch(calls = []) {
               required: ["value"],
               additionalProperties: false
             },
-            annotations: { readOnlyHint: true }
+            annotations: { readOnlyHint }
           }]
         }
       }), { status: 200, headers: { "content-type": "application/json" } });
@@ -172,5 +173,96 @@ test("remote MCP provider reuses connector discovery with an explicit transport"
     assert.equal(typeof definition.handlers.echo, "function");
   } finally {
     await provider.close();
+  }
+});
+
+
+test("runtime factory wires transport, provider, discovery, registry and invocation", async () => {
+  const calls = [];
+  const runtime = createMcpStreamableHttpRuntime({
+    allowedHosts: ["mcp.example.test"],
+    servers: [{
+      id: "remote.docs",
+      name: "Remote Docs",
+      version: "1.0.0",
+      config: { url: endpoint }
+    }],
+    fetchImpl: fakeMcpFetch(calls)
+  });
+
+  try {
+    assert.deepEqual(runtime.transportRegistry.list(), ["mcp.streamable-http"]);
+    assert.deepEqual(runtime.discovery.listProviders(), ["mcp.streamable-http"]);
+    assert.equal(runtime.connectorRegistry.list().length, 0);
+
+    const discovered = await runtime.discover();
+    assert.equal(discovered.discovered, 1);
+    assert.deepEqual(runtime.connectorRegistry.list().map(item => item.id), ["remote.docs"]);
+
+    runtime.policy.grant({
+      principalId: "user:test",
+      connectorId: "remote.docs",
+      operations: ["echo"]
+    });
+    const result = await runtime.connectorManager.invoke(
+      "remote.docs",
+      "echo",
+      { value: "runtime-ok" },
+      { principalId: "user:test" }
+    );
+    assert.deepEqual(result.structuredContent, { echoed: "runtime-ok" });
+    assert.ok(calls.some(call => typeof call.init.body === "string" && JSON.parse(call.init.body).method === "tools/call"));
+  } finally {
+    await runtime.close();
+  }
+});
+
+test("runtime keeps remote write tools behind explicit grants and per-call approval", async () => {
+  const calls = [];
+  let approvals = 0;
+  const runtime = createMcpStreamableHttpRuntime({
+    allowedHosts: ["mcp.example.test"],
+    servers: [{
+      id: "remote.docs",
+      name: "Remote Docs",
+      version: "1.0.0",
+      config: { url: endpoint }
+    }],
+    requestApproval: async () => { approvals += 1; return false; },
+    fetchImpl: fakeMcpFetch(calls, { readOnlyHint: false })
+  });
+
+  try {
+    await runtime.discover();
+    const toolsCallsBefore = calls.filter(call => typeof call.init.body === "string" &&
+      JSON.parse(call.init.body).method === "tools/call"
+    ).length;
+
+    await assert.rejects(
+      runtime.connectorManager.invoke("remote.docs", "echo", { value: "blocked" }, {
+        principalId: "user:test"
+      }),
+      /Permission denied/
+    );
+    assert.equal(approvals, 0);
+
+    runtime.policy.grant({
+      principalId: "user:test",
+      connectorId: "remote.docs",
+      operations: ["echo"]
+    });
+    await assert.rejects(
+      runtime.connectorManager.invoke("remote.docs", "echo", { value: "blocked" }, {
+        principalId: "user:test"
+      }),
+      /Approval required/
+    );
+    assert.equal(approvals, 1);
+    assert.equal(
+      calls.filter(call => typeof call.init.body === "string" && JSON.parse(call.init.body).method === "tools/call").length,
+      toolsCallsBefore
+    );
+  } finally {
+    await runtime.close();
   }
 });

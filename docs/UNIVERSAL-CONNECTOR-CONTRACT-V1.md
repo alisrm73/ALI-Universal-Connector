@@ -298,3 +298,15 @@ Neither provider creates permission grants or approvals. The default-deny policy
 - Post-merge CI [47094943003](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47094943003) completed successfully; unit tests and the live read-only integration job both passed.
 - The tests cover HTTPS host restrictions, rejected credentials/non-default ports/query strings, protocol negotiation, tool discovery and invocation, provider discovery, malformed calls, and bounded responses.
 - No changes were made to ALI-QX. No APK was built, generated, or attached. No branches were deleted.
+
+
+## 20. Remote MCP runtime composition
+
+- Added `createMcpStreamableHttpRuntime` as the supported composition entry point for the remote MCP client path.
+- The factory registers `McpStreamableHttpTransportAdapter` in a new `TransportRegistry` under `mcp.streamable-http`, creates its `TransportManager`, constructs the connector registry and `ConnectorDiscovery`, creates `McpStreamableHttpConnectorProvider`, and registers that provider with discovery.
+- The factory also creates a `PermissionPolicy` and `ConnectorManager` wired to the same registries and transport manager. The caller can supply the application's approval callback; if omitted, write/admin approval is denied by default.
+- No remote server is contacted until the caller explicitly calls `runtime.discover()`. Discovery does not grant permissions. Every operation still requires an explicit principal grant; write/admin calls additionally require a successful per-invocation approval.
+- `runtime.close()` closes provider-owned transport channels and invalidates the discovered handlers.
+- This is a library composition API, not an automatically running service or user interface. The host application must instantiate the runtime with its own HTTPS hostname allowlist, trusted server definitions, authentication/configuration flow, and approval UI.
+- Verification status: automated end-to-end composition and policy tests are included in this change; CI results will be recorded after the pull request run completes.
+- No ALI-QX files were changed. No APK was built, generated, or attached. No branches were deleted.
