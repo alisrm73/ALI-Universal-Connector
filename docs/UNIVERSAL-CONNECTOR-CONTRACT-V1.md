@@ -1,6 +1,6 @@
 # Universal Connector Contract v1
 ## Status
-Implemented connector foundation, operation schema validation, and MCP Streamable HTTP adapter, merged into `main` on 2026-12-03 (latest stable merge: `7c71e09abf55273342b7a73f75e1918f7fe4cf66`).
+Implemented connector foundation, MCP Streamable HTTP server, and a permission-gated read-only ALI-QX MCP client connector, merged into `main` on 2026-12-03 (latest functional merge: `b45ea9e03c83275da0b7a890d036abec563fefa1`).
 This document defines the boundary between the connector core, transport adapters, application connectors, and the permission system. The connector core and transport lifecycle foundation described below are implemented; production integrations and the remaining gaps in Section 12 are not claimed as complete.
 
 ## 1. Design goals
@@ -125,7 +125,7 @@ Audit records include request ID, timestamp, principal, connector, operation, re
 - Each transport adapter has isolated tests and does not bypass core policy.
 
 ## 12. Current implementation gap
-The current foundation supports an in-memory connector registry, separate `read`/`write`/`admin` operation classes, principal- and scope-isolated grants, revocation, and one-invocation approval for write/admin operations. A transport registry and lifecycle manager are implemented with adapter registration, configuration validation, connect, invoke, health, and close. Transport channels are addressed by opaque IDs; closing removes the channel before adapter cleanup so a cleanup failure cannot leave it callable. Transport invocation now requires an internal capability held by `ConnectorManager`; application connector handlers receive a mediated invocation function only after the core permission and approval gates pass. Calling `TransportManager.invoke` directly without that capability is rejected and covered by an integration test. The transport layer does not grant permissions. The connector core also validates operation input before approval/handler dispatch and validates handler output before returning it, when the corresponding schema is declared. The dependency-free validator currently supports `type`, `properties`, `required`, `additionalProperties` (boolean), `items`, `enum`, `const`, numeric bounds, and string/array/object size bounds. Unsupported schema keywords and malformed schemas are rejected during registration. Schemas remain optional for backwards compatibility, so production connectors must declare both input and output schemas. The MCP server adapter is implemented as described in Section 17. No production application connector (including ALI-QX) is included yet. Durable audit records, timeouts, cancellation, bounded concurrency, and network destination/SSRF controls are not yet implemented. These remain requirements, not features claimed as complete.
+The current foundation supports an in-memory connector registry, separate `read`/`write`/`admin` operation classes, principal- and scope-isolated grants, revocation, and one-invocation approval for write/admin operations. A transport registry and lifecycle manager are implemented with adapter registration, configuration validation, connect, invoke, health, and close. Transport channels are addressed by opaque IDs; closing removes the channel before adapter cleanup so a cleanup failure cannot leave it callable. Transport invocation now requires an internal capability held by `ConnectorManager`; application connector handlers receive a mediated invocation function only after the core permission and approval gates pass. Calling `TransportManager.invoke` directly without that capability is rejected and covered by an integration test. The transport layer does not grant permissions. The connector core also validates operation input before approval/handler dispatch and validates handler output before returning it, when the corresponding schema is declared. The dependency-free validator currently supports `type`, `properties`, `required`, `additionalProperties` (boolean), `items`, `enum`, `const`, numeric bounds, and string/array/object size bounds. Unsupported schema keywords and malformed schemas are rejected during registration. Schemas remain optional for backwards compatibility, so production connectors must declare both input and output schemas. The MCP server adapter is implemented as described in Section 17. A constrained read-only ALI-QX application connector is implemented as described in Section 19; no other production application connectors are included yet. Durable audit records, timeouts, cancellation, bounded concurrency, and network destination/SSRF controls are not yet implemented. These remain requirements, not features claimed as complete.
 
 ## 13. Foundation verification record
 - Stable baseline: `main`, package version `0.1.0`.
@@ -177,7 +177,7 @@ The current foundation supports an in-memory connector registry, separate `read`
 - Added a stateless Streamable HTTP endpoint at `/mcp` using the official Model Context Protocol TypeScript SDK. The endpoint currently accepts POST requests and JSON responses.
 - HTTP startup fails unless the caller supplies an explicit `authenticateRequest` callback. The callback must return a non-empty `principalId`; missing, rejected, or invalid identities receive HTTP 401.
 - Host and Origin validation use explicit allowlists. The default bind address is loopback (`127.0.0.1`); remote exposure requires deliberate configuration, a trusted HTTPS tunnel/proxy, and a real authentication callback.
-- No built-in OAuth provider, public deployment, ALI-QX application connector, or ChatGPT account connection is included yet. These are separate remaining integration tasks.
+- No built-in OAuth provider, public deployment, or ChatGPT account connection is included yet. The read-only ALI-QX connector is described in Section 19; additional application connectors remain future work.
 - Added an end-to-end test using the official MCP client SDK: it initializes a Streamable HTTP connection, discovers the registered tool, invokes it, and verifies the authenticated principal reaches the connector manager.
 - GitHub Actions run [47060318732](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47060318732) completed successfully on Node.js 20: 41 tests passed, 0 failed, 0 skipped; all job steps succeeded.
 - This verification establishes local Streamable HTTP protocol interoperability and adapter-level policy dispatch. It does not certify remote ChatGPT connectivity or a production authentication provider.
@@ -190,4 +190,24 @@ The current foundation supports an in-memory connector registry, separate `read`
 - Tested head commit: `57b6d54c84ec995703389356708bf61b310e7ece`.
 - Final verification run: [47060460475](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47060460475) — completed successfully on Node.js 20; 41 tests passed, 0 failed, 0 skipped, and all job steps succeeded.
 - Stable baseline: `main` at merge commit `7c71e09abf55273342b7a73f75e1918f7fe4cf66`, pending this post-merge documentation commit and its CI verification.
+- No APK was built, generated, or attached. No files in ALI-QX were changed.
+
+
+## 19. Read-only ALI-QX MCP client connector
+- Read-only inspection of ALI-QX `main` confirmed an existing MCP STDIO server using protocol revision `2026-07-28`; no ALI-QX files were modified.
+- Added `McpStdioTransportAdapter` using the official MCP TypeScript client SDK and automatic modern protocol negotiation.
+- The adapter requires an explicitly allowlisted executable, an absolute script path and working directory, and a limited environment-variable allowlist. The SDK launches the child process with shell execution disabled.
+- Added `createAliQxConnector`, which exposes only a curated allowlist of read-only project, environment, diagnostic, proposal, and Workspace inspection tools when their schemas are supported.
+- Project approval, draft/review mutation, repair execution, smart-test execution, and QX language execution are not exposed by this connector.
+- Every exposed tool call passes through `ConnectorManager` and requires an explicit permission grant. The MCP transport itself does not grant permission.
+- Pull request [#5](https://github.com/alisrm73/ALI-Universal-Connector/pull/5) merged as `8f683fc465838d2885a393bb06213ca193fa03f0`; verification run [47061341167](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47061341167) passed 47/47 tests.
+- No ALI-QX files were changed; no APK was built or attached.
+
+## 20. Safe channel metadata and MCP error forwarding
+- Added `TransportManager.describe(channelId)` to return only cloned metadata explicitly exposed by an adapter for an open channel. It does not expose the raw channel, process handle, command configuration, or internal invocation capability.
+- The MCP stdio adapter reports the connected server identity and discovered tool definitions through this metadata API. This lets the ALI-QX connector be assembled after one connection without starting a second discovery process.
+- Pull request [#6](https://github.com/alisrm73/ALI-Universal-Connector/pull/6) merged as `f93eb768f146cccf03e455e5296b0cd12b509922`; verification run [47061545657](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47061545657) passed 49/49 tests.
+- Nested MCP tool content, structured results, and `isError` are now forwarded by the outer MCP server rather than being incorrectly represented as a successful response.
+- Pull request [#7](https://github.com/alisrm73/ALI-Universal-Connector/pull/7) merged as `b45ea9e03c83275da0b7a890d036abec563fefa1`; verification run [47061706947](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47061706947) passed 50/50 tests.
+- Current stable baseline before this documentation update: `main` at `b45ea9e03c83275da0b7a890d036abec563fefa1`.
 - No APK was built, generated, or attached. No files in ALI-QX were changed.

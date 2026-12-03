@@ -85,9 +85,75 @@ OpenAI's current ChatGPT documentation states that custom MCP connections are co
 ## Current limitations
 - No built-in OAuth provider or token issuer.
 - No public hosted endpoint or tunnel configuration is included.
-- No application connector for ALI-QX or other user applications is included yet.
+- A constrained read-only ALI-QX connector is implemented; other application connectors are not included yet.
 - Durable audit logging, request body limits, rate limits, cancellation, and bounded concurrency remain outstanding.
 - Remote ChatGPT account connectivity has not been tested.
 
 ## Verification
 The GitHub Actions run [47060318732](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47060318732) passed on Node.js 20 with 41 tests, including a real MCP client connecting over Streamable HTTP, listing a declared tool, and invoking it through the connector manager.
+
+
+## ALI-QX stdio client connector
+
+The ALI-QX repository already contains its own MCP server over STDIO and uses the modern MCP protocol revision `2026-07-28`. The universal connector acts as its MCP client; ALI-QX remains unchanged.
+
+### Connection path
+`McpStdioTransportAdapter` uses the official MCP TypeScript client SDK with automatic protocol-version negotiation. It launches the configured process with an explicit executable and argument list; the SDK uses `shell: false`. Configuration requires:
+- An executable listed in the adapter's `allowedCommands`.
+- An absolute script path as the first argument and an absolute working directory.
+- Only environment variables listed in `allowedEnvironmentKeys`; by default the ALI-QX registry path variable is the only additional variable allowed.
+- A bounded MCP message buffer and bounded discovered-tool count.
+
+After connection, `TransportManager.describe(channelId)` returns a cloned metadata object declared by the adapter. The MCP stdio adapter exposes only the server identity and discovered tool definitions; it does not expose the child process, raw channel, command configuration, or invocation capability.
+
+### ALI-QX tool allowlist
+`createAliQxConnector({ channelId, tools })` exposes only these discovered tools when their input schemas fit the connector's supported JSON Schema subset:
+- `qx_environment_list`
+- `qx_project_list`
+- `qx_project_select`
+- `qx_project_manifest_validate`
+- `qx_project_diagnose`
+- `qx_repair_propose`
+- `qx_workspace_project_list`
+- `qx_workspace_entries`
+- `qx_workspace_read`
+- `qx_workspace_analyze`
+
+Every exposed operation is classified as `read` and still requires an explicit connector permission grant. Unsupported schemas and tools outside the allowlist are skipped and reported in `skippedTools`.
+
+The connector does not expose project draft creation, project review submission, project approval, smart-test execution, repair execution, or QX language code execution. It does not grant filesystem access, shell access, write access, or permission to bypass QX's own approval controls.
+
+### Composition example
+
+```js
+const adapter = new McpStdioTransportAdapter({
+  allowedCommands: [process.execPath]
+});
+transportRegistry.register("mcp-stdio", adapter);
+
+const { channelId } = await transportManager.connect("mcp-stdio", {
+  command: process.execPath,
+  args: [absolutePathToAliQxMcpStdioScript],
+  cwd: absolutePathToAliQxRepository,
+  env: {
+    ALI_QX_MCP_REGISTRY_DIR: absolutePathToApprovedProjectRegistry
+  }
+});
+
+const metadata = await transportManager.describe(channelId);
+const aliQx = createAliQxConnector({ channelId, tools: metadata.tools });
+connectorRegistry.register(aliQx.manifest, aliQx.handlers);
+
+permissionPolicy.grant({
+  principalId: "user:owner",
+  connectorId: "ali-qx",
+  operations: ["qx_environment_list"]
+});
+```
+
+The sample paths are configuration inputs supplied by the trusted local host; they are not hard-coded into the connector. Register only permissions the user explicitly intends to grant.
+
+## Updated verification
+The final ALI-QX connector verification run [47061341167](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47061341167) passed with 47 tests. The channel metadata and single-connection composition run [47061545657](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47061545657) passed with 49 tests. The final regression run [47061706947](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47061706947) passed with 50 tests, including nested MCP error forwarding.
+
+Remote ChatGPT connectivity remains untested. The MCP client connector only establishes the local ALI-QX side of the bridge; a reachable HTTPS endpoint, a supported ChatGPT plan, and a production authentication callback are still required for the ChatGPT side.
