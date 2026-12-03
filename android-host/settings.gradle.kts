@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "ali-universal-connector-android-host"
-include(":host")
+include(":host", ":react-native-bridge")
