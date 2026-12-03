@@ -5,6 +5,7 @@ import { PermissionPolicy } from "../core/permission-policy.js";
 import { TransportRegistry } from "../transports/transport-registry.js";
 import { TransportManager } from "../transports/transport-manager.js";
 import { McpStdioTransportAdapter } from "../transports/mcp-stdio-adapter.js";
+import { AliQxStdioTransportAdapter } from "../transports/ali-qx-stdio-adapter.js";
 import { McpRequestOnceStdioTransportAdapter } from "../transports/mcp-request-once-stdio-adapter.js";
 import { McpStatelessRequestOnceStdioTransportAdapter } from "../transports/mcp-stateless-request-once-stdio-adapter.js";
 import { McpStreamableHttpTransportAdapter } from "../transports/mcp-streamable-http-adapter.js";
@@ -15,11 +16,13 @@ import { HttpApiConnectorProvider } from "../providers/http-api-connector-provid
 import { MCP_STREAMABLE_HTTP_TRANSPORT_ID, MCP_STREAMABLE_HTTP_PROVIDER_ID } from "./mcp-streamable-http-runtime.js";
 
 export const MCP_STDIO_TRANSPORT_ID = "mcp.stdio";
+export const ALI_QX_STDIO_TRANSPORT_ID = "ali-qx.stdio";
 export const MCP_REQUEST_ONCE_STDIO_TRANSPORT_ID = "mcp.stdio.request-once";
 export const MCP_STATELESS_REQUEST_ONCE_STDIO_TRANSPORT_ID = "mcp.stdio.stateless-request-once";
 export const HTTP_JSON_TRANSPORT_ID = "http.json";
 
 export const MCP_STDIO_PROVIDER_ID = "mcp.stdio";
+export const ALI_QX_STDIO_PROVIDER_ID = "ali-qx.stdio";
 export const MCP_REQUEST_ONCE_STDIO_PROVIDER_ID = "mcp.stdio.request-once";
 export const MCP_STATELESS_REQUEST_ONCE_STDIO_PROVIDER_ID = "mcp.stdio.stateless-request-once";
 export const HTTP_API_PROVIDER_ID = "http.json";
@@ -36,6 +39,7 @@ function isPlainObject(value) {
  */
 export function createUniversalConnectorRuntime({
   mcpStdio,
+  aliQxStdio,
   mcpStdioRequestOnce,
   mcpStatelessRequestOnce,
   mcpStreamableHttp,
@@ -46,15 +50,15 @@ export function createUniversalConnectorRuntime({
     throw new TypeError("requestApproval must be a function.");
   }
   for (const [name, config] of Object.entries({
-    mcpStdio, mcpStdioRequestOnce, mcpStatelessRequestOnce, mcpStreamableHttp, httpJson
+    mcpStdio, aliQxStdio, mcpStdioRequestOnce, mcpStatelessRequestOnce, mcpStreamableHttp, httpJson
   })) {
     if (config !== undefined && !isPlainObject(config)) {
       throw new TypeError(`${name} configuration must be a plain object.`);
     }
   }
-  if (mcpStdio === undefined && mcpStdioRequestOnce === undefined &&
-      mcpStatelessRequestOnce === undefined && mcpStreamableHttp === undefined &&
-      httpJson === undefined) {
+  if (mcpStdio === undefined && aliQxStdio === undefined &&
+      mcpStdioRequestOnce === undefined && mcpStatelessRequestOnce === undefined &&
+      mcpStreamableHttp === undefined && httpJson === undefined) {
     throw new TypeError("Configure at least one supported protocol provider.");
   }
 
@@ -68,6 +72,16 @@ export function createUniversalConnectorRuntime({
       ...(mcpStdio.maxTools === undefined ? {} : { maxTools: mcpStdio.maxTools })
     });
     transportRegistry.register(MCP_STDIO_TRANSPORT_ID, adapter);
+  }
+
+  if (aliQxStdio) {
+    const adapter = new AliQxStdioTransportAdapter({
+      allowedCommands: aliQxStdio.allowedCommands,
+      allowedEnvironmentKeys: aliQxStdio.allowedEnvironmentKeys ?? [],
+      ...(aliQxStdio.maxTools === undefined ? {} : { maxTools: aliQxStdio.maxTools }),
+      ...(aliQxStdio.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: aliQxStdio.requestTimeoutMs })
+    });
+    transportRegistry.register(ALI_QX_STDIO_TRANSPORT_ID, adapter);
   }
 
   if (mcpStdioRequestOnce) {
@@ -132,6 +146,16 @@ export function createUniversalConnectorRuntime({
     });
     discovery.registerProvider(MCP_STDIO_PROVIDER_ID, provider);
     providers.set(MCP_STDIO_PROVIDER_ID, provider);
+  }
+
+  if (aliQxStdio) {
+    const provider = new McpStdioConnectorProvider({
+      transportManager,
+      transportId: ALI_QX_STDIO_TRANSPORT_ID,
+      servers: aliQxStdio.servers
+    });
+    discovery.registerProvider(ALI_QX_STDIO_PROVIDER_ID, provider);
+    providers.set(ALI_QX_STDIO_PROVIDER_ID, provider);
   }
 
   if (mcpStdioRequestOnce) {
