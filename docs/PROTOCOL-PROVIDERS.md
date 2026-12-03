@@ -100,3 +100,78 @@ await runtime.close();
 ```
 
 The runtime factory performs wiring only. It does not discover servers until `runtime.discover()` is called, does not grant any permissions, and does not provide an approval UI or authentication/OAuth implementation. The caller must supply explicit HTTPS host allowlisting and trusted server definitions. Read calls still require a principal grant; write/admin calls additionally require a successful one-time approval. `runtime.close()` closes the provider's transport channels and invalidates its discovered handlers.
+
+
+## Unified multi-protocol runtime
+
+`createUniversalConnectorRuntime` composes the currently implemented providers under one `TransportRegistry`, `TransportManager`, `ConnectorRegistry`, `ConnectorDiscovery`, `PermissionPolicy`, and `ConnectorManager`. Configure one or more protocol blocks; no server is contacted until discovery is explicitly requested.
+
+```js
+import { createUniversalConnectorRuntime } from "ali-universal-connector";
+
+const runtime = createUniversalConnectorRuntime({
+  mcpStdio: {
+    allowedCommands: ["node"],
+    servers: [{
+      id: "local.tools",
+      name: "Local tools",
+      version: "1.0.0",
+      config: {
+        command: "node",
+        args: ["/opt/tools/server.js"],
+        cwd: "/opt/tools"
+      }
+    }]
+  },
+  mcpStreamableHttp: {
+    allowedHosts: ["mcp.example.com"],
+    servers: [{
+      id: "remote.tools",
+      name: "Remote tools",
+      version: "1.0.0",
+      config: { url: "https://mcp.example.com/mcp" }
+    }]
+  },
+  httpJson: {
+    allowedHosts: ["api.example.com"],
+    // Safe default is GET/HEAD. Add mutating methods only when needed.
+    allowedMethods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+    apis: [{
+      id: "example.api",
+      name: "Example API",
+      version: "1.0.0",
+      config: { baseUrl: "https://api.example.com" },
+      operations: [{
+        name: "getStatus",
+        method: "GET",
+        path: "/status",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false }
+      }]
+    }]
+  },
+  requestApproval: async approval => showApprovalDialog(approval)
+});
+
+// Discover all configured providers, or pass one provider ID to discover only it.
+const discoveryResults = await runtime.discover();
+
+// Grant operations explicitly; discovery never grants permissions.
+runtime.policy.grant({
+  principalId: "user:123",
+  connectorId: "example.api",
+  operations: ["getStatus"]
+});
+
+const status = await runtime.connectorManager.invoke(
+  "example.api",
+  "getStatus",
+  {},
+  { principalId: "user:123" }
+);
+
+await runtime.close();
+```
+
+All protocol blocks are optional, but at least one must be configured. Provider IDs are exposed through `runtime.providerIds`. The runtime registers the matching adapters and providers in one shared core; discovery remains explicit and all invocations pass through the same grant, schema-validation, and approval policy. The default approval callback denies write/admin operations. HTTP JSON methods default to GET/HEAD; mutating methods must be deliberately enabled in `allowedMethods` and still require a principal grant plus per-call approval.
+
+This runtime covers the implemented generic protocols (MCP STDIO, MCP Streamable HTTP, and HTTPS JSON APIs); it does not automatically scan a phone or discover every installed application. A service must expose one of these protocols or have a trusted provider/API definition added by the host application. The current HTTP transports do not provide OAuth or arbitrary authorization headers. Tests with fake protocol/API endpoints verify runtime wiring and policy dispatch, not connectivity to every external service.
