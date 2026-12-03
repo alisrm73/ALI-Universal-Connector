@@ -123,20 +123,22 @@ test("MCP Streamable HTTP adapter rejects undeclared tools and malformed request
   }
 });
 
-test("MCP Streamable HTTP request guard rejects cross-origin and oversized requests", async () => {
+test("MCP Streamable HTTP response guard rejects oversized messages", async () => {
   let calls = 0;
   const adapter = new McpStreamableHttpTransportAdapter({
     allowedHosts: ["mcp.example.test"],
     maxMessageBytes: 1024,
     fetchImpl: async () => {
       calls += 1;
-      throw new Error("network must not be reached");
+      return new Response("x".repeat(2048), {
+        status: 200,
+        headers: { "content-type": "application/json", "content-length": "2048" }
+      });
     }
   });
-  const channel = await adapter.connect({ url: endpoint }).catch(error => {
-    assert.match(error.message, /failed|timeout/i);
-    return null;
-  });
-  assert.equal(channel, null);
+  await assert.rejects(
+    adapter.connect({ url: endpoint }),
+    /message-size limit/
+  );
   assert.equal(calls, 1);
 });
