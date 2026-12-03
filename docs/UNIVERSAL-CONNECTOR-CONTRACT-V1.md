@@ -308,5 +308,8 @@ Neither provider creates permission grants or approvals. The default-deny policy
 - No remote server is contacted until the caller explicitly calls `runtime.discover()`. Discovery does not grant permissions. Every operation still requires an explicit principal grant; write/admin calls additionally require a successful per-invocation approval.
 - `runtime.close()` closes provider-owned transport channels and invalidates the discovered handlers.
 - This is a library composition API, not an automatically running service or user interface. The host application must instantiate the runtime with its own HTTPS hostname allowlist, trusted server definitions, authentication/configuration flow, and approval UI.
-- Verification status: automated end-to-end composition and policy tests are included in this change; CI results will be recorded after the pull request run completes.
+- End-to-end tests exercise runtime construction, transport/provider registration, connector discovery, a granted read invocation, denial without a principal grant, and denial of a write invocation when approval is refused. These tests use a deterministic fake MCP server; they do not certify connectivity to a particular third-party MCP endpoint.
+- Pull request [#19](https://github.com/alisrm73/ALI-Universal-Connector/pull/19) merged successfully into `main` as `eed5536fa2c8c2686a96c37fcb8ec85d2c595637`.
+- Pre-merge CI [47096538586](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47096538586) passed 99/99 unit tests and 2/2 live GitHub read-only integration tests.
+- Post-merge CI [47096667370](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47096667370) passed 99/99 unit tests and 2/2 live GitHub read-only integration tests.
 - No ALI-QX files were changed. No APK was built, generated, or attached. No branches were deleted.
