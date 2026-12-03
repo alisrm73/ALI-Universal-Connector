@@ -227,3 +227,23 @@ Before registration, discovery validates descriptor shape, identifier syntax, du
 Discovery does not create permission grants, approve operations, or bypass `ConnectorManager`, `PermissionPolicy`, transport validation, or approval gates. Newly registered connectors remain denied by default until separately granted by policy.
 
 This is a provider extension point, not automatic discovery of every installed application. Application-specific providers still need to be implemented and explicitly registered. No third-party application integration is claimed merely because this layer exists.
+
+
+## 14. Multi-protocol connector providers
+
+The provider layer translates protocol-specific discovery into the existing connector manifest/handler contract. Providers are explicitly instantiated and registered with `ConnectorDiscovery`; discovery does not scan arbitrary applications or execute downloaded code.
+
+### MCP STDIO
+- `McpStdioConnectorProvider` connects only through a registered transport ID and its existing allowlisted MCP STDIO adapter.
+- It converts the server's declared tools into connector operations and forwards calls through the invocation context supplied by `ConnectorManager`.
+- A tool is classified as read only when `annotations.readOnlyHint` is exactly `true`. Otherwise it defaults to write; `destructiveHint: true` classifies it as admin.
+- Tool schemas are subsequently checked by `ConnectorRegistry` and enforced by `ConnectorManager`.
+- The provider owns its connected transport channels. Calling `close()` closes those channels and invalidates the discovered definitions.
+
+### HTTP JSON APIs
+- `HttpApiConnectorProvider` consumes explicit API definitions and uses the registered HTTPS JSON transport.
+- Its current operation contract is read-only and accepts only GET/HEAD. Named path parameters are URI-encoded; selected query parameters are scalar-encoded.
+- HTTPS host allowlisting, same-origin path validation, redirect rejection, JSON response checks, timeouts, and response limits remain enforced by the HTTP transport.
+- Authenticated APIs, arbitrary request headers, request bodies, and mutating methods are intentionally outside this provider version.
+
+Neither provider creates permission grants or approvals. The default-deny policy remains in force, and all registered operations still require an explicit principal grant. Write/admin operations discovered through MCP continue to require per-invocation approval.
