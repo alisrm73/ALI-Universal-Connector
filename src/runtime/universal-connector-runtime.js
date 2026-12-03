@@ -1,0 +1,156 @@
+import { ConnectorRegistry } from "../core/connector-registry.js";
+import { ConnectorDiscovery } from "../core/connector-discovery.js";
+import { ConnectorManager } from "../core/connector-manager.js";
+import { PermissionPolicy } from "../core/permission-policy.js";
+import { TransportRegistry } from "../transports/transport-registry.js";
+import { TransportManager } from "../transports/transport-manager.js";
+import { McpStdioTransportAdapter } from "../transports/mcp-stdio-adapter.js";
+import { McpStreamableHttpTransportAdapter } from "../transports/mcp-streamable-http-adapter.js";
+import { HttpJsonTransportAdapter } from "../transports/http-json-adapter.js";
+import { McpStdioConnectorProvider } from "../providers/mcp-stdio-connector-provider.js";
+import { McpStreamableHttpConnectorProvider } from "../providers/mcp-streamable-http-connector-provider.js";
+import { HttpApiConnectorProvider } from "../providers/http-api-connector-provider.js";
+import { MCP_STREAMABLE_HTTP_TRANSPORT_ID, MCP_STREAMABLE_HTTP_PROVIDER_ID } from "./mcp-streamable-http-runtime.js";
+
+export const MCP_STDIO_TRANSPORT_ID = "mcp.stdio";
+export const HTTP_JSON_TRANSPORT_ID = "http.json";
+
+export const MCP_STDIO_PROVIDER_ID = "mcp.stdio";
+export const HTTP_API_PROVIDER_ID = "http.json";
+
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" &&
+    !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+}
+
+/**
+ * Creates one permission-first runtime for all currently implemented protocol
+ * providers. Each provider is optional, but at least one must be configured.
+ * Discovery is explicit; no endpoint or process is contacted during creation.
+ */
+export function createUniversalConnectorRuntime({
+  mcpStdio,
+  mcpStreamableHttp,
+  httpJson,
+  requestApproval = async () => false
+} = {}) {
+  if (typeof requestApproval !== "function") {
+    throw new TypeError("requestApproval must be a function.");
+  }
+  for (const [name, config] of Object.entries({
+    mcpStdio, mcpStreamableHttp, httpJson
+  })) {
+    if (config !== undefined && !isPlainObject(config)) {
+      throw new TypeError(`${name} configuration must be a plain object.`);
+    }
+  }
+  if (mcpStdio === undefined && mcpStreamableHttp === undefined && httpJson === undefined) {
+    throw new TypeError("Configure at least one supported protocol provider.");
+  }
+
+  const transportRegistry = new TransportRegistry();
+  const providers = new Map();
+
+  if (mcpStdio) {
+    const adapter = new McpStdioTransportAdapter({
+      allowedCommands: mcpStdio.allowedCommands,
+      allowedEnvironmentKeys: mcpStdio.allowedEnvironmentKeys ?? [],
+      ...(mcpStdio.maxTools === undefined ? {} : { maxTools: mcpStdio.maxTools })
+    });
+    transportRegistry.register(MCP_STDIO_TRANSPORT_ID, adapter);
+  }
+
+  if (mcpStreamableHttp) {
+    const adapter = new McpStreamableHttpTransportAdapter({
+      allowedHosts: mcpStreamableHttp.allowedHosts,
+      ...(mcpStreamableHttp.timeoutMs === undefined ? {} : { timeoutMs: mcpStreamableHttp.timeoutMs }),
+      ...(mcpStreamableHttp.maxMessageBytes === undefined ? {} : { maxMessageBytes: mcpStreamableHttp.maxMessageBytes }),
+      ...(mcpStreamableHttp.maxTools === undefined ? {} : { maxTools: mcpStreamableHttp.maxTools }),
+      ...(mcpStreamableHttp.fetchImpl === undefined ? {} : { fetchImpl: mcpStreamableHttp.fetchImpl })
+    });
+    transportRegistry.register(MCP_STREAMABLE_HTTP_TRANSPORT_ID, adapter);
+  }
+
+  if (httpJson) {
+    const adapter = new HttpJsonTransportAdapter({
+      allowedHosts: httpJson.allowedHosts,
+      allowedMethods: httpJson.allowedMethods ?? ["GET", "HEAD"],
+      ...(httpJson.timeoutMs === undefined ? {} : { timeoutMs: httpJson.timeoutMs }),
+      ...(httpJson.maxResponseBytes === undefined ? {} : { maxResponseBytes: httpJson.maxResponseBytes }),
+      ...(httpJson.maxRequestBytes === undefined ? {} : { maxRequestBytes: httpJson.maxRequestBytes }),
+      ...(httpJson.fetchImpl === undefined ? {} : { fetchImpl: httpJson.fetchImpl })
+    });
+    transportRegistry.register(HTTP_JSON_TRANSPORT_ID, adapter);
+  }
+
+  const transportManager = new TransportManager({ registry: transportRegistry });
+  const connectorRegistry = new ConnectorRegistry();
+  const discovery = new ConnectorDiscovery({ registry: connectorRegistry });
+  const policy = new PermissionPolicy();
+  const connectorManager = new ConnectorManager({
+    registry: connectorRegistry,
+    policy,
+    transportManager,
+    requestApproval
+  });
+
+  if (mcpStdio) {
+    const provider = new McpStdioConnectorProvider({
+      transportManager,
+      transportId: MCP_STDIO_TRANSPORT_ID,
+      servers: mcpStdio.servers
+    });
+    discovery.registerProvider(MCP_STDIO_PROVIDER_ID, provider);
+    providers.set(MCP_STDIO_PROVIDER_ID, provider);
+  }
+
+  if (mcpStreamableHttp) {
+    const provider = new McpStreamableHttpConnectorProvider({
+      transportManager,
+      transportId: MCP_STREAMABLE_HTTP_TRANSPORT_ID,
+      servers: mcpStreamableHttp.servers
+    });
+    discovery.registerProvider(MCP_STREAMABLE_HTTP_PROVIDER_ID, provider);
+    providers.set(MCP_STREAMABLE_HTTP_PROVIDER_ID, provider);
+  }
+
+  if (httpJson) {
+    const provider = new HttpApiConnectorProvider({
+      transportManager,
+      transportId: HTTP_JSON_TRANSPORT_ID,
+      apis: httpJson.apis
+    });
+    discovery.registerProvider(HTTP_API_PROVIDER_ID, provider);
+    providers.set(HTTP_API_PROVIDER_ID, provider);
+  }
+
+  let closed = false;
+  return Object.freeze({
+    transportRegistry,
+    transportManager,
+    connectorRegistry,
+    discovery,
+    policy,
+    connectorManager,
+    providerIds: Object.freeze([...providers.keys()]),
+    discover(providerId) {
+      if (closed) return Promise.reject(new Error("Universal connector runtime is closed."));
+      if (providerId !== undefined) return discovery.discover(providerId);
+      return (async () => {
+        const results = [];
+        for (const id of providers.keys()) results.push(await discovery.discover(id));
+        return results;
+      })();
+    },
+    async close() {
+      if (closed) return false;
+      closed = true;
+      const results = await Promise.allSettled(
+        [...providers.values()].map(provider => provider.close())
+      );
+      const failed = results.find(result => result.status === "rejected");
+      if (failed) throw new Error("One or more connector providers failed to close.");
+      return true;
+    }
+  });
+}

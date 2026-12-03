@@ -313,3 +313,18 @@ Neither provider creates permission grants or approvals. The default-deny policy
 - Pre-merge CI [47096538586](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47096538586) passed 99/99 unit tests and 2/2 live GitHub read-only integration tests.
 - Post-merge CI [47096667370](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47096667370) passed 99/99 unit tests and 2/2 live GitHub read-only integration tests.
 - No ALI-QX files were changed. No APK was built, generated, or attached. No branches were deleted.
+
+
+## 21. Unified multi-protocol runtime composition and verification
+
+- Added `createUniversalConnectorRuntime` as one composition entry point for the currently implemented generic providers: MCP STDIO, MCP Streamable HTTP, and HTTPS JSON APIs.
+- The factory registers the matching transport adapters and providers in shared transport/connector registries, discovery, permission policy, and connector manager. Each protocol block is optional; at least one must be configured.
+- The caller explicitly supplies trusted server/API definitions and destination/process allowlists. Runtime creation does not contact any endpoint or launch a local process. The caller must invoke `runtime.discover()` (all configured providers) or `runtime.discover(providerId)` (one provider).
+- All discovered operations use the same `ConnectorManager`. No permission is granted by discovery; every operation requires a principal grant. Write/admin operations additionally require a successful per-invocation approval. The default approval callback denies.
+- HTTP JSON methods default to GET/HEAD. Mutating methods must be explicitly added to `allowedMethods`; provider method classification remains GET/HEAD = read, POST/PUT/PATCH = write, DELETE = admin.
+- `runtime.close()` closes provider-owned channels. The host application remains responsible for configuration UX, persistence, approval UX, and any authentication mechanism supported by a particular service.
+- This is generic protocol composition, not automatic scanning of every installed phone application. An application must expose MCP/HTTPS JSON or have a trusted provider/API definition implemented by the host. OAuth and arbitrary HTTP authorization headers are not included.
+- Added tests for all three transport/provider registrations without opening channels, invalid/empty runtime configurations, shared discovery of remote MCP and HTTP API connectors, granted reads, and denial of a write before transport dispatch when approval is refused.
+- GitHub Actions run [47099026345](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47099026345) completed successfully: 102 unit tests passed, 0 failed, 0 skipped; 2 live read-only GitHub integration tests passed.
+- The remote MCP and HTTP API portions of the new composition test use deterministic fake endpoints. This verifies runtime wiring and policy flow, not connectivity to a specific third-party MCP server or arbitrary external account API. No real local STDIO server was launched by this new runtime test.
+- No ALI-QX files were changed. No APK was built, generated, or attached. No branches were deleted.
