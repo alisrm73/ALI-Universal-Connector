@@ -113,12 +113,12 @@ export class McpStreamableHttpTransportAdapter {
   }
 
   validateConfig(config) {
-    if (!isPlainObject(config) || typeof config.url !== "string") return false;
+    if (!isPlainObject(config) || typeof config.url !== "string" || Object.keys(config).some(key => key !== "url")) return false;
     try {
       const url = new URL(config.url);
       return url.protocol === "https:" &&
         this.allowedHosts.has(url.hostname) &&
-        !url.username && !url.password &&
+        !url.username && !url.password && !url.port &&
         !url.search && !url.hash &&
         url.pathname.startsWith("/") &&
         !url.pathname.includes("\\") &&
