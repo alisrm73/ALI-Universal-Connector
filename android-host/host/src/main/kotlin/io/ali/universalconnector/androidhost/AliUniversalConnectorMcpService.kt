@@ -165,7 +165,10 @@ abstract class AliUniversalConnectorMcpService : Service() {
         require(response.optString("jsonrpc") == "2.0") {
             "Application returned an invalid JSON-RPC response."
         }
-        require(response.has("id") && response.get("id").toString() == payload.get("id").toString()) {
+        require(response.has("id") &&
+            response.get("id")::class == payload.get("id")::class &&
+            response.get("id") == payload.get("id")
+        ) {
             "JSON-RPC response id does not match the request."
         }
         require(response.toString().toByteArray(Charsets.UTF_8).size <= MAX_MESSAGE_BYTES) {
