@@ -258,3 +258,11 @@ Neither provider creates permission grants or approvals. The default-deny policy
 - The pull-request and pre-merge branch runs [47082493008](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47082493008) and [47082474008](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47082474008) also completed successfully.
 - HTTP API provider scope remains read-only (GET/HEAD). Authenticated account APIs, arbitrary headers, request bodies, and mutating HTTP methods are not certified by this milestone.
 - No ALI-QX files were changed. No APK was built, generated, or attached.
+
+
+## 16. Permission-gated HTTP API write operations
+- The generic HTTP API provider supports GET/HEAD as `read`, POST/PUT/PATCH as `write`, and DELETE as `admin`. Access classification is derived from the HTTP method and cannot be lowered by an API definition.
+- POST/PUT/PATCH may map one validated object/array input property through `bodyParam` to a JSON request body. GET/HEAD/DELETE cannot carry a request body through this provider.
+- The HTTP transport accepts JSON request bodies only for POST/PUT/PATCH, sets a fixed JSON content type, and enforces a configurable `maxRequestBytes` limit (default 1 MiB; maximum 10 MiB). Arbitrary per-request headers remain unsupported.
+- Every write/admin invocation continues through `ConnectorManager`: an explicit principal grant is required, followed by per-invocation approval. A denied approval prevents transport invocation.
+- This milestone does not add authentication or credential acquisition for external account APIs. It does not relax HTTPS host allowlisting, same-origin path checks, redirect rejection, response-size limits, or JSON response validation.
