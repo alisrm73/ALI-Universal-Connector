@@ -1,0 +1,84 @@
+"use strict";
+
+/**
+ * Node-side half of the Android discovery bridge.
+ *
+ * The React Native host listens for "ali-android-host-request", calls the
+ * native module, then posts "ali-android-host-response". Inject the channel
+ * to keep this module testable without loading rn-bridge on desktop.
+ */
+export function createAndroidHostNodeBridge({
+  channel,
+  timeoutMs = 15000,
+  maxPending = 16
+} = {}) {
+  if (!channel || typeof channel.on !== "function" ||
+      typeof channel.post !== "function") {
+    throw new TypeError("A Node.js Mobile React Native channel is required.");
+  }
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 120000) {
+    throw new TypeError("timeoutMs must be between 100 and 120000.");
+  }
+  if (!Number.isInteger(maxPending) || maxPending < 1 || maxPending > 64) {
+    throw new TypeError("maxPending must be between 1 and 64.");
+  }
+
+  let nextId = 1;
+  let closed = false;
+  const pending = new Map();
+
+  const onResponse = message => {
+    if (!message || typeof message !== "object" ||
+        !Number.isSafeInteger(message.id)) return;
+    const entry = pending.get(message.id);
+    if (!entry) return;
+    pending.delete(message.id);
+    clearTimeout(entry.timer);
+    if (message.ok === true) entry.resolve(message.result);
+    else entry.reject(new Error(
+      typeof message.error === "string" ? message.error : "Android discovery failed."
+    ));
+  };
+
+  channel.on("ali-android-host-response", onResponse);
+
+  function request(operation) {
+    if (closed) return Promise.reject(new Error("Android host bridge is closed."));
+    if (pending.size >= maxPending) {
+      return Promise.reject(new Error("Android host bridge is at its pending-request limit."));
+    }
+
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error("Android host discovery request timed out."));
+      }, timeoutMs);
+      pending.set(id, { resolve, reject, timer });
+      try {
+        channel.post("ali-android-host-request", { id, operation });
+      } catch (error) {
+        clearTimeout(timer);
+        pending.delete(id);
+        reject(error);
+      }
+    });
+  }
+
+  return Object.freeze({
+    listInstalledApplications: () => request("listInstalledApplications"),
+    inspectIntegrationInterfaces: () => request("inspectIntegrationInterfaces"),
+    close() {
+      if (closed) return;
+      closed = true;
+      if (typeof channel.removeListener === "function") {
+        channel.removeListener("ali-android-host-response", onResponse);
+      }
+      for (const [id, entry] of pending) {
+        clearTimeout(entry.timer);
+        entry.reject(new Error("Android host bridge closed before the request completed."));
+        pending.delete(id);
+      }
+    }
+  });
+}
