@@ -10,7 +10,6 @@ import android.widget.TextView
 import io.ali.universalconnector.androidhost.AndroidMcpServiceTarget
 import io.ali.universalconnector.androidhost.AndroidMcpServiceTargetResolver
 import io.ali.universalconnector.androidhost.AndroidMessengerMcpSessionHost
-import org.json.JSONObject
 import java.security.MessageDigest
 
 class MessengerLabHostActivity : Activity() {
@@ -82,11 +81,14 @@ class MessengerLabHostActivity : Activity() {
     }
 
     private fun signingCertificateDigest(packageName: String): ByteArray? = try {
-        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             packageManager.getPackageInfo(
                 packageName,
                 PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
             )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
         } else {
             @Suppress("DEPRECATION")
             packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
