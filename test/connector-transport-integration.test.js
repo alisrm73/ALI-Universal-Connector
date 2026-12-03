@@ -40,12 +40,12 @@ function setup({ approved = false } = {}) {
         }
       },
       {
-        readRemote: (input, context) => transportManager.invoke(channelId, {
+        readRemote: (input, context) => context.invokeTransport(channelId, {
           requestId: context.requestId,
           operation: "readRemote",
           input
         }),
-        writeRemote: (input, context) => transportManager.invoke(channelId, {
+        writeRemote: (input, context) => context.invokeTransport(channelId, {
           requestId: context.requestId,
           operation: "writeRemote",
           input
@@ -56,6 +56,7 @@ function setup({ approved = false } = {}) {
     const connectorManager = new ConnectorManager({
       registry: connectorRegistry,
       policy,
+      transportManager,
       requestApproval: async () => {
         approvalRequests += 1;
         return approved;
@@ -65,6 +66,8 @@ function setup({ approved = false } = {}) {
     return {
       policy,
       connectorManager,
+      transportManager,
+      channelId,
       transportCalls,
       getApprovalRequests: () => approvalRequests
     };
@@ -91,6 +94,20 @@ test("denied write approval prevents transport invocation", async () => {
   );
   assert.equal(state.getApprovalRequests(), 1);
   assert.equal(state.transportCalls.length, 0);
+});
+
+test("direct transport invocation cannot bypass connector permissions and approval", async () => {
+  const state = await setup({ approved: true });
+  await assert.rejects(
+    state.transportManager.invoke(state.channelId, {
+      requestId: "direct-request",
+      operation: "writeRemote",
+      input: { item: "bypass" }
+    }),
+    /Direct transport invocation is forbidden/
+  );
+  assert.equal(state.transportCalls.length, 0);
+  assert.equal(state.getApprovalRequests(), 0);
 });
 
 test("granted read and approved write operations reach transport through the core", async () => {
