@@ -211,7 +211,7 @@ test("runtime factory wires transport, provider, discovery, registry and invocat
       { principalId: "user:test" }
     );
     assert.deepEqual(result.structuredContent, { echoed: "runtime-ok" });
-    assert.ok(calls.some(call => JSON.parse(call.init.body).method === "tools/call"));
+    assert.ok(calls.some(call => typeof call.init.body === "string" && JSON.parse(call.init.body).method === "tools/call"));
   } finally {
     await runtime.close();
   }
@@ -234,7 +234,7 @@ test("runtime keeps remote write tools behind explicit grants and per-call appro
 
   try {
     await runtime.discover();
-    const toolsCallsBefore = calls.filter(call =>
+    const toolsCallsBefore = calls.filter(call => typeof call.init.body === "string" &&
       JSON.parse(call.init.body).method === "tools/call"
     ).length;
 
@@ -259,7 +259,7 @@ test("runtime keeps remote write tools behind explicit grants and per-call appro
     );
     assert.equal(approvals, 1);
     assert.equal(
-      calls.filter(call => JSON.parse(call.init.body).method === "tools/call").length,
+      calls.filter(call => typeof call.init.body === "string" && JSON.parse(call.init.body).method === "tools/call").length,
       toolsCallsBefore
     );
   } finally {
