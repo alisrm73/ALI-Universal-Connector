@@ -211,3 +211,71 @@ node::Start exit code: 0
 This is a second, independent APK build-and-run path: the earlier APK was built by GitHub Actions, while this APK was assembled locally on the Android device in Termux. The local APK's runtime result confirms that Node.js Mobile 24.22.1 started through JNI on ARM64 Android and that the test app imported the staged `PermissionPolicy` module successfully.
 
 **Scope and limits:** the local build used a prebuilt JNI shared library; it does not prove that the local Gradle build compiled the JNI C++ source. The result still validates only the isolated Node.js + PermissionPolicy smoke test. It does not establish that the full Universal Connector runtime, MCP, React Native bridge, provider discovery, credentials, external service operations, or child-process workflows run inside Android. The experimental app, local build configuration, and workflow remain outside production integration; no experimental project files or workflows were merged into `main`.
+
+
+## 8. Isolated Android Host MCP discovery and permission-gated tool invocation
+
+**Validation date:** 2026-12-04  
+**Source:** a scratch copy of the selected modules extracted from `main` into `$HOME/ALI-Universal-Connector-node24-import-test`. No source files in the repository or original working copy were changed by this test.
+
+The test instantiated the real repository implementations of:
+
+- `AndroidHostMcpTransportAdapter`
+- `TransportRegistry` and `TransportManager`
+- `ConnectorRegistry` and `ConnectorDiscovery`
+- `McpStdioConnectorProvider`
+- `PermissionPolicy` and `ConnectorManager`
+
+A mock Android host supplied deterministic JSON-RPC responses. It returned a successful MCP `initialize` response, then exposed one read-only tool named `mock_read` through `tools/list`. The mock tool returned the text `MOCK TOOL EXECUTED` when called.
+
+### 8.1 Discovery and registration
+
+Observed user-run output:
+
+```text
+DISCOVERY RESULT: {"providerId":"android.host.mcp","discovered":1,"registered":[{"id":"android.sample","name":"Android sample","version":"1.0.0","operations":{"mock_read":{"access":"read","description":"Mock read-only tool","inputSchema":{"type":"object","properties":{},"additionalProperties":false}}}}]}
+REGISTERED CONNECTORS: [{"id":"android.sample","name":"Android sample","version":"1.0.0","operations":{"mock_read":{"access":"read","description":"Mock read-only tool","inputSchema":{"type":"object","properties":{},"additionalProperties":false}}}}]
+HOST CALLS: ["openSession:sample.app","exchange:initialize","exchange:tools/list"]
+DISCOVERY TEST SUCCESS
+```
+
+This confirms that the adapter opened a mock session, completed MCP initialization, listed the tool, and that the provider/discovery path registered connector `android.sample` with operation `mock_read`.
+
+### 8.2 Permission denial and approved read invocation
+
+A second user-run test routed the tool invocation through the actual `ConnectorManager` and `PermissionPolicy`.
+
+First, it attempted the read operation without a grant. The manager rejected it with `Permission denied`, and an assertion confirmed that no `tools/call` request reached the mock host.
+
+Then the test granted only the `mock_read` operation for connector `android.sample`, invoked it again, and checked the returned mock text and exactly one host `tools/call`.
+
+Observed output:
+
+```text
+DISCOVERY OK
+DENIED WITHOUT GRANT: OK
+ALLOWED AFTER GRANT: OK
+TOOL RESULT: {"content":[{"type":"text","text":"MOCK TOOL EXECUTED"}],"isError":false}
+HOST CALLS: ["openSession:sample.app","exchange:initialize","exchange:tools/list","exchange:tools/call"]
+CONNECTOR MANAGER TEST SUCCESS
+```
+
+The provider was closed in the test's `finally` block.
+
+### 8.3 What this additional test proves
+
+1. The selected Android Host MCP and connector modules can be imported and instantiated by the tested Node.js environment.
+2. The real adapter/provider/discovery code can complete a mock MCP initialization and tool-list exchange.
+3. The discovered mock tool can be registered as a connector operation.
+4. `ConnectorManager` rejects invocation when `PermissionPolicy` has no matching grant; the mock host receives no tool-call request in that case.
+5. After an explicit read grant, `ConnectorManager` routes the invocation through the transport manager and adapter to the mock host, and receives the mock result.
+
+### 8.4 Explicit limits
+
+- The Android host in these two tests was a JavaScript mock, not a real Android application/service or cross-app IPC endpoint.
+- No real third-party application was discovered or contacted.
+- The mock tool did not read or modify external data.
+- No write/admin operation was granted or tested.
+- This does not establish that the full Universal Connector runtime, all providers, React Native bridge, credentials, subprocess-based MCP STDIO, or external integrations run on Android.
+- The tested modules were copied from `main` into a separate scratch directory. This validation adds evidence only; it does not itself require merging application code or the isolated Node.js experiment branch into `main`.
+
