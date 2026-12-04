@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - experiment/android-real-host-two-app-lab
-    paths:
-      - 'android-node24-smoke/**'
-      - '.github/workflows/node24-android-loopback-integration.yml'
   workflow_dispatch:
 
 permissions:
