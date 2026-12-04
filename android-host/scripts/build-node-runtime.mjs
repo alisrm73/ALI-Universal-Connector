@@ -13,7 +13,7 @@ await build({
   bundle: true,
   platform: "node",
   format: "esm",
-  target: "node24",
+  target: "es2022",
   nodePaths: [path.join(projectRoot, "node_modules")],
   sourcemap: false,
   minify: false,
