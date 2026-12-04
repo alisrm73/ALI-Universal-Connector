@@ -169,7 +169,7 @@ export default function App() {
           "\nبصمة شهادة التوقيع SHA-256:\n" + candidate.signingCertificateSha256 +
           "\n\nالموافقة تسمح لهذا الموصل بفتح جلسة MCP مع هذه الخدمة المحددة.",
         [
-          { text: "إلغاء", style: "cancel" },
+          { text: "إلغاء", style: "cancel", onPress: () => setTrustBusy("") },
           {
             text: "موافقة",
             onPress: async () => {
@@ -194,7 +194,6 @@ export default function App() {
       );
     } catch (failure) {
       setError(String(failure?.message || failure));
-    } finally {
       setTrustBusy("");
     }
   };
@@ -380,7 +379,7 @@ export default function App() {
                         {supportedMessenger && (
                           <Pressable
                             accessibilityRole="button"
-                            disabled={trustBusy === key || !!trustBusy}
+                            disabled={trustBusy === key || !!trustBusy || status === "connecting" || status === "connected"}
                             onPress={() => item.verified
                               ? Alert.alert(
                                   "إلغاء موافقة الاتصال",
