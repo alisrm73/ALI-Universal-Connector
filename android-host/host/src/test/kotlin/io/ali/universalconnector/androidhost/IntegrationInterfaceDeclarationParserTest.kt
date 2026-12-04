@@ -36,6 +36,18 @@ class IntegrationInterfaceDeclarationParserTest {
     }
 
     @Test
+    fun `android messenger declaration protocol normalizes only at the session boundary`() {
+        assertEquals("mcp", AndroidMcpProtocol.normalize("android-messenger-mcp"))
+        assertEquals("mcp", AndroidMcpProtocol.normalize("mcp"))
+        assertEquals("ali-qx", AndroidMcpProtocol.normalize("ali-qx"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `unknown session protocol cannot be normalized`() {
+        AndroidMcpProtocol.normalize("raw-socket")
+    }
+
+    @Test
     fun `android messenger service declaration exposes its component only as metadata`() {
         val result = IntegrationInterfaceDeclarationParser.parse(
             packageName = "example.reader",
