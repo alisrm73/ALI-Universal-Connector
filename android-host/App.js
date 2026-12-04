@@ -21,6 +21,7 @@ export default function App() {
   const [interfaces, setInterfaces] = useState([]);
   const [error, setError] = useState("");
   const [trustBusy, setTrustBusy] = useState("");
+  const [connectedIntegrations, setConnectedIntegrations] = useState([]);
 
   useEffect(() => {
     const channel = createNode24ReactNativeAdapter({
@@ -46,15 +47,47 @@ export default function App() {
         setError(String(payload.message || "تعذر تهيئة المحرك."));
         setStatus("error");
       } else if (payload?.status === "discovered") {
+        setConnectedIntegrations(Array.isArray(payload.connectors) ? payload.connectors : []);
         setStatus("connected");
+      } else if (payload?.status === "stopped") {
+        setConnectedIntegrations([]);
+        setStatus("ready");
       }
+    };
+    const onApprovalRequest = details => {
+      if (!details || typeof details.requestId !== "string") return;
+      const description =
+        "التطبيق الموصل: " + (details.connectorName || details.connectorId || "غير معروف") +
+        "\\nالعملية: " + (details.operation || "غير معروفة") +
+        "\\nمستوى الصلاحية: " + (details.access || "غير معروف") +
+        (details.resourceScope ? "\\nالنطاق: " + JSON.stringify(details.resourceScope) : "") +
+        "\\n\\nهل تسمح بتنفيذ هذه العملية؟";
+      Alert.alert("طلب موافقة على عملية", description, [
+        {
+          text: "رفض",
+          style: "cancel",
+          onPress: () => channel.post("ali-runtime-approval-response", {
+            requestId: details.requestId,
+            approved: false
+          })
+        },
+        {
+          text: "موافقة",
+          onPress: () => channel.post("ali-runtime-approval-response", {
+            requestId: details.requestId,
+            approved: true
+          })
+        }
+      ]);
     };
     channel.addListener("ali-runtime-bootstrap-status", onBootstrap);
     channel.addListener("ali-runtime-status", onRuntimeStatus);
+    channel.addListener("ali-runtime-approval-request", onApprovalRequest);
 
     return () => {
       channel.removeListener("ali-runtime-bootstrap-status", onBootstrap);
       channel.removeListener("ali-runtime-status", onRuntimeStatus);
+      channel.removeListener("ali-runtime-approval-request", onApprovalRequest);
       removeDispatcher();
       channel.close();
       channelRef.current = null;
@@ -146,6 +179,34 @@ export default function App() {
     }
   };
 
+  const connectIntegration = (application, integration) => {
+    if (!channelRef.current || status === "connecting" || status === "connected") return;
+    setError("");
+    setStatus("connecting");
+    setConnectedIntegrations([]);
+    try {
+      channelRef.current.post("ali-runtime-start", {
+        servers: [{
+          id: integration.id,
+          name: application.label || application.packageName,
+          version: application.versionName || "1.0.0",
+          config: {
+            serverId: integration.id,
+            protocol: "mcp"
+          }
+        }]
+      });
+    } catch (failure) {
+      setStatus("ready");
+      setError(String(failure?.message || failure));
+    }
+  };
+
+  const disconnectIntegration = () => {
+    if (!channelRef.current) return;
+    channelRef.current.post("ali-runtime-stop", {});
+  };
+
   const revokeIntegration = async integration => {
     setTrustBusy(integration.id);
     setError("");
@@ -159,7 +220,7 @@ export default function App() {
     }
   };
 
-  const running = status === "starting" || status === "ready" || status === "connected";
+  const running = status === "starting" || status === "ready" || status === "connecting" || status === "connected";
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -174,10 +235,21 @@ export default function App() {
             {status === "stopped" && "متوقف"}
             {status === "starting" && "جارٍ تشغيل Node.js Mobile 24"}
             {status === "ready" && "المحرك متصل والجسر يعمل"}
-            {status === "connected" && "تم تهيئة موصل MCP"}
+            {status === "connecting" && "جارٍ فتح جلسة اتصال بالتطبيق المحدد"}
+            {status === "connected" && "اتصال MCP نشط"}
             {status === "error" && "حدث خطأ"}
           </Text>
-          {status === "starting" && <ActivityIndicator />}
+          {(status === "starting" || status === "connecting") && <ActivityIndicator />}
+          {status === "connected" && (
+            <View style={styles.metrics}>
+              {connectedIntegrations.map(item => (
+                <Text key={item.id} style={styles.metric}>متصل: {item.name} ({item.id})</Text>
+              ))}
+              <Pressable onPress={disconnectIntegration} style={styles.trustButton}>
+                <Text style={styles.trustButtonText}>قطع الاتصال</Text>
+              </Pressable>
+            </View>
+          )}
           {status === "ready" || status === "connected" ? (
             <View style={styles.metrics}>
               <Text style={styles.metric}>التطبيقات المكتشفة: {applications.length}</Text>
@@ -239,6 +311,20 @@ export default function App() {
                           {item.verified ? "موثّق وفق سياسة المضيف" : "غير موثّق — لا يوجد اتصال"}
                         </Text>
                         {!!item.detail && <Text style={styles.interfaceDetail}>{item.detail}</Text>}
+                        {supportedMessenger && item.verified && (
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={status === "connecting" || status === "connected"}
+                            onPress={() => connectIntegration(application, item)}
+                            style={styles.trustButton}
+                          >
+                            <Text style={styles.trustButtonText}>
+                              {status === "connected" && connectedIntegrations.some(value => value.id === item.id)
+                                ? "متصل"
+                                : status === "connecting" ? "جارٍ الاتصال..." : "ربط التطبيق"}
+                            </Text>
+                          </Pressable>
+                        )}
                         {supportedMessenger && (
                           <Pressable
                             accessibilityRole="button"
@@ -278,7 +364,7 @@ export default function App() {
           لا تتم الموافقة تلقائياً. يعرض الموصل هوية الخدمة وبصمة توقيع التطبيق قبل حفظ الثقة.
         </Text>
         <Text style={styles.pending}>
-          الموافقة تحفظ الثقة فقط؛ فتح جلسة MCP وتشغيل أدوات الخدمة يحتاجان إكمال ربط الجلسة وصلاحيات العمليات.
+تُفتح جلسة MCP بعد موافقتك على الخدمة. وكل عملية كتابة أو إدارة تطلب موافقة منفصلة قبل التنفيذ.
         </Text>
       </ScrollView>
     </SafeAreaView>
