@@ -63,7 +63,9 @@ class Node24TcpBridgeModule(reactContext: ReactApplicationContext) : ReactContex
         try {
             val bytes = jsonFrame.toByteArray(Charsets.UTF_8)
             require(bytes.size in 1..MAX_FRAME_BYTES) { "Frame exceeds the 2 MiB limit." }
-            require(JSONObject(jsonFrame).optString("type") == "message") { "Only message frames are accepted." }
+            val frame = JSONObject(jsonFrame)
+            require(frame.optString("type") == "message") { "Only message frames are accepted." }
+            require(frame.optString("event").length in 1..128) { "Invalid event name." }
             val socket = peer ?: throw IllegalStateException("Node 24 is not connected.")
             synchronized(socket) {
                 socket.getOutputStream().apply { write(bytes); write('\n'.code); flush() }
