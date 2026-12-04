@@ -104,7 +104,24 @@ LOAD EXIT CODE: 0
 
 This proves that the ARM64 Node.js shared library was dynamically loaded successfully in the Termux process when its C++ runtime dependency was made discoverable. The loader then called `dlclose`.
 
-**Boundary:** this was a Termux-process `dlopen` test of `libnode.so`. It did not load `libnode24smoke.so`, did not execute `node::Start()`, and did not prove dynamic loading of the custom JNI library inside an Android application's process.
+### 3.4 Dynamic loading of the custom JNI shared library
+
+A second standalone C loader called `dlopen("./libnode24smoke.so", RTLD_NOW | RTLD_LOCAL)`. The test set both the Termux library directory and the copied Node.js ARM64 library directory in `LD_LIBRARY_PATH`:
+
+```bash
+LD_LIBRARY_PATH="$PREFIX/lib:$PWD/libnode/arm64-v8a" ./loader-smoke
+```
+
+Observed result:
+
+```text
+JNI LIBRARY LOAD SUCCESS
+JNI LOAD EXIT CODE: 0
+```
+
+This confirms that the Termux process dynamically loaded the custom AArch64 JNI shared object, and its dependencies were resolved in that Termux process. The loader then called `dlclose`.
+
+**Boundary:** this was a Termux-process `dlopen` test of both `libnode.so` and the custom `libnode24smoke.so`. It did not execute JNI entry points or `node::Start()` through the newly built shared object, and it did not load that custom library inside an Android application's process.
 
 ## 4. What this proves
 
@@ -115,13 +132,14 @@ This proves that the ARM64 Node.js shared library was dynamically loaded success
 5. On the Termux device, Clang can syntax-check the JNI source using C++20 and the available headers.
 6. On the Termux device, Clang can link that JNI source against the ARM64 `libnode.so` and produce an AArch64 shared object.
 7. The Termux process can dynamically load the ARM64 `libnode.so` with `dlopen` when `$PREFIX/lib` is supplied through `LD_LIBRARY_PATH`.
+8. The Termux process can dynamically load the newly built `libnode24smoke.so` when both the Termux C++ runtime and copied Node.js library directories are discoverable.
 
 ## 5. What this does not prove
 
 - The full Universal Connector runtime is not yet running inside Android.
 - MCP transports/adapters, React Native bridge integration, provider discovery, credentials, or external service operations were not tested by these runs.
 - Android child-process support and MCP STDIO subprocess workflows were not established.
-- The custom output `libnode24smoke.so` has not yet been loaded inside an Android application process.
+- The custom JNI library has not yet been loaded and exercised inside an Android application process.
 - A full local Gradle/Android APK build on Termux has not been demonstrated. The recorded APK build was performed on GitHub Actions.
 - The Node.js Mobile release `24.22.1-0` is a prerelease and remains evaluation-only until separately assessed for production use.
 - The Termux `dlopen` result does not by itself establish that Android's application linker namespace will resolve the same dependencies in an APK. Android app packaging and in-app loading still require a separate test.
