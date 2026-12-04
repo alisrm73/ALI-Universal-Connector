@@ -68,6 +68,17 @@ jobs:
         working-directory: android-node24-smoke
         run: bash scripts/fetch-libnode-arm64.sh
 
+      - name: Diagnose React Native autolinking command
+        working-directory: android-node24-smoke
+        shell: bash
+        run: |
+          set +e
+          npx --no-install @react-native-community/cli config > /tmp/react-native-cli-config.log 2>&1
+          result=$?
+          cat /tmp/react-native-cli-config.log
+          echo "RN_CLI_CONFIG_EXIT=$result"
+          exit 0
+
       - name: Build Android debug APK
         working-directory: android-node24-smoke
         run: gradle --no-daemon --stacktrace :app:assembleDebug
