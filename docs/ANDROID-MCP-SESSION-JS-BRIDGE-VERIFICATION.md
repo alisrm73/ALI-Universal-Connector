@@ -31,4 +31,4 @@ All final checks completed successfully on head commit `2d6b226196a8b09586ab573e
 - This is library-level CI verification, not an end-to-end test on a physical Android device.
 - No APK or standalone host app was built.
 - No changes were made to the ALI-QX repository.
-- Node.js Mobile compatibility with this repository's `engines.node >=20` requirement remains unresolved.
+- Runtime compatibility status was subsequently updated: Node.js Mobile 24.22.1-0 passed the isolated Android ARM64 JNI smoke test and satisfies `engines.node >=20`. This is experimental smoke compatibility only; see [Android Node.js Mobile Compatibility Decision](ANDROID-NODEJS-MOBILE-COMPATIBILITY.md).
