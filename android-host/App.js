@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   DeviceEventEmitter,
   NativeModules,
   Pressable,
@@ -19,6 +20,7 @@ export default function App() {
   const [applications, setApplications] = useState([]);
   const [interfaces, setInterfaces] = useState([]);
   const [error, setError] = useState("");
+  const [trustBusy, setTrustBusy] = useState("");
 
   useEffect(() => {
     const channel = createNode24ReactNativeAdapter({
@@ -59,6 +61,16 @@ export default function App() {
     };
   }, []);
 
+  const refreshDiscovery = async () => {
+    const host = NativeModules.AliUniversalConnectorAndroidHost;
+    const [foundApplications, foundInterfaces] = await Promise.all([
+      host.listInstalledApplications(),
+      host.inspectIntegrationInterfaces()
+    ]);
+    setApplications(Array.isArray(foundApplications) ? foundApplications : []);
+    setInterfaces(Array.isArray(foundInterfaces) ? foundInterfaces : []);
+  };
+
   const startRuntime = async () => {
     if (status === "starting" || status === "ready" || status === "connected") return;
     setError("");
@@ -81,6 +93,69 @@ export default function App() {
     } catch (failure) {
       setStatus("error");
       setError(String(failure?.message || failure));
+    }
+  };
+
+  const inspectAndApprove = async (application, integration) => {
+    const key = application.packageName + ":" + integration.id;
+    setTrustBusy(key);
+    setError("");
+    try {
+      const candidate = await NativeModules.AliUniversalConnectorAndroidHost.inspectIntegrationCandidate(
+        integration.id,
+        application.packageName,
+        integration.serviceClass
+      );
+      Alert.alert(
+        "مراجعة موافقة الاتصال",
+        "التطبيق: " + application.label +
+          "\nالمعرّف: " + candidate.serverId +
+          "\nالبروتوكول: " + integration.protocol +
+          "\nالخدمة: " + candidate.serviceClassName +
+          "\nالحزمة: " + candidate.packageName +
+          "\nبصمة شهادة التوقيع SHA-256:\n" + candidate.signingCertificateSha256 +
+          "\n\nالموافقة تسمح لهذا الموصل بفتح جلسة MCP مع هذه الخدمة المحددة.",
+        [
+          { text: "إلغاء", style: "cancel" },
+          {
+            text: "موافقة",
+            onPress: async () => {
+              setTrustBusy(key);
+              try {
+                await NativeModules.AliUniversalConnectorAndroidHost.approveIntegration(
+                  candidate.serverId,
+                  candidate.packageName,
+                  candidate.serviceClassName,
+                  candidate.signingCertificateSha256
+                );
+                await refreshDiscovery();
+                Alert.alert("تمت الموافقة", "تم حفظ الثقة لهذه الخدمة المحددة.");
+              } catch (failure) {
+                setError(String(failure?.message || failure));
+              } finally {
+                setTrustBusy("");
+              }
+            }
+          }
+        ]
+      );
+    } catch (failure) {
+      setError(String(failure?.message || failure));
+    } finally {
+      setTrustBusy("");
+    }
+  };
+
+  const revokeIntegration = async integration => {
+    setTrustBusy(integration.id);
+    setError("");
+    try {
+      await NativeModules.AliUniversalConnectorAndroidHost.revokeIntegration(integration.id);
+      await refreshDiscovery();
+    } catch (failure) {
+      setError(String(failure?.message || failure));
+    } finally {
+      setTrustBusy("");
     }
   };
 
@@ -152,16 +227,47 @@ export default function App() {
                     <Text style={styles.noInterface}>
                       لم يعلن هذا التطبيق واجهة ربط يستطيع الموصل اكتشافها.
                     </Text>
-                  ) : declared.map(item => (
-                    <View key={item.id} style={styles.interfaceRow}>
-                      <Text style={styles.interfaceName}>{item.id}</Text>
-                      <Text style={styles.interfaceProtocol}>{item.protocol}</Text>
-                      <Text style={styles.interfaceTrust}>
-                        {item.verified ? "موثّق وفق سياسة المضيف" : "غير موثّق — لا يوجد اتصال"}
-                      </Text>
-                      {!!item.detail && <Text style={styles.interfaceDetail}>{item.detail}</Text>}
-                    </View>
-                  ))}
+                  ) : declared.map(item => {
+                    const supportedMessenger = item.protocol === "android-messenger-mcp" &&
+                      typeof item.serviceClass === "string" && item.serviceClass.length > 0;
+                    const key = application.packageName + ":" + item.id;
+                    return (
+                      <View key={item.id} style={styles.interfaceRow}>
+                        <Text style={styles.interfaceName}>{item.id}</Text>
+                        <Text style={styles.interfaceProtocol}>{item.protocol}</Text>
+                        <Text style={styles.interfaceTrust}>
+                          {item.verified ? "موثّق وفق سياسة المضيف" : "غير موثّق — لا يوجد اتصال"}
+                        </Text>
+                        {!!item.detail && <Text style={styles.interfaceDetail}>{item.detail}</Text>}
+                        {supportedMessenger && (
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={trustBusy === key || !!trustBusy}
+                            onPress={() => item.verified
+                              ? Alert.alert(
+                                  "إلغاء موافقة الاتصال",
+                                  "سيتم منع هذا الموصل من فتح جلسات جديدة مع الخدمة.",
+                                  [
+                                    { text: "إبقاء الموافقة", style: "cancel" },
+                                    { text: "إلغاء الموافقة", style: "destructive", onPress: () => revokeIntegration(item) }
+                                  ]
+                                )
+                              : inspectAndApprove(application, item)}
+                            style={styles.trustButton}
+                          >
+                            <Text style={styles.trustButtonText}>
+                              {trustBusy === key ? "جارٍ التنفيذ..." : item.verified ? "إلغاء الموافقة" : "فحص الخدمة والموافقة"}
+                            </Text>
+                          </Pressable>
+                        )}
+                        {!supportedMessenger && (
+                          <Text style={styles.noInterface}>
+                            هذا البروتوكول لا يملك مسار ربط Android Messenger داخل المضيف الحالي.
+                          </Text>
+                        )}
+                      </View>
+                    );
+                  })}
                 </View>
               );
             })}
@@ -169,10 +275,10 @@ export default function App() {
         )}
 
         <Text style={styles.notice}>
-          ظهور التطبيق في القائمة لا يعني أن الاتصال متاح. لا يتم الاتصال إلا عبر واجهة معلنة ومدعومة وبعد الموافقة الصريحة.
+          لا تتم الموافقة تلقائياً. يعرض الموصل هوية الخدمة وبصمة توقيع التطبيق قبل حفظ الثقة.
         </Text>
         <Text style={styles.pending}>
-          هذه القائمة تعرض الاكتشاف فقط؛ إدارة الموافقات وفتح جلسات الربط لم تُربط بالواجهة بعد.
+          الموافقة تحفظ الثقة فقط؛ فتح جلسة MCP وتشغيل أدوات الخدمة يحتاجان إكمال ربط الجلسة وصلاحيات العمليات.
         </Text>
       </ScrollView>
     </SafeAreaView>
@@ -209,6 +315,8 @@ const styles = StyleSheet.create({
   interfaceProtocol: { color: "#b8cbd8", fontSize: 12 },
   interfaceTrust: { color: "#f0c77a", fontSize: 11 },
   interfaceDetail: { color: "#a9bac7", fontSize: 11, lineHeight: 17 },
+  trustButton: { backgroundColor: "#d7e2ea", borderRadius: 8, padding: 10, marginTop: 8, alignItems: "center" },
+  trustButtonText: { color: "#101820", fontSize: 12, fontWeight: "700" },
   notice: { color: "#d7e2ea", textAlign: "center", lineHeight: 22, marginTop: 24 },
   pending: { color: "#a9bac7", textAlign: "center", lineHeight: 20, marginTop: 12, fontSize: 12 }
 });
