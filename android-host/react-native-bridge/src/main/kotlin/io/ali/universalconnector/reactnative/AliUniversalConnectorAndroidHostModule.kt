@@ -1,5 +1,6 @@
 package io.ali.universalconnector.reactnative
 
+import android.util.Base64
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -12,15 +13,15 @@ import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.uimanager.ViewManager
 import io.ali.universalconnector.androidhost.AndroidDiscoveryHost
+import io.ali.universalconnector.androidhost.AndroidKeystoreCredentialProvider
 import io.ali.universalconnector.androidhost.AndroidMcpSessionHost
 import io.ali.universalconnector.androidhost.UnavailableAndroidMcpSessionHost
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * React Native bridge for discovery and host-supplied MCP sessions.
- * Session operations are denied unless the host app injects an authorized
- * AndroidMcpSessionHost implementation.
+ * React Native bridge for discovery, host-supplied MCP sessions, and
+ * explicitly requested Android Keystore credential operations.
  */
 class AliUniversalConnectorAndroidHostModule(
     reactContext: ReactApplicationContext,
@@ -28,6 +29,7 @@ class AliUniversalConnectorAndroidHostModule(
 ) : ReactContextBaseJavaModule(reactContext) {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val discoveryHost = AndroidDiscoveryHost(reactContext.applicationContext)
+    private val credentialProvider = AndroidKeystoreCredentialProvider(reactContext.applicationContext)
 
     override fun getName(): String = MODULE_NAME
 
@@ -71,6 +73,56 @@ class AliUniversalConnectorAndroidHostModule(
         }
     }
 
+    @ReactMethod
+    fun storeCredential(
+        reference: String,
+        principalId: String,
+        connectorId: String,
+        name: String,
+        secretBase64: String,
+        promise: Promise
+    ) {
+        execute(promise) {
+            val secret = Base64.decode(secretBase64, Base64.NO_WRAP)
+            try {
+                credentialProvider.store(reference, principalId, connectorId, name, secret)
+                Arguments.createMap().apply { putBoolean("stored", true) }
+            } finally {
+                secret.fill(0)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun retrieveCredential(
+        reference: String,
+        principalId: String,
+        connectorId: String,
+        promise: Promise
+    ) {
+        execute(promise) {
+            val secret = credentialProvider.retrieve(reference, principalId, connectorId)
+            if (secret == null) null else try {
+                Base64.encodeToString(secret, Base64.NO_WRAP)
+            } finally {
+                secret.fill(0)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun deleteCredential(
+        reference: String,
+        principalId: String,
+        connectorId: String,
+        promise: Promise
+    ) {
+        execute(promise) {
+            credentialProvider.delete(reference, principalId, connectorId)
+            Arguments.createMap().apply { putBoolean("deleted", true) }
+        }
+    }
+
     private fun requireServerId(value: String) {
         require(Regex("^[a-z0-9][a-z0-9._-]{1,127}$").matches(value)) {
             "Invalid Android integration server ID."
@@ -83,7 +135,7 @@ class AliUniversalConnectorAndroidHostModule(
         }
     }
 
-    private fun execute(promise: Promise, operation: () -> Any) {
+    private fun execute(promise: Promise, operation: () -> Any?) {
         try {
             worker.execute {
                 try {
