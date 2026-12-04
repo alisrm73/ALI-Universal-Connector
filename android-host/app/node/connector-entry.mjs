@@ -25,8 +25,8 @@ try {
 
 channel.post("ali-runtime-bootstrap-status", {
   status: "ready",
-  installedApplications: installedApplications.length,
-  declaredInterfaces: declaredInterfaces.length,
+  installedApplications,
+  declaredInterfaces,
   discoveryError
 });
 
