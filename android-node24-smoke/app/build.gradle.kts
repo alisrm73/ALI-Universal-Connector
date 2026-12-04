@@ -1,6 +1,12 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.facebook.react")
+}
+
+react {
+    autolinkLibrariesWithApp()
+    debuggableVariants = emptyList()
 }
 
 android {
@@ -11,8 +17,8 @@ android {
         applicationId = "io.ali.universalconnector.node24smoke"
         minSdk = 24
         targetSdk = 28
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild {
             cmake {
@@ -35,4 +41,11 @@ android {
     }
 
     sourceSets.getByName("main").jniLibs.srcDir("libnode/bin")
+}
+
+dependencies {
+    implementation("com.facebook.react:react-android")
+    if ((project.findProperty("hermesEnabled") ?: "true").toString().toBoolean()) {
+        implementation("com.facebook.react:hermes-android")
+    }
 }
