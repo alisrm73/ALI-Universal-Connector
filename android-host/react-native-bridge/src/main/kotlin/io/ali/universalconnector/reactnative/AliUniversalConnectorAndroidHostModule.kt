@@ -189,7 +189,10 @@ class AliUniversalConnectorAndroidHostPackage(
 ) : ReactPackage {
     override fun createNativeModules(
         reactContext: ReactApplicationContext
-    ): List<NativeModule> = listOf(AliUniversalConnectorAndroidHostModule(reactContext, sessionHost))
+    ): List<NativeModule> = listOf(
+        AliUniversalConnectorAndroidHostModule(reactContext, sessionHost),
+        AliNode24TcpBridgeModule(reactContext)
+    )
 
     override fun createViewManagers(
         reactContext: ReactApplicationContext

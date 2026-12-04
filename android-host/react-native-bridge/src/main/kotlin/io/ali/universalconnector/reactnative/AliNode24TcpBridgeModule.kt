@@ -1,0 +1,157 @@
+package io.ali.universalconnector.reactnative
+
+import android.util.Base64
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReactContextBaseJavaModule
+import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.WritableMap
+import com.facebook.react.modules.core.DeviceEventManagerModule
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+private const val NODE24_MAX_FRAME_BYTES = 2 * 1024 * 1024
+private const val NODE24_RN_EVENT = "ALI_NODE24_TCP_MESSAGE"
+
+class AliNode24TcpBridgeModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
+    private val worker = Executors.newSingleThreadExecutor()
+    private val running = AtomicBoolean(false)
+    @Volatile private var server: ServerSocket? = null
+    @Volatile private var peer: Socket? = null
+
+    override fun getName(): String = "AliNode24TcpBridge"
+
+    @ReactMethod
+    fun startServer(promise: Promise) {
+        try {
+            worker.execute {
+                try {
+                    check(running.compareAndSet(false, true)) { "Node 24 TCP bridge is already running." }
+                    val secret = ByteArray(32).also { SecureRandom().nextBytes(it) }
+                    val listener = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+                    server = listener
+                    Thread({ acceptPeer(listener, secret) }, "ali-node24-tcp-accept").apply {
+                        isDaemon = true
+                        start()
+                    }
+                    promise.resolve(Arguments.createMap().apply {
+                        putString("host", "127.0.0.1")
+                        putInt("port", listener.localPort)
+                        putString("token", Base64.encodeToString(secret, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
+                        putInt("maxMessageBytes", NODE24_MAX_FRAME_BYTES)
+                    })
+                } catch (failure: Throwable) {
+                    stopInternal()
+                    promise.reject("NODE24_TCP_START_FAILED", failure.message, failure)
+                }
+            }
+        } catch (failure: Throwable) {
+            promise.reject("NODE24_TCP_START_FAILED", failure.message, failure)
+        }
+    }
+
+    @ReactMethod
+    fun sendToNode(jsonFrame: String, promise: Promise) {
+        try {
+            val bytes = jsonFrame.toByteArray(Charsets.UTF_8)
+            require(bytes.size in 1..NODE24_MAX_FRAME_BYTES) { "Frame exceeds the 2 MiB limit." }
+            val frame = JSONObject(jsonFrame)
+            require(frame.optString("type") == "message") { "Only message frames are accepted." }
+            require(frame.optString("event").length in 1..128) { "Invalid event name." }
+            val socket = peer ?: throw IllegalStateException("Node 24 is not connected.")
+            synchronized(socket) {
+                socket.getOutputStream().apply { write(bytes); write('\n'.code); flush() }
+            }
+            promise.resolve(true)
+        } catch (failure: Throwable) {
+            promise.reject("NODE24_TCP_SEND_FAILED", failure.message, failure)
+        }
+    }
+
+    @ReactMethod
+    fun stopServer(promise: Promise) {
+        stopInternal()
+        promise.resolve(true)
+    }
+
+    private fun acceptPeer(listener: ServerSocket, expectedToken: ByteArray) {
+        try {
+            listener.soTimeout = 30000
+            val socket = listener.accept()
+            socket.tcpNoDelay = true
+            socket.soTimeout = 10000
+            val hello = JSONObject(readFrame(socket))
+            val supplied = hello.optString("token", "").toByteArray(Charsets.UTF_8)
+            val expected = Base64.encodeToString(
+                expectedToken,
+                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+            ).toByteArray(Charsets.UTF_8)
+            if (hello.optString("type") != "hello" || !MessageDigest.isEqual(supplied, expected)) {
+                socket.close()
+                return
+            }
+            socket.soTimeout = 0
+            peer = socket
+            socket.getOutputStream().apply {
+                write("{\"type\":\"ready\"}\n".toByteArray(Charsets.UTF_8))
+                flush()
+            }
+            emit("ALI_NODE24_TCP_CONNECTED", Arguments.createMap())
+            while (running.get() && !socket.isClosed) {
+                val line = readFrame(socket)
+                val frame = JSONObject(line)
+                require(frame.optString("type") == "message") { "Unsupported TCP bridge frame." }
+                require(frame.optString("event").length in 1..128) { "Invalid event name." }
+                emit(NODE24_RN_EVENT, Arguments.createMap().apply { putString("json", line) })
+            }
+        } catch (_: Throwable) {
+            // Connection teardown is surfaced as a disconnect event.
+        } finally {
+            try { peer?.close() } catch (_: Throwable) {}
+            peer = null
+            emit("ALI_NODE24_TCP_DISCONNECTED", Arguments.createMap())
+            stopInternal()
+        }
+    }
+
+    private fun readFrame(socket: Socket): String {
+        val output = ByteArrayOutputStream()
+        val input = socket.getInputStream()
+        while (true) {
+            val value = input.read()
+            if (value < 0) throw IllegalStateException("Node 24 TCP peer disconnected.")
+            if (value == '\n'.code) return output.toString(Charsets.UTF_8.name())
+            require(output.size() < NODE24_MAX_FRAME_BYTES) { "TCP bridge frame exceeds the 2 MiB limit." }
+            output.write(value)
+        }
+    }
+
+    private fun emit(name: String, payload: WritableMap) {
+        if (reactApplicationContext.hasActiveReactInstance()) {
+            reactApplicationContext.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                .emit(name, payload)
+        }
+    }
+
+    private fun stopInternal() {
+        running.set(false)
+        try { peer?.close() } catch (_: Throwable) {}
+        try { server?.close() } catch (_: Throwable) {}
+        peer = null
+        server = null
+    }
+
+    override fun invalidate() {
+        stopInternal()
+        worker.shutdownNow()
+        super.invalidate()
+    }
+}

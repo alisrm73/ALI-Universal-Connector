@@ -16,3 +16,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "ali-universal-connector-android-host"
 include(":host", ":react-native-bridge")
+
+if (providers.gradleProperty("includeNode24Runtime").orNull == "true") {
+    include(":node24-runtime")
+}
