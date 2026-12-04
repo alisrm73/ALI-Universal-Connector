@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   android-host:
-    name: Test Android discovery and React Native bridge libraries
+    name: Test Android host and Keystore provider
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -43,3 +43,11 @@ jobs:
       - name: Compile React Native Android bridge library
         working-directory: android-host
         run: gradle :react-native-bridge:assembleDebug
+      - name: Run Android Keystore instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          working-directory: android-host
+          script: gradle :host:connectedDebugAndroidTest
