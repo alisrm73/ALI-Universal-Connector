@@ -48,6 +48,10 @@ class Node24RuntimeModule(context: ReactApplicationContext) : ReactContextBaseJa
                     reactApplicationContext.assets.open("node24-tcp-integration.mjs").use { input ->
                         script.outputStream().use { destination -> input.copyTo(destination) }
                     }
+                    val channelModule = File(reactApplicationContext.filesDir, "node24-tcp-channel.mjs")
+                    reactApplicationContext.assets.open("node24-tcp-channel.mjs").use { input ->
+                        channelModule.outputStream().use { destination -> input.copyTo(destination) }
+                    }
                     val exitCode = nativeStart(
                         arrayOf("node", script.absolutePath, output.absolutePath, port.toString(), token),
                         reactApplicationContext.cacheDir.absolutePath,
