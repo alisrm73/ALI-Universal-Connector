@@ -34,6 +34,8 @@ class AndroidKeystoreCredentialProviderTest {
 
         val recreatedProvider = AndroidKeystoreCredentialProvider(context, namespace)
         assertArrayEquals(secret, recreatedProvider.retrieve(reference, "principal-a", "mail.connector"))
+        recreatedProvider.delete(reference, "principal-b", "mail.connector")
+        assertArrayEquals(secret, recreatedProvider.retrieve(reference, "principal-a", "mail.connector"))
         assertNull(recreatedProvider.retrieve(reference, "principal-b", "mail.connector"))
         assertNull(recreatedProvider.retrieve(reference, "principal-a", "calendar.connector"))
     }
