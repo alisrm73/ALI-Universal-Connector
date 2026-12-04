@@ -2,10 +2,9 @@ package io.ali.universalconnector.node24smoke
 
 import android.util.Base64
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.BufferedWriter
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.security.MessageDigest
@@ -34,8 +33,8 @@ class LoopbackTcpTestServer : AutoCloseable {
             listener.accept().use { socket ->
                 socket.tcpNoDelay = true
                 socket.soTimeout = 15000
-                val input = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
-                val output = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8))
+                val input = socket.getInputStream()
+                val output = socket.getOutputStream()
                 val hello = JSONObject(readBoundedLine(input))
                 val supplied = hello.optString("token", "").toByteArray(Charsets.UTF_8)
                 val expected = token.toByteArray(Charsets.UTF_8)
@@ -77,17 +76,22 @@ class LoopbackTcpTestServer : AutoCloseable {
         }
     }
 
-    private fun readBoundedLine(reader: BufferedReader): String {
-        val line = reader.readLine() ?: error("Node.js 24 disconnected before completing the test.")
-        require(line.toByteArray(Charsets.UTF_8).size <= 2 * 1024 * 1024) { "TCP test frame exceeded 2 MiB." }
-        return line
+    private fun readBoundedLine(input: InputStream): String {
+        val output = ByteArrayOutputStream()
+        while (true) {
+            val value = input.read()
+            if (value < 0) error("Node.js 24 disconnected before completing the test.")
+            if (value == '\\n'.code) return output.toString(Charsets.UTF_8.name())
+            require(output.size() < 2 * 1024 * 1024) { "TCP test frame exceeded 2 MiB." }
+            output.write(value)
+        }
     }
 
-    private fun writeFrame(writer: BufferedWriter, frame: JSONObject) {
+    private fun writeFrame(writer: OutputStream, frame: JSONObject) {
         val encoded = frame.toString()
         require(encoded.toByteArray(Charsets.UTF_8).size <= 2 * 1024 * 1024) { "TCP test frame exceeded 2 MiB." }
-        writer.write(encoded)
-        writer.newLine()
+        writer.write(encoded.toByteArray(Charsets.UTF_8))
+        writer.write('\\n'.code)
         writer.flush()
     }
 
