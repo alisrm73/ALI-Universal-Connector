@@ -81,7 +81,7 @@ class LoopbackTcpTestServer : AutoCloseable {
         while (true) {
             val value = input.read()
             if (value < 0) error("Node.js 24 disconnected before completing the test.")
-            if (value == '\\n'.code) return output.toString(Charsets.UTF_8.name())
+            if (value == '\n'.code) return output.toString(Charsets.UTF_8.name())
             require(output.size() < 2 * 1024 * 1024) { "TCP test frame exceeded 2 MiB." }
             output.write(value)
         }
@@ -91,7 +91,7 @@ class LoopbackTcpTestServer : AutoCloseable {
         val encoded = frame.toString()
         require(encoded.toByteArray(Charsets.UTF_8).size <= 2 * 1024 * 1024) { "TCP test frame exceeded 2 MiB." }
         writer.write(encoded.toByteArray(Charsets.UTF_8))
-        writer.write('\\n'.code)
+        writer.write('\n'.code)
         writer.flush()
     }
 
