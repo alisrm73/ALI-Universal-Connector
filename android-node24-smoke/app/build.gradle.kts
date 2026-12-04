@@ -44,6 +44,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.facebook.react:react-android")
     if ((project.findProperty("hermesEnabled") ?: "true").toString().toBoolean()) {
         implementation("com.facebook.react:hermes-android")
