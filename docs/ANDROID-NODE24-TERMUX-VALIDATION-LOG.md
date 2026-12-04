@@ -92,3 +92,42 @@ This is JavaScript test-suite evidence. It does not by itself prove Node.js Mobi
 - Copied Git metadata completeness: NOT VERIFIED; original copy emitted a permission error.
 - Real Android application integration: NOT YET VERIFIED.
 - APK build: NOT STARTED.
+## 2026-12-04 — Selective audit of the Node.js Mobile 24 experiments
+
+### Sources inspected
+- `experiment/android-real-host-two-app-lab`: isolated `android-node24-smoke` React Native/JNI application and `experiments/node24-react-native-channel` prototypes.
+- `main`: Android Host library, React Native bridge library, Android Messenger session host, and Universal Connector runtime.
+- `feat/android-node24-universal-host-app`: current integration branch and Android Host library wiring.
+
+### Reusable experimental components
+- ARM64 Node.js Mobile 24.22.1-0 packaging and JNI startup pattern (`libnode.so`, Node headers, CMake, and `node::Start`).
+- Android loopback TCP bridge bound to `127.0.0.1`, using an ephemeral port, a fresh 256-bit per-start token, newline-delimited JSON, and a 2 MiB frame bound.
+- Node-side channel API (`on`, `removeListener`, `post`, `close`) and React Native adapter API (`addListener`, `removeListener`, `post`, `close`). These method shapes match the existing Android Host bridge's expected channel contracts.
+- Existing isolated tests cover the in-memory channel contract, the TCP framing/authentication path against a local fake peer, and the React Native adapter against a fake event emitter/native module.
+
+### Integration gaps confirmed by source inspection
+- The experimental `android-node24-smoke` app's `MainApplication` registers only `Node24TcpBridgePackage` and `Node24RuntimePackage`; it does not register `AliUniversalConnectorAndroidHostPackage`.
+- The experimental app's Gradle dependencies include React Native/Hermes and AppCompat only; they do not include the repository's `:host` and `:react-native-bridge` Android library projects.
+- The smoke app's Node runtime copies and runs only `node24-tcp-integration.mjs` and `node24-tcp-channel.mjs`. It does not stage or load the complete `src/` Universal Connector runtime or its npm dependencies.
+- The smoke app's React Native screen performs a TCP readiness/response/acknowledgement demonstration. It does not install `installAndroidHostNodeBridge` or call the Android Host native module.
+- The existing production Android Host package defaults to `UnavailableAndroidMcpSessionHost`. A real app must explicitly inject an `AndroidMcpSessionHost` backed by host-controlled trust and certificate-pinned approval. No such production resolver/consent implementation is present in the smoke app.
+- The experiment README explicitly limits its proof to Node.js Mobile ↔ Android loopback TCP ↔ React Native event delivery; it excludes Android Host MCP dispatch, provider discovery, Messenger IPC, and the full Universal Connector runtime.
+
+### Integration decision
+Do not merge either experiment branch wholesale. Preserve both experiment branches for now. Selectively reuse the Node.js Mobile JNI/bootstrap and bounded loopback transport only after adapting them into the current host-app project. The integration must additionally:
+1. Include the existing `:host` and `:react-native-bridge` Android libraries and register `AliUniversalConnectorAndroidHostPackage`.
+2. Wire the React Native TCP adapter to `installAndroidHostNodeBridge` and the registered native module.
+3. Start the actual Universal Connector runtime inside Node.js Mobile and supply the resulting host callbacks to `androidHostMcp`.
+4. Keep session access denied by default until a real host-controlled approval/trust resolver and signing-certificate pin are implemented.
+5. Package and resolve the engine source and required npm dependencies inside the app-private Node.js runtime filesystem, then verify module loading on-device.
+
+### Audit outcome
+This was a read-only source audit. No experiment branch was merged, no production source was changed, no experimental branch or file was deleted, and no APK was built. The existing experiment branches remain preserved.
+
+## Updated integration status
+- Node.js Mobile 24 JNI smoke compatibility: experimentally demonstrated on-device in the earlier recorded isolated app.
+- Node.js 24 ↔ React Native loopback transport: experimental source and fake-peer tests present; physical-device result is not claimed by this audit.
+- Existing Android Host MCP bridge: available as Android libraries, but not registered or wired into the smoke app.
+- Full Universal Connector runtime inside Node.js Mobile Android app: NOT YET INTEGRATED.
+- Trusted Android Messenger session host in the app: NOT YET CONFIGURED.
+- APK build for the integrated connector app: NOT STARTED.
