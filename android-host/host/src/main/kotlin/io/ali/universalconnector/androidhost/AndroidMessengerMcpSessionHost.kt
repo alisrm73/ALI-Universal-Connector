@@ -60,8 +60,8 @@ class AndroidMessengerMcpSessionHost(
 
     override fun openSession(serverId: String, protocol: String): Map<String, Any?> {
         require(validServerId(serverId)) { "Invalid Android integration server ID." }
-        require(protocol == "mcp" || protocol == "ali-qx") { "Unsupported MCP protocol." }
-        val target = targetResolver.resolve(serverId, protocol)
+        val normalizedProtocol = AndroidMcpProtocol.normalize(protocol)
+        val target = targetResolver.resolve(serverId, normalizedProtocol)
             ?: throw SecurityException("No trusted Android MCP service is configured for this integration.")
         verifyTarget(target)
 
@@ -71,16 +71,16 @@ class AndroidMessengerMcpSessionHost(
             val response = connection.request(
                 ACTION_OPEN,
                 serverId,
-                protocol,
+                normalizedProtocol,
                 null,
-                mapOf("protocol" to protocol)
+                mapOf("protocol" to normalizedProtocol)
             )
             val sessionId = response["sessionId"] as? String
                 ?: throw IllegalStateException("Android MCP service did not return a sessionId.")
             require(validSessionId(sessionId)) { "Android MCP service returned an invalid sessionId." }
             val existing = sessions.putIfAbsent(sessionId, connection)
             check(existing == null) { "Android MCP service returned a duplicate sessionId." }
-            return mapOf("sessionId" to sessionId, "serverId" to serverId, "protocol" to protocol)
+            return mapOf("sessionId" to sessionId, "serverId" to serverId, "protocol" to normalizedProtocol)
         } catch (error: Throwable) {
             connection.unbind()
             throw error
