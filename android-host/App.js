@@ -58,10 +58,10 @@ export default function App() {
       if (!details || typeof details.requestId !== "string") return;
       const description =
         "التطبيق الموصل: " + (details.connectorName || details.connectorId || "غير معروف") +
-        "\\nالعملية: " + (details.operation || "غير معروفة") +
-        "\\nمستوى الصلاحية: " + (details.access || "غير معروف") +
-        (details.resourceScope ? "\\nالنطاق: " + JSON.stringify(details.resourceScope) : "") +
-        "\\n\\nهل تسمح بتنفيذ هذه العملية؟";
+        "\nالعملية: " + (details.operation || "غير معروفة") +
+        "\nمستوى الصلاحية: " + (details.access || "غير معروف") +
+        (details.resourceScope ? "\nالنطاق: " + JSON.stringify(details.resourceScope) : "") +
+        "\n\nهل تسمح بتنفيذ هذه العملية؟";
       Alert.alert("طلب موافقة على عملية", description, [
         {
           text: "رفض",
