@@ -8,6 +8,7 @@ export { createConnector } from "./core/create-connector.js";
 export { PermissionPolicy } from "./core/permission-policy.js";
 export { ConnectorManager } from "./core/connector-manager.js";
 export { CredentialVault } from "./core/credential-vault.js";
+export { AndroidKeystoreCredentialProvider } from "./platform/android-keystore-credential-provider.js";
 export { TransportRegistry } from "./transports/transport-registry.js";
 export { TransportManager } from "./transports/transport-manager.js";
 export { jsonSchemaToZod } from "./mcp/json-schema-to-zod.js";
