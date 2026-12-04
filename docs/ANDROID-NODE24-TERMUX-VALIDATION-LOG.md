@@ -151,3 +151,25 @@ Action taken: read-only diagnosis only. No workflow rerun, build, source edit, o
 - The separate `experiment/android-nodejs24-libnode` workflow run `47229946507` is recorded as successful and produced the earlier isolated JNI smoke APK.
 - The newer loopback TCP app workflow run `47330103293` failed at React Native Gradle configuration; its TCP app APK was not produced by that run.
 - The current integration branch must use its own correct React Native CLI/root paths; do not copy the failed experiment workflow configuration blindly.
+
+## 2026-12-04 — Android host application integration preparation
+
+### Existing production components verified
+- `android-host/host` already contains `AndroidMessengerMcpSessionHost` and the `AndroidMcpServiceTargetResolver` interface.
+- The resolver must return a target only from host-controlled trust configuration. A missing target is rejected with `SecurityException`; the target must include a 64-character SHA-256 signing-certificate pin.
+- `AndroidMessengerMcpSessionHost` verifies that the target service exists, is enabled and exported, and that its installed signing certificate matches the configured pin before binding.
+- `AliUniversalConnectorAndroidHostPackage` accepts an injected `AndroidMcpSessionHost`; its default remains `UnavailableAndroidMcpSessionHost`.
+- `installAndroidHostNodeBridge` requires the registered native module and the Node.js Mobile React Native channel. The Node-side `createAndroidHostNodeBridge` exposes the callbacks required by `createUniversalConnectorRuntime({ androidHostMcp })`.
+- The current `android-host/settings.gradle.kts` includes only the `:host` and `:react-native-bridge` library modules. It does not yet include a standalone application module.
+
+### Host integration constraints
+- Do not use discovered package metadata as an approval decision or as the source of a trusted certificate pin.
+- The host app must own a persistent, explicit approval/allowlist flow that binds the integration ID, package name, service class, protocol, and SHA-256 signing-certificate digest.
+- The initial trust store must be empty and the resolver must deny every integration not explicitly approved by the host user.
+- Register the existing native package with an injected `AndroidMessengerMcpSessionHost`; do not change the library's safe unavailable default.
+- Keep the Node.js Mobile TCP listener bound to `127.0.0.1`, with an ephemeral port and per-start token. Do not expose a network listener beyond loopback.
+- Do not enable STDIO child-process providers in the embedded Android runtime until their support is separately validated. Android Host MCP is the intended Android-native path.
+- Do not start APK packaging until the application bootstrap, engine module loading, trust/consent path, and native bridge tests pass.
+
+### Preparation outcome
+This pass verified the integration contracts and documented the host-app requirements. It did not create an Android app module, alter production runtime code, change either experiment branch, or run an APK build. The next implementation unit is the host-owned deny-by-default trust store and explicit approval interface, followed by injection into the existing native package.
