@@ -15,8 +15,11 @@ function createNativeModule() {
       if (!entry || entry.principalId !== principalId || entry.connectorId !== connectorId) return null;
       return entry.secretBase64;
     },
-    async deleteCredential(reference) {
-      records.delete(reference);
+    async deleteCredential(reference, principalId, connectorId) {
+      const entry = records.get(reference);
+      if (entry && entry.principalId === principalId && entry.connectorId === connectorId) {
+        records.delete(reference);
+      }
     }
   };
 }
@@ -36,6 +39,8 @@ test("Android Keystore adapter declares OS-backed security and uses the native m
     reference: saved.reference, principalId: "user:1", connectorId: "mail.app"
   }, async secret => assert.deepEqual([...secret], [...input]));
 
+  assert.equal(nativeModule.records.has(saved.reference), true);
+  await nativeModule.deleteCredential(saved.reference, "user:2", "mail.app");
   assert.equal(nativeModule.records.has(saved.reference), true);
   await vault.delete({
     reference: saved.reference, principalId: "user:1", connectorId: "mail.app"
