@@ -63,10 +63,22 @@ to the existing Node.js adapters:
 - inspectIntegrationInterfaces →
   DeclaredIntegrationInterfaceDiscoverySource({ inspectIntegrationInterfaces })
 
-This repository currently has no Android app/bootstrap or JavaScript bridge.
-The library therefore supplies the native discovery implementation and
-callback contract, but does not yet activate a running device integration by
-itself.
+This repository currently has no standalone Android application or app
+bootstrap. The optional React Native bridge is provided in
+`android-host/react-native-bridge`, but a consuming application must register
+it and supply the runtime bootstrap. The library modules do not activate a
+running device integration by themselves.
+
+## Android Keystore credential provider
+
+The library includes `AndroidKeystoreCredentialProvider`. It generates AES-256
+keys in Android Keystore, encrypts records with AES-GCM, binds authentication
+to the opaque reference/principal/connector scope, and stores ciphertext
+atomically under the host application's `noBackupFilesDir`. Retrieval and
+deletion both enforce the matching principal and connector. The React Native
+bridge exposes the operations to the JavaScript
+`createAndroidKeystoreCredentialProvider` adapter. See
+[Android Keystore Credential Provider](../docs/ANDROID-KEYSTORE-CREDENTIAL-PROVIDER.md).
 
 ## Build and tests
 
@@ -74,6 +86,8 @@ From this directory, with JDK 17, Android SDK platform 35, and Gradle 8.9:
 
 ```bash
 gradle :host:testDebugUnitTest :host:assembleDebug
+# Android Keystore instrumentation tests (API 35 emulator)
+gradle :host:connectedDebugAndroidTest
 ```
 
 The build produces an Android library artifact (AAR), not an APK.

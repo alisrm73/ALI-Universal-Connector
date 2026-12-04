@@ -55,6 +55,9 @@ test("Node bridge exposes open, exchange, and close session operations", async (
       id: message.id, ok: true,
       result: message.operation === "openSession" ? { sessionId: "session-01" } :
         message.operation === "closeSession" ? { closed: true } :
+        message.operation === "storeCredential" ? { stored: true } :
+        message.operation === "retrieveCredential" ? "AQID" :
+        message.operation === "deleteCredential" ? { deleted: true } :
         { jsonrpc: "2.0", id: message.payload.request.id, result: { tools: [] } }
     });
   });
@@ -68,7 +71,12 @@ test("Node bridge exposes open, exchange, and close session operations", async (
   assert.deepEqual(await bridge.closeSession({ serverId: "example.app", sessionId: "session-01" }), {
     closed: true
   });
-  assert.deepEqual(posted.map(item => item.operation), ["openSession", "exchange", "closeSession"]);
+  assert.deepEqual(await bridge.storeCredential("ref-1", "principal-a", "mail", "AQID"), { stored: true });
+  assert.equal(await bridge.retrieveCredential("ref-1", "principal-a", "mail"), "AQID");
+  assert.deepEqual(await bridge.deleteCredential("ref-1", "principal-a", "mail"), { deleted: true });
+  assert.deepEqual(posted.slice(0, 3).map(item => item.operation), ["openSession", "exchange", "closeSession"]);
+  assert.deepEqual(posted.slice(3).map(item => item.operation), ["storeCredential", "retrieveCredential", "deleteCredential"]);
+  assert.equal(posted[3].payload.secretBase64, "AQID");
   bridge.close();
 });
 
@@ -95,7 +103,10 @@ test("React Native dispatcher forwards session operations and rejects unknown op
     closeSession: async (serverId, sessionId) => {
       nativeCalls.push({ method: "closeSession", serverId, sessionId });
       return { closed: true };
-    }
+    },
+    storeCredential: async (...args) => { nativeCalls.push({ method: "storeCredential", args }); return { stored: true }; },
+    retrieveCredential: async (...args) => { nativeCalls.push({ method: "retrieveCredential", args }); return "AQID"; },
+    deleteCredential: async (...args) => { nativeCalls.push({ method: "deleteCredential", args }); return { deleted: true }; }
   };
   const uninstall = installAndroidHostNodeBridge({ nodejs, nativeModule });
   const dispatch = listeners.get("ali-android-host-request");
@@ -110,13 +121,31 @@ test("React Native dispatcher forwards session operations and rejects unknown op
     }
   });
   await dispatch({ id: 5, operation: "closeSession", payload: { serverId: "example.app", sessionId: "session-01" } });
-  await dispatch({ id: 6, operation: "tools/call" });
-
-  assert.equal(sent.length, 6);
-  assert.ok(sent.slice(0, 5).every(item => item.payload.ok === true));
-  assert.equal(sent[5].payload.ok, false);
-  assert.deepEqual(nativeCalls.map(call => call.method), ["openSession", "exchange", "closeSession"]);
+  await dispatch({ id: 6, operation: "storeCredential", payload: { reference: "ref-1", principalId: "principal-a", connectorId: "mail", secretBase64: "AQID" } });
+  await dispatch({ id: 7, operation: "retrieveCredential", payload: { reference: "ref-1", principalId: "principal-a", connectorId: "mail" } });
+  await dispatch({ id: 8, operation: "deleteCredential", payload: { reference: "ref-1", principalId: "principal-a", connectorId: "mail" } });
+  await dispatch({ id: 9, operation: "tools/call" });
+  nativeModule.storeCredential = async () => { throw new Error("secret material must not leak"); };
+  await dispatch({ id: 10, operation: "storeCredential", payload: { reference: "ref-2", principalId: "principal-a", connectorId: "mail", secretBase64: "AQID" } });
+  assert.equal(sent.length, 10);
+  assert.ok(sent.slice(0, 8).every(item => item.payload.ok === true));
+  assert.equal(sent[8].payload.ok, false);
+  assert.equal(sent[9].payload.error, "Android credential operation failed.");
+  assert.deepEqual(nativeCalls.map(call => call.method), ["openSession", "exchange", "closeSession", "storeCredential", "retrieveCredential", "deleteCredential"]);
   assert.equal(nativeCalls[1].request.method, "tools/list");
+  assert.deepEqual(nativeCalls[3].args, ["ref-1", "principal-a", "mail", "AQID"]);
   uninstall();
   assert.equal(listeners.size, 0);
+});
+
+
+test("Node bridge rejects invalid or oversized credential payloads before forwarding", async () => {
+  const channel = new FakeChannel();
+  const bridge = createAndroidHostNodeBridge({ channel });
+  let requests = 0;
+  channel.on("posted", ({ event }) => { if (event === "ali-android-host-request") requests += 1; });
+  await assert.rejects(bridge.storeCredential("ref", "principal", "connector", "not-base64"), /canonical Base64/);
+  await assert.rejects(bridge.storeCredential("ref", "principal", "connector", "A".repeat(1400000)), /canonical Base64/);
+  assert.equal(requests, 0);
+  bridge.close();
 });

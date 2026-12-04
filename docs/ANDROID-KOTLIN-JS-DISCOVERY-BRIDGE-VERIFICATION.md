@@ -36,5 +36,5 @@ Both workflows completed successfully for the merged PR head:
 - This is a library bridge, not a standalone Android application or APK.
 - No physical-device discovery scan or real application-to-application connection was performed by these CI checks.
 - The bridge exposes discovery metadata operations; it does not launch applications, bind arbitrary services, execute MCP tools, grant Android permissions, or perform workspace writes.
-- Node.js runtime compatibility remains unresolved: the documented Node.js Mobile runtime version 18.20.4 is below this connector's Node.js engine requirement (>=20). This merge does not claim that runtime compatibility has been solved.
+- Runtime compatibility status was subsequently updated: Node.js Mobile 24.22.1-0 passed the isolated Android ARM64 JNI smoke test and satisfies `engines.node >=20`. This is experimental smoke compatibility only; see [Android Node.js Mobile Compatibility Decision](ANDROID-NODEJS-MOBILE-COMPATIBILITY.md).
 - No changes were made to the ALI-QX repository.

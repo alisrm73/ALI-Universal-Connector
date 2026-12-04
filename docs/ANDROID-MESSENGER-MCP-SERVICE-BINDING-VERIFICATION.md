@@ -42,7 +42,7 @@ All workflow steps passed:
 - No implicit service binding, arbitrary service scanning, shell, or child-process execution.
 - No APK, standalone host app, or physical-device end-to-end test was built or performed.
 - No changes were made to the ALI-QX repository.
-- Node.js Mobile compatibility with the repository's `engines.node >=20` requirement remains unresolved.
+- Runtime compatibility status was subsequently updated: Node.js Mobile 24.22.1-0 passed the isolated Android ARM64 JNI smoke test and satisfies `engines.node >=20`. This is experimental smoke compatibility only; see [Android Node.js Mobile Compatibility Decision](ANDROID-NODEJS-MOBILE-COMPATIBILITY.md).
 
 ## Result
 

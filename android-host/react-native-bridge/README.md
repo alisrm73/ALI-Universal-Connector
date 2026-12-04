@@ -10,6 +10,7 @@ This optional Android library connects the Kotlin host to JavaScript through a R
 - React Native-side dispatcher: `ali-android-host-react-native.js`
 - Host-supplied session interface: `AndroidMcpSessionHost`
 - Explicit bound-service transport: `AndroidMessengerMcpSessionHost`
+- Android Keystore credential store: `AndroidKeystoreCredentialProvider`
 
 ## Host application integration
 
@@ -22,8 +23,20 @@ The future Android host application must:
 5. Import `installAndroidHostNodeBridge` and install it with the `nodejs-mobile-react-native` instance and `NativeModules.AliUniversalConnectorAndroidHost`.
 6. In the Node runtime, create the client with `createAndroidHostNodeBridge({ channel: require("rn-bridge").channel })`.
 7. Pass the resulting `openSession`, `exchange`, and `closeSession` methods to the universal runtime's `androidHostMcp.host` callbacks.
+8. In Node.js, pass the `createAndroidHostNodeBridge` instance to `createAndroidKeystoreCredentialProvider({ credentialBridge: androidHostBridge })`, then pass the provider to `new CredentialVault({ provider })`.
 
 The existing `UnavailableAndroidMcpSessionHost` remains the default. No session is opened unless the future host app explicitly injects a configured implementation.
+
+## Android Keystore credential bridge
+
+The native module exposes `storeCredential`, `retrieveCredential`, and
+`deleteCredential`; the Node bridge forwards the same operations through the
+React Native channel. All three enforce principal and connector scope. Secrets
+cross the channel as canonical Base64 only, with a 1 MiB maximum; credential
+errors are sanitized. AES-256-GCM ciphertext is stored under `noBackupFilesDir`,
+with its encryption key held by Android Keystore. The JavaScript adapter is
+exported from the package entry point. See
+[Android Keystore Credential Provider](../../docs/ANDROID-KEYSTORE-CREDENTIAL-PROVIDER.md).
 
 ## Declaring an Android Messenger MCP service
 
@@ -84,7 +97,7 @@ Android's service manifest permission checks and Binder identity guidance are do
 - This PR does not add a service implementation to third-party apps; each target app must implement the wire contract and its own caller authorization.
 - No arbitrary service discovery, implicit service binding, shell, or child-process execution is used.
 - No APK, standalone host app, or physical-device end-to-end test is included.
-- Node.js Mobile runtime compatibility with this repository's `engines.node >=20` requirement remains unresolved.
+- Node.js Mobile 24.22.1-0 passed the isolated Android ARM64 JNI smoke test and satisfies `engines.node >=20`. This is experimental smoke compatibility only; see [Android Node.js Mobile Compatibility Decision](../../docs/ANDROID-NODEJS-MOBILE-COMPATIBILITY.md).
 
 
 ## Implementing the provider side in a cooperating app

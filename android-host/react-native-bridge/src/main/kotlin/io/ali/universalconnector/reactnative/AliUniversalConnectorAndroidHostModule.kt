@@ -1,5 +1,6 @@
 package io.ali.universalconnector.reactnative
 
+import android.util.Base64
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -12,15 +13,15 @@ import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.uimanager.ViewManager
 import io.ali.universalconnector.androidhost.AndroidDiscoveryHost
+import io.ali.universalconnector.androidhost.AndroidKeystoreCredentialProvider
 import io.ali.universalconnector.androidhost.AndroidMcpSessionHost
 import io.ali.universalconnector.androidhost.UnavailableAndroidMcpSessionHost
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * React Native bridge for discovery and host-supplied MCP sessions.
- * Session operations are denied unless the host app injects an authorized
- * AndroidMcpSessionHost implementation.
+ * React Native bridge for discovery, host-supplied MCP sessions, and
+ * Android Keystore-backed credentials.
  */
 class AliUniversalConnectorAndroidHostModule(
     reactContext: ReactApplicationContext,
@@ -28,6 +29,7 @@ class AliUniversalConnectorAndroidHostModule(
 ) : ReactContextBaseJavaModule(reactContext) {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val discoveryHost = AndroidDiscoveryHost(reactContext.applicationContext)
+    private val credentialProvider = AndroidKeystoreCredentialProvider(reactContext.applicationContext)
 
     override fun getName(): String = MODULE_NAME
 
@@ -71,6 +73,62 @@ class AliUniversalConnectorAndroidHostModule(
         }
     }
 
+    @ReactMethod
+    fun storeCredential(
+        reference: String,
+        principalId: String,
+        connectorId: String,
+        secretBase64: String,
+        promise: Promise
+    ) {
+        executeCredential(promise) {
+            require(secretBase64.length <= MAX_BASE64_LENGTH) { "Credential payload exceeds the 1 MiB limit." }
+            val secret = Base64.decode(secretBase64, Base64.NO_WRAP)
+            try {
+                require(secret.isNotEmpty() && secret.size <= MAX_SECRET_BYTES) {
+                    "Credential secret must be between 1 byte and 1 MiB."
+                }
+                require(Base64.encodeToString(secret, Base64.NO_WRAP) == secretBase64) {
+                    "Credential payload must use canonical Base64 encoding."
+                }
+                credentialProvider.store(reference, principalId, connectorId, secret)
+                Arguments.createMap().apply { putBoolean("stored", true) }
+            } finally {
+                secret.fill(0)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun retrieveCredential(
+        reference: String,
+        principalId: String,
+        connectorId: String,
+        promise: Promise
+    ) {
+        executeCredential(promise) {
+            val secret = credentialProvider.retrieve(reference, principalId, connectorId)
+            try {
+                secret?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
+            } finally {
+                secret?.fill(0)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun deleteCredential(
+        reference: String,
+        principalId: String,
+        connectorId: String,
+        promise: Promise
+    ) {
+        executeCredential(promise) {
+            credentialProvider.delete(reference, principalId, connectorId)
+            Arguments.createMap().apply { putBoolean("deleted", true) }
+        }
+    }
+
     private fun requireServerId(value: String) {
         require(Regex("^[a-z0-9][a-z0-9._-]{1,127}$").matches(value)) {
             "Invalid Android integration server ID."
@@ -83,7 +141,18 @@ class AliUniversalConnectorAndroidHostModule(
         }
     }
 
-    private fun execute(promise: Promise, operation: () -> Any) {
+    private fun executeCredential(promise: Promise, operation: () -> Any?) {
+        try {
+            worker.execute {
+                try { promise.resolve(operation()) }
+                catch (_: Throwable) { promise.reject("ANDROID_CREDENTIAL_OPERATION_FAILED", "Android credential operation failed.") }
+            }
+        } catch (_: Throwable) {
+            promise.reject("ANDROID_CREDENTIAL_UNAVAILABLE", "Android credential operation is unavailable.")
+        }
+    }
+
+    private fun execute(promise: Promise, operation: () -> Any?) {
         try {
             worker.execute {
                 try {
@@ -110,6 +179,8 @@ class AliUniversalConnectorAndroidHostModule(
 
     companion object {
         const val MODULE_NAME = "AliUniversalConnectorAndroidHost"
+        private const val MAX_SECRET_BYTES = 1024 * 1024
+        private const val MAX_BASE64_LENGTH = ((MAX_SECRET_BYTES + 2) / 3) * 4
     }
 }
 
