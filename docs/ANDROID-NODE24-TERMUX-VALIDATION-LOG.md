@@ -173,3 +173,32 @@ Action taken: read-only diagnosis only. No workflow rerun, build, source edit, o
 
 ### Preparation outcome
 This pass verified the integration contracts and documented the host-app requirements. It did not create an Android app module, alter production runtime code, change either experiment branch, or run an APK build. The next implementation unit is the host-owned deny-by-default trust store and explicit approval interface, followed by injection into the existing native package.
+
+
+## 2026-12-04 — Deny-by-default Android MCP trust store added
+
+### Implementation
+Added `AndroidMcpServiceTrustStore` in the Android host library. It implements the existing `AndroidMcpServiceTargetResolver` contract and persists approvals in app-private SharedPreferences.
+
+The API is deliberately split into separate operations:
+1. `inspectCandidate(serverId, protocol, packageName, serviceClassName)` validates the installed service and reads its current signing-certificate SHA-256 from Android PackageManager. It does not grant trust.
+2. The host application's approval UI must display the integration ID, protocol, package name, service class, and certificate fingerprint, then obtain an explicit user confirmation.
+3. `approve(candidate)` re-inspects the installed service and certificate before persisting the approval. A changed certificate is rejected.
+4. `resolve(serverId, protocol)` returns a target only when a stored approval exists and the currently installed package/service/certificate still match. Missing, malformed, stale, uninstalled, or changed entries fail closed.
+5. `revoke(serverId, protocol)` removes one approval.
+
+### Security properties and limits
+- The trust store starts empty; discovery never writes approvals.
+- Only `mcp` and `ali-qx` protocols and validated integration/package identifiers are accepted.
+- The service must exist, be enabled, and be exported.
+- The signing identity is obtained from PackageManager, not accepted as a caller-supplied fingerprint.
+- The current implementation intentionally supports exactly one current app signer; multi-signer packages are rejected.
+- The host app must call `approve` only from a deliberate confirmation action. The library provides the trust storage and candidate inspection API, not a finished user interface.
+- The trust record contains identity metadata, not credentials. It is stored in app-private SharedPreferences; credential secrets remain in the existing Android Keystore provider.
+- The existing `UnavailableAndroidMcpSessionHost` default is unchanged. The new trust store must still be explicitly injected by the future host app.
+
+### Verification status
+- Source was reviewed after creation.
+- Android 9–12 signer lookup uses the legacy PackageManager overload; Android 13+ uses `PackageInfoFlags`.
+- No Android compile, unit test, instrumentation test, device test, or APK build has yet been run for this new class. Treat compile/runtime validation as pending.
+- No existing production runtime or experiment branch was modified.
