@@ -85,4 +85,4 @@ jobs:
           gradle-version: '8.9'
       - name: Compile Android host app sources only
         working-directory: android-host
-        run: gradle --no-daemon -PincludeAndroidApp=true :app:compileDebugKotlin :app:compileDebugJavaWithJavac
+        run: gradle --no-daemon -PincludeAndroidApp=true :host:assembleDebug :react-native-bridge:assembleDebug :node24-runtime:assembleDebug :app:compileDebugKotlin :app:compileDebugJavaWithJavac
