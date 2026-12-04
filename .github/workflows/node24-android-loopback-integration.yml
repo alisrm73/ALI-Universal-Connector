@@ -1,9 +1,6 @@
 name: Node 24 Android Loopback TCP Integration
 
 on:
-  push:
-    branches:
-      - experiment/android-real-host-two-app-lab
   workflow_dispatch:
 
 permissions:

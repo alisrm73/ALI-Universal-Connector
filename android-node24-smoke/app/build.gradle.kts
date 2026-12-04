@@ -5,6 +5,7 @@ plugins {
 }
 
 react {
+    root = file("../")
     autolinkLibrariesWithApp()
     debuggableVariants = emptyList()
 }
