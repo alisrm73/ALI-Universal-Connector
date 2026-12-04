@@ -57,12 +57,12 @@ socket.on("data", chunk => {
       }
       if (frame.type === "message" && frame.event === "host-event") {
         hostMessage = frame.message?.status ?? null;
-        send("node-ack", { status: hostMessage === "ANDROID_HOST_CONNECTED" ? "NODE24_ACK_OK" : "NODE24_ACK_INVALID" });
+        send("node-ack", { status: hostMessage === "REACT_NATIVE_CONNECTED" ? "NODE24_ACK_OK" : "NODE24_ACK_INVALID" });
         finish({
           tcpConnected: true,
           authenticated: true,
           hostMessage,
-          bidirectionalExchange: hostMessage === "ANDROID_HOST_CONNECTED"
+          bidirectionalExchange: hostMessage === "REACT_NATIVE_CONNECTED"
         });
       }
     }
