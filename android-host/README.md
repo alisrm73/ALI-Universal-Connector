@@ -1,40 +1,39 @@
-# ALI Universal Connector — Android Discovery Host
+# ALI Universal Connector — Android Host Library
 
-This directory contains a standalone Android **library** project. It is not an
-Android application and does not create an APK.
+This directory contains Android **libraries**, not a standalone Android application. Building these modules produces AAR artifacts, not an APK.
 
-## What it provides
+## Discovery
 
-- AndroidDiscoveryHost.listInstalledApplications() returns bounded package
-  metadata compatible with the callback consumed by
-  AndroidPackageDiscoverySource.
-- AndroidDiscoveryHost.inspectIntegrationInterfaces() returns declared
-  interface metadata compatible with
-  DeclaredIntegrationInterfaceDiscoverySource.
-- Both methods use Android PackageManager; they do not launch applications,
-  invoke external commands, connect to services, register connectors, or grant
-  permissions.
+- `AndroidDiscoveryHost.listInstalledApplications()` returns bounded package metadata compatible with `AndroidPackageDiscoverySource`.
+- `AndroidDiscoveryHost.inspectIntegrationInterfaces()` returns declared interface metadata compatible with `DeclaredIntegrationInterfaceDiscoverySource`.
+- Both methods use Android PackageManager; they do not launch applications, invoke external commands, connect to services, register connectors, or grant permissions.
+
+## Android Keystore credential provider
+
+`AndroidKeystoreCredentialProvider` implements the native storage boundary used by the JavaScript `CredentialVault` adapter.
+
+- Generates AES-256 keys in Android Keystore.
+- Encrypts credential bytes with AES-GCM and associated data bound to the opaque reference, namespace, principal, and connector.
+- Stores only ciphertext atomically in the application's `noBackupFilesDir`.
+- Enforces principal/connector scope on retrieval and deletion.
+- Deletes the ciphertext and associated Keystore key together.
+- Does not use plaintext files, preferences, environment variables, or an in-memory fallback.
+
+The React Native bridge exposes `storeCredential`, `retrieveCredential`, and `deleteCredential`. The JavaScript adapter is `createAndroidKeystoreCredentialProvider({ nativeModule })`; pass it to `new CredentialVault({ provider })`. See [Android Keystore Credential Provider](../docs/ANDROID-KEYSTORE-CREDENTIAL-PROVIDER.md).
 
 ## Package visibility
 
-The library deliberately does not request QUERY_ALL_PACKAGES. Its manifest
-queries only:
+The library deliberately does not request `QUERY_ALL_PACKAGES`. Its manifest queries only:
 - applications exposing a launcher activity; and
-- applications declaring the connector discovery service action
-  io.ali.universalconnector.action.DISCOVER_INTEGRATION.
+- applications declaring the connector discovery service action `io.ali.universalconnector.action.DISCOVER_INTEGRATION`.
 
-Android package visibility still applies. Applications outside those visible
-sets are not returned. This is not a claim that every installed package can be
-enumerated.
+Android package visibility still applies. Applications outside those visible sets are not returned. This is not a claim that every installed package can be enumerated.
 
 ## Application integration declaration
 
-An application may expose a discovery service with the action
-io.ali.universalconnector.action.DISCOVER_INTEGRATION. This action is only a
-discovery marker; the host does not start or bind to that service.
+An application may expose a discovery service with the action `io.ali.universalconnector.action.DISCOVER_INTEGRATION`. This action is only a discovery marker; the host does not start or bind to that service.
 
-An application may additionally declare the following application metadata
-entry. The value is a JSON string:
+An application may additionally declare the following application metadata entry. The value is a JSON string:
 
 ```xml
 <meta-data
@@ -42,38 +41,23 @@ entry. The value is a JSON string:
     android:value='[{"id":"reader-api","protocol":"https-json","detail":"Read-only API"}]' />
 ```
 
-Supported protocol identifiers are mcp-stdio, mcp-streamable-http, and
-https-json. Unknown fields, unsupported protocols, duplicate IDs, and
-oversized declarations are rejected.
+Supported protocol identifiers are mcp-stdio, mcp-streamable-http, and https-json. Unknown fields, unsupported protocols, duplicate IDs, and oversized declarations are rejected.
 
-**Trust boundary:** metadata supplied by another application is untrusted.
-The host's trustedInterfacePolicy defaults to denying every declaration.
-Only an explicit host policy can set verified=true; merely declaring a
-protocol never grants a capability. A production policy should bind approval
-to the package identity and interface, and should separately validate the
-actual endpoint/configuration before connection.
+**Trust boundary:** metadata supplied by another application is untrusted. The host's `trustedInterfacePolicy` defaults to denying every declaration. Only an explicit host policy can set `verified=true`; merely declaring a protocol never grants a capability.
 
-## Connecting this library to the Node.js engine
+## Build and verification
 
-The future Android application host must expose these two methods as callbacks
-to the existing Node.js adapters:
-
-- listInstalledApplications →
-  AndroidPackageDiscoverySource({ listInstalledApplications })
-- inspectIntegrationInterfaces →
-  DeclaredIntegrationInterfaceDiscoverySource({ inspectIntegrationInterfaces })
-
-This repository currently has no Android app/bootstrap or JavaScript bridge.
-The library therefore supplies the native discovery implementation and
-callback contract, but does not yet activate a running device integration by
-itself.
-
-## Build and tests
-
-From this directory, with JDK 17, Android SDK platform 35, and Gradle 8.9:
+With JDK 17, Android SDK platform 35, and Gradle 8.9:
 
 ```bash
 gradle :host:testDebugUnitTest :host:assembleDebug
+gradle :react-native-bridge:assembleDebug
 ```
 
-The build produces an Android library artifact (AAR), not an APK.
+The Android Keystore instrumentation tests run on an API 35 emulator:
+
+```bash
+gradle :host:connectedDebugAndroidTest
+```
+
+The project remains a library-only deliverable. A consuming Android application must register the React Native package and provide its own app bootstrap.
