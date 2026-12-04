@@ -150,10 +150,15 @@ class AndroidMcpServiceTrustStore(context: Context) : AndroidMcpServiceTargetRes
 
     private fun currentSignerSha256(packageName: String): String {
         val signatures: Array<Signature> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val info = packageManager.getPackageInfo(
-                packageName,
-                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
-            )
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            }
             val signers = info.signingInfo?.apkContentsSigners
                 ?: throw IllegalArgumentException("Signing certificate information is unavailable.")
             require(signers.size == 1) {
