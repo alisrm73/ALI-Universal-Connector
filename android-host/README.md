@@ -63,10 +63,11 @@ to the existing Node.js adapters:
 - inspectIntegrationInterfaces →
   DeclaredIntegrationInterfaceDiscoverySource({ inspectIntegrationInterfaces })
 
-This repository currently has no Android app/bootstrap or JavaScript bridge.
-The library therefore supplies the native discovery implementation and
-callback contract, but does not yet activate a running device integration by
-itself.
+This repository currently has no standalone Android application or app
+bootstrap. The optional React Native bridge is provided in
+`android-host/react-native-bridge`, but a consuming application must register
+it and supply the runtime bootstrap. The library modules do not activate a
+running device integration by themselves.
 
 ## Android Keystore credential provider
 
