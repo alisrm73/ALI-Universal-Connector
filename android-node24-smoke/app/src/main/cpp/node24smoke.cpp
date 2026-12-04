@@ -21,7 +21,7 @@ std::string to_string(JNIEnv* env, jstring value) {
 
 extern "C"
 JNIEXPORT jint JNICALL
-Java_io_ali_universalconnector_node24smoke_MainActivity_nativeStart(
+Java_io_ali_universalconnector_node24smoke_Node24RuntimeModule_nativeStart(
     JNIEnv* env, jobject, jobjectArray arguments,
     jstring temp_dir, jstring home_dir, jstring working_dir
 ) {
