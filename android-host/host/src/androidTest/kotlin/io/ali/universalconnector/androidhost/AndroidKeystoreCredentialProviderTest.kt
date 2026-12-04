@@ -47,6 +47,7 @@ class AndroidKeystoreCredentialProviderTest {
         val reference = "credential:v1:" + UUID.randomUUID().toString()
 
         provider.store(reference, "principal-a", "mail.connector", byteArrayOf(1, 2, 3))
+        // Deletion must authenticate the same principal and connector scope used to store the secret.
         provider.delete(reference, "principal-a", "mail.connector")
 
         assertNull(provider.retrieve(reference, "principal-a", "mail.connector"))
