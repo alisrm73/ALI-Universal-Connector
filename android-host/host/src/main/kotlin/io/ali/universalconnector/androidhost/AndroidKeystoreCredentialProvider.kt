@@ -127,10 +127,14 @@ class AndroidKeystoreCredentialProvider(
         }
     }
 
-    /** Deletes both ciphertext and its Android Keystore key. */
-    fun delete(reference: String) {
+    /** Deletes only when the caller can authenticate the stored scope. */
+    fun delete(reference: String, principalId: String, connectorId: String) {
         requireText(reference, "reference")
+        requireText(principalId, "principalId")
+        requireText(connectorId, "connectorId")
         synchronized(lock) {
+            val verifiedSecret = retrieve(reference, principalId, connectorId) ?: return
+            verifiedSecret.fill(0)
             atomicFile(reference).delete()
             val keyStore = loadKeyStore()
             val alias = keyAlias(reference)
