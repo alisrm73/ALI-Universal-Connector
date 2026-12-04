@@ -5,6 +5,7 @@ import {
   NativeModules,
   Pressable,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   View
@@ -15,7 +16,8 @@ import { installAndroidHostNodeBridge } from "./react-native-bridge/src/main/js/
 export default function App() {
   const channelRef = useRef(null);
   const [status, setStatus] = useState("stopped");
-  const [counts, setCounts] = useState(null);
+  const [applications, setApplications] = useState([]);
+  const [interfaces, setInterfaces] = useState([]);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -32,10 +34,8 @@ export default function App() {
 
     const onBootstrap = payload => {
       if (payload?.status !== "ready") return;
-      setCounts({
-        applications: Number(payload.installedApplications) || 0,
-        interfaces: Number(payload.declaredInterfaces) || 0
-      });
+      setApplications(Array.isArray(payload.installedApplications) ? payload.installedApplications : []);
+      setInterfaces(Array.isArray(payload.declaredInterfaces) ? payload.declaredInterfaces : []);
       setStatus("ready");
       if (payload.discoveryError) setError(String(payload.discoveryError));
     };
@@ -62,7 +62,8 @@ export default function App() {
   const startRuntime = async () => {
     if (status === "starting" || status === "ready" || status === "connected") return;
     setError("");
-    setCounts(null);
+    setApplications([]);
+    setInterfaces([]);
     setStatus("starting");
     try {
       const endpoint = await NativeModules.AliNode24TcpBridge.startServer();
@@ -87,7 +88,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.brand}>ALI</Text>
         <Text style={styles.title}>موصل علي الشامل</Text>
         <Text style={styles.subtitle}>مركز تشغيل وربط التطبيقات والخدمات</Text>
@@ -102,12 +103,12 @@ export default function App() {
             {status === "error" && "حدث خطأ"}
           </Text>
           {status === "starting" && <ActivityIndicator />}
-          {counts && (
+          {status === "ready" || status === "connected" ? (
             <View style={styles.metrics}>
-              <Text style={styles.metric}>التطبيقات المكتشفة: {counts.applications}</Text>
-              <Text style={styles.metric}>واجهات التكامل المعلنة: {counts.interfaces}</Text>
+              <Text style={styles.metric}>التطبيقات المكتشفة: {applications.length}</Text>
+              <Text style={styles.metric}>التطبيقات التي أعلنت واجهات ربط: {interfaces.length}</Text>
             </View>
-          )}
+          ) : null}
           {!!error && <Text style={styles.error}>{error}</Text>}
         </View>
 
@@ -121,24 +122,66 @@ export default function App() {
           ]}
         >
           <Text style={styles.buttonText}>
-            {running ? "المحرك قيد التشغيل" : "تشغيل المحرك"}
+            {running ? "المحرك قيد التشغيل" : "فحص التطبيقات"}
           </Text>
         </Pressable>
 
+        {(status === "ready" || status === "connected") && (
+          <View style={styles.applicationsSection}>
+            <Text style={styles.sectionHeading}>التطبيقات على الهاتف</Text>
+            {applications.length === 0 ? (
+              <Text style={styles.empty}>لم يعثر Android على تطبيقات ظاهرة للموصل.</Text>
+            ) : applications.map(application => {
+              const declaration = interfaces.find(
+                item => item.applicationId === application.packageName
+              );
+              const declared = Array.isArray(declaration?.interfaces) ? declaration.interfaces : [];
+              return (
+                <View key={application.packageName} style={styles.applicationCard}>
+                  <Text style={styles.applicationName}>
+                    {application.label || application.packageName}
+                  </Text>
+                  <Text style={styles.packageName}>{application.packageName}</Text>
+                  <Text style={styles.applicationState}>
+                    {application.enabled ? "مفعّل" : "معطّل"}
+                    {application.launchable ? " · قابل للتشغيل" : ""}
+                  </Text>
+                  <View style={styles.interfaceDivider} />
+                  <Text style={styles.interfaceHeading}>واجهات الربط المعلنة</Text>
+                  {declared.length === 0 ? (
+                    <Text style={styles.noInterface}>
+                      لم يعلن هذا التطبيق واجهة ربط يستطيع الموصل اكتشافها.
+                    </Text>
+                  ) : declared.map(item => (
+                    <View key={item.id} style={styles.interfaceRow}>
+                      <Text style={styles.interfaceName}>{item.id}</Text>
+                      <Text style={styles.interfaceProtocol}>{item.protocol}</Text>
+                      <Text style={styles.interfaceTrust}>
+                        {item.verified ? "موثّق وفق سياسة المضيف" : "غير موثّق — لا يوجد اتصال"}
+                      </Text>
+                      {!!item.detail && <Text style={styles.interfaceDetail}>{item.detail}</Text>}
+                    </View>
+                  ))}
+                </View>
+              );
+            })}
+          </View>
+        )}
+
         <Text style={styles.notice}>
-          الاتصالات لا تبدأ تلقائياً. مخزن الثقة يعمل بالرفض الافتراضي، ولا تُفتح جلسات MCP دون موافقة صريحة.
+          ظهور التطبيق في القائمة لا يعني أن الاتصال متاح. لا يتم الاتصال إلا عبر واجهة معلنة ومدعومة وبعد الموافقة الصريحة.
         </Text>
         <Text style={styles.pending}>
-          شاشة فحص التكاملات والموافقة وإدارة الإلغاء لم تُربط بواجهة التطبيق بعد.
+          هذه القائمة تعرض الاكتشاف فقط؛ إدارة الموافقات وفتح جلسات الربط لم تُربط بالواجهة بعد.
         </Text>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#101820" },
-  content: { flex: 1, justifyContent: "center", padding: 24 },
+  content: { padding: 24, paddingBottom: 40 },
   brand: { color: "#d7e2ea", fontSize: 18, fontWeight: "800", letterSpacing: 5, textAlign: "center" },
   title: { color: "#ffffff", fontSize: 27, fontWeight: "700", textAlign: "center", marginTop: 10 },
   subtitle: { color: "#a9bac7", fontSize: 14, textAlign: "center", marginTop: 8, marginBottom: 32 },
@@ -151,6 +194,21 @@ const styles = StyleSheet.create({
   button: { backgroundColor: "#d7e2ea", borderRadius: 12, padding: 16, alignItems: "center", marginTop: 20 },
   buttonMuted: { opacity: 0.55 },
   buttonText: { color: "#101820", fontSize: 16, fontWeight: "700" },
+  applicationsSection: { marginTop: 28, gap: 12 },
+  sectionHeading: { color: "#ffffff", fontSize: 19, fontWeight: "700", marginBottom: 4 },
+  empty: { color: "#a9bac7", fontSize: 14, lineHeight: 22 },
+  applicationCard: { backgroundColor: "#1c2a35", borderRadius: 14, padding: 16, gap: 6 },
+  applicationName: { color: "#ffffff", fontSize: 17, fontWeight: "700" },
+  packageName: { color: "#8297a7", fontSize: 11 },
+  applicationState: { color: "#c5d2dc", fontSize: 12 },
+  interfaceDivider: { height: 1, backgroundColor: "#344754", marginTop: 8, marginBottom: 4 },
+  interfaceHeading: { color: "#d7e2ea", fontSize: 13, fontWeight: "700" },
+  noInterface: { color: "#a9bac7", fontSize: 12, lineHeight: 19 },
+  interfaceRow: { backgroundColor: "#263744", borderRadius: 9, padding: 10, marginTop: 6, gap: 4 },
+  interfaceName: { color: "#ffffff", fontSize: 13, fontWeight: "600" },
+  interfaceProtocol: { color: "#b8cbd8", fontSize: 12 },
+  interfaceTrust: { color: "#f0c77a", fontSize: 11 },
+  interfaceDetail: { color: "#a9bac7", fontSize: 11, lineHeight: 17 },
   notice: { color: "#d7e2ea", textAlign: "center", lineHeight: 22, marginTop: 24 },
   pending: { color: "#a9bac7", textAlign: "center", lineHeight: 20, marginTop: 12, fontSize: 12 }
 });
