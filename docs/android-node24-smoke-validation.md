@@ -149,3 +149,65 @@ This confirms that the Termux process dynamically loaded the custom AArch64 JNI 
 The reproducible test project and workflow remain isolated on `experiment/android-nodejs24-libnode`. They do not modify the existing Android host libraries, React Native bridge, or production runtime. The experiment branch had diverged from `main` at the time of this record, so the experimental application and workflow are intentionally not merged into production `main`. This validation record is committed to `main` separately to preserve verified results without promoting prerelease test infrastructure to production.
 
 The Termux scratch directory `$HOME/node24-cmake-test` is separate from the source project. No cleanup or deletion of that directory is included in this validation record.
+
+## 7. Local Android APK build and on-device runtime validation in Termux
+
+**Validation date:** 2026-12-04
+
+After the GitHub Actions APK validation, the user completed a separate local build on the physical ARM64 Android device from the isolated working copy:
+
+```text
+$HOME/ALI-Universal-Connector-node24-smoke/android-node24-smoke
+```
+
+The local build environment and compatibility adjustments were limited to this isolated smoke-test copy:
+
+- Termux native ARM64 environment.
+- Gradle 8.9, kept separate from the already installed Gradle 9.9.2.
+- Java and Kotlin compilation targets aligned to JVM 17.
+- The ARM64 AAPT2 executable supplied through `android.aapt2FromMavenOverride`, with `LD_PRELOAD` removed for the Gradle process.
+- The prebuilt ARM64 JNI library and its packaged native dependencies were used; this local build configuration did not run CMake or rebuild the JNI library.
+
+The successful command was:
+
+```bash
+env -u LD_PRELOAD "$HOME/tools/gradle-8.9/bin/gradle" \
+  --no-daemon --stacktrace \
+  -Pandroid.aapt2FromMavenOverride="$AAPT" \
+  :app:assembleDebug
+```
+
+Observed build result:
+
+```text
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:compileDebugKotlin
+> Task :app:compileDebugJavaWithJavac NO-SOURCE
+> Task :app:mergeDebugNativeLibs UP-TO-DATE
+> Task :app:packageDebug
+> Task :app:assembleDebug
+
+BUILD SUCCESSFUL in 1m 1s
+35 actionable tasks: 9 executed, 26 up-to-date
+```
+
+The resulting APK was verified at:
+
+```text
+$HOME/ALI-Universal-Connector-node24-smoke/android-node24-smoke/app/build/outputs/apk/debug/app-debug.apk
+Size: 115 MB
+```
+
+The user opened the APK with `termux-open`, completed installation through Android's installer, launched the app, and supplied this on-device result from the locally built APK:
+
+```text
+RUN NODE.JS 24 + CONNECTOR MODULE TEST
+
+node::Start exit code: 0
+
+{"version":"v24.22.1","mobile":"24.22.1-0","arch":"arm64","platform":"android","moduleLoaded":true,"moduleExport":"Permission Policy"}
+```
+
+This is a second, independent APK build-and-run path: the earlier APK was built by GitHub Actions, while this APK was assembled locally on the Android device in Termux. The local APK's runtime result confirms that Node.js Mobile 24.22.1 started through JNI on ARM64 Android and that the test app imported the staged `PermissionPolicy` module successfully.
+
+**Scope and limits:** the local build used a prebuilt JNI shared library; it does not prove that the local Gradle build compiled the JNI C++ source. The result still validates only the isolated Node.js + PermissionPolicy smoke test. It does not establish that the full Universal Connector runtime, MCP, React Native bridge, provider discovery, credentials, external service operations, or child-process workflows run inside Android. The experimental app, local build configuration, and workflow remain outside production integration; no experimental project files or workflows were merged into `main`.
