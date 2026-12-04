@@ -1,13 +1,12 @@
 # Secure Credential Vault Contract
 
 ## Purpose
-The credential vault boundary stores and uses connector credentials without placing secret values in manifests, ordinary settings, source control, audit records, or error messages.
+The credential vault stores and uses connector credentials without placing secret values in manifests, ordinary settings, source control, audit records, or error messages.
 
 ## Security model
 - A secure provider is mandatory. There is no plaintext, filesystem, environment-variable, or in-memory production fallback.
-- Providers must declare `securityLevel` as `os-backed` or `encrypted` and implement `store`, `retrieve`, and `delete`.
-- The provider is a trusted security boundary. Its declaration is a configuration assertion, not cryptographic proof; production hosts must select and review a platform-native or independently encrypted provider.
-- An encrypted provider must keep its encryption key outside the vault data store, using an operating-system-protected key or an equivalent protected key-management facility.
+- Providers declare `securityLevel` as `os-backed` or `encrypted` and implement `store`, `retrieve`, and `delete`.
+- The provider is a trusted security boundary. Its declaration is a configuration assertion, not cryptographic proof.
 - If no suitable provider is available, credential operations fail closed. The application must not silently downgrade storage security.
 - Secret material is accepted as non-empty `Uint8Array` bytes. The vault creates a temporary copy for storage and zeroes that copy after the provider call.
 - Credentials are retrieved only through `withCredential`, scoped to the principal and connector. The temporary byte array is zeroed after the callback settles.
@@ -33,8 +32,22 @@ The provider must enforce scope checks itself, protect data at rest, avoid loggi
 
 The callback is trusted code and can copy or retain secret material. Callers must keep it narrow and must never log or persist the bytes.
 
-## Platform support status
-This milestone defines and tests the platform-neutral vault boundary only. It does not claim that an OS-native keychain, Android Keystore, Windows credential store, macOS Keychain, Linux Secret Service, or encrypted-file provider has been implemented. Those providers require separate platform-specific implementations and security tests. No provider is bundled until its key protection, lifecycle, backup, deletion, and failure behavior can be verified.
+## Platform support
+
+### Android
+An Android Keystore provider is now implemented in `android-host/host` and exposed through the React Native Native Module. The JavaScript adapter `createAndroidKeystoreCredentialProvider` is exported from the package entry point and can be passed directly to `CredentialVault`.
+
+The provider:
+- Generates AES-256 keys inside Android Keystore.
+- Encrypts records with AES-GCM and scope-bound associated data.
+- Stores ciphertext atomically in the app's `noBackupFilesDir`.
+- Returns null for missing or out-of-scope credentials.
+- Deletes both the ciphertext record and the associated Keystore key.
+
+See [Android Keystore Credential Provider](ANDROID-KEYSTORE-CREDENTIAL-PROVIDER.md) for the complete implementation and host setup.
+
+### Other platforms
+No Windows credential store, macOS Keychain, Linux Secret Service, or generic encrypted-file provider is bundled. Those providers require separate platform-specific implementations and security tests.
 
 ## Verification scope
-Tests use an isolated in-memory provider as a test double only. It is not a production provider and must never be selected by an application runtime.
+Node.js adapter tests use a mock native module and verify the provider contract integration. Android instrumentation tests exercise the actual Android Keystore API and encrypted record lifecycle on an emulator. These tests do not claim StrongBox hardware backing on every device.
