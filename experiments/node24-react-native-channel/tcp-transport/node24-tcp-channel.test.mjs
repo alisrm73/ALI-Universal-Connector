@@ -13,7 +13,8 @@ async function fakePeer(onFrame) {
       pending += chunk.toString();
       let index;
       while ((index = pending.indexOf("\n")) !== -1) {
-        const line = pending.slice(0, index); pending = pending.slice(index + 1);
+        const line = pending.slice(0, index);
+        pending = pending.slice(index + 1);
         onFrame(JSON.parse(line), socket);
       }
     });
@@ -24,30 +25,30 @@ async function fakePeer(onFrame) {
 }
 
 test("authenticates and routes frames in both directions", async t => {
-  let received;
+  let peerSocket;
+  let receivedResolve;
+  const receivedFrame = new Promise(resolve => { receivedResolve = resolve; });
   const peer = await fakePeer((frame, socket) => {
+    peerSocket = socket;
     if (frame.type === "hello") {
       assert.equal(frame.token, TOKEN);
       socket.write('{"type":"ready"}\n');
-      socket.write('{"type":"message","event":"host-event","message":{"ok":true}}\n');
-    } else received = frame;
+    } else {
+      receivedResolve(frame);
+    }
   });
   t.after(() => peer.server.close());
   const channel = await connectNode24TcpChannel({ port: peer.port, token: TOKEN });
   t.after(() => channel.close());
+
   const incoming = new Promise(resolve => channel.on("host-event", resolve));
-  // The fake peer's first event may arrive before the listener; send a second one.
-  const secondIncoming = new Promise(resolve => channel.on("second-event", resolve));
-  const socket = [...peer.server.getConnections ? [] : []];
-  void socket;
-  // The server emits a fresh event through the connection retained by the peer.
-  const result = await incoming;
-  assert.deepEqual(result, { ok: true });
+  peerSocket.write('{"type":"message","event":"host-event","message":{"ok":true}}\n');
+  assert.deepEqual(await incoming, { ok: true });
+
   channel.post("node-event", { value: 7 });
-  await new Promise(resolve => setTimeout(resolve, 10));
-  assert.equal(received?.event, "node-event");
-  assert.deepEqual(received?.message, { value: 7 });
-  void secondIncoming;
+  const sent = await receivedFrame;
+  assert.equal(sent.event, "node-event");
+  assert.deepEqual(sent.message, { value: 7 });
 });
 
 test("rejects non-loopback hosts, invalid ports and weak tokens", async () => {
@@ -57,7 +58,9 @@ test("rejects non-loopback hosts, invalid ports and weak tokens", async () => {
 });
 
 test("removes listeners and closes cleanly", async t => {
-  const peer = await fakePeer((frame, socket) => { if (frame.type === "hello") socket.write('{"type":"ready"}\n'); });
+  const peer = await fakePeer((frame, socket) => {
+    if (frame.type === "hello") socket.write('{"type":"ready"}\n');
+  });
   t.after(() => peer.server.close());
   const channel = await connectNode24TcpChannel({ port: peer.port, token: TOKEN });
   let calls = 0;
