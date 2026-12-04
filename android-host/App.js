@@ -275,235 +275,370 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.brand}>ALI</Text>
-        <Text style={styles.title}>موصل علي الشامل</Text>
-        <Text style={styles.subtitle}>مركز تشغيل وربط التطبيقات والخدمات</Text>
-
-        <View style={styles.panel}>
-          <Text style={styles.sectionTitle}>حالة المحرك</Text>
-          <Text style={styles.status}>
-            {status === "stopped" && "متوقف"}
-            {status === "starting" && "جارٍ تشغيل Node.js Mobile 24"}
-            {status === "ready" && "المحرك متصل والجسر يعمل"}
-            {status === "connecting" && "جارٍ فتح جلسة اتصال بالتطبيق المحدد"}
-            {status === "connected" && "اتصال MCP نشط"}
-            {status === "error" && "حدث خطأ"}
-          </Text>
-          {(status === "starting" || status === "connecting") && <ActivityIndicator />}
-          {status === "connected" && (
-            <View style={styles.metrics}>
-              {connectedIntegrations.map(item => (
-                <Text key={item.id} style={styles.metric}>متصل: {item.name} ({item.id})</Text>
-              ))}
-              <Pressable onPress={disconnectIntegration} style={styles.trustButton}>
-                <Text style={styles.trustButtonText}>قطع الاتصال</Text>
-              </Pressable>
-            </View>
-          )}
-          {status === "ready" || status === "connected" ? (
-            <View style={styles.metrics}>
-              <Text style={styles.metric}>التطبيقات المكتشفة: {applications.length}</Text>
-              <Text style={styles.metric}>التطبيقات التي أعلنت واجهات ربط: {interfaces.length}</Text>
-            </View>
-          ) : null}
-          {!!error && <Text style={styles.error}>{error}</Text>}
+      <View style={styles.shell}>
+        <View style={styles.sideRail}>
+          <View style={styles.railLogo}><Text style={styles.railLogoText}>AC</Text></View>
+          <View style={styles.railLine} />
+          <View style={[styles.railItem, styles.railItemActive]}><Text style={styles.railIconActive}>⌂</Text></View>
+          <View style={styles.railItem}><Text style={styles.railIcon}>▦</Text></View>
+          <View style={styles.railItem}><Text style={styles.railIcon}>↔</Text></View>
+          <View style={styles.railItem}><Text style={styles.railIcon}>✓</Text></View>
+          <View style={styles.railSpacer} />
+          <View style={styles.railItem}><Text style={styles.railIcon}>⚙</Text></View>
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          disabled={running}
-          onPress={startRuntime}
-          style={({ pressed }) => [
-            styles.button,
-            (running || pressed) && styles.buttonMuted
-          ]}
-        >
-          <Text style={styles.buttonText}>
-            {running ? "المحرك قيد التشغيل" : "فحص التطبيقات"}
-          </Text>
-        </Pressable>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <View style={styles.topBar}>
+            <View style={styles.brandMark}><Text style={styles.brandMarkText}>AC</Text></View>
+            <View style={styles.brandCopy}>
+              <Text style={styles.brand}>ALI CONNECTOR</Text>
+              <Text style={styles.subtitle}>مركز الربط والتحكم</Text>
+            </View>
+            <View style={styles.topBadge}><Text style={styles.topBadgeText}>24</Text></View>
+          </View>
 
-        {(status === "ready" || status === "connected") && (
-          <View style={styles.applicationsSection}>
-            <Text style={styles.sectionHeading}>التطبيقات على الهاتف</Text>
-            {applications.length === 0 ? (
-              <Text style={styles.empty}>لم يعثر Android على تطبيقات ظاهرة للموصل.</Text>
-            ) : applications.map(application => {
-              const declaration = interfaces.find(
-                item => item.applicationId === application.packageName
-              );
-              const declared = Array.isArray(declaration?.interfaces) ? declaration.interfaces : [];
-              return (
-                <View key={application.packageName} style={styles.applicationCard}>
-                  <Text style={styles.applicationName}>
-                    {application.label || application.packageName}
-                  </Text>
-                  <Text style={styles.packageName}>{application.packageName}</Text>
-                  <Text style={styles.applicationState}>
-                    {application.enabled ? "مفعّل" : "معطّل"}
-                    {application.launchable ? " · قابل للتشغيل" : ""}
-                  </Text>
-                  <View style={styles.interfaceDivider} />
-                  <Text style={styles.interfaceHeading}>واجهات الربط المعلنة</Text>
-                  {declared.length === 0 ? (
-                    <Text style={styles.noInterface}>
-                      لم يعلن هذا التطبيق واجهة ربط يستطيع الموصل اكتشافها.
-                    </Text>
-                  ) : declared.map(item => {
-                    const supportedMessenger = item.protocol === "android-messenger-mcp" &&
-                      typeof item.serviceClass === "string" && item.serviceClass.length > 0;
-                    const key = application.packageName + ":" + item.id;
-                    return (
-                      <View key={item.id} style={styles.interfaceRow}>
-                        <Text style={styles.interfaceName}>{item.id}</Text>
-                        <Text style={styles.interfaceProtocol}>{item.protocol}</Text>
-                        <Text style={styles.interfaceTrust}>
-                          {item.verified ? "موثّق وفق سياسة المضيف" : "غير موثّق — لا يوجد اتصال"}
-                        </Text>
-                        {!!item.detail && <Text style={styles.interfaceDetail}>{item.detail}</Text>}
-                        {supportedMessenger && item.verified && (
-                          <Pressable
-                            accessibilityRole="button"
-                            disabled={status === "connecting" || status === "connected"}
-                            onPress={() => connectIntegration(application, item)}
-                            style={styles.trustButton}
-                          >
-                            <Text style={styles.trustButtonText}>
-                              {status === "connected" && connectedIntegrations.some(value => value.id === item.id)
-                                ? "متصل"
-                                : status === "connecting" ? "جارٍ الاتصال..." : "ربط التطبيق"}
-                            </Text>
-                          </Pressable>
-                        )}
-                        {supportedMessenger && (
-                          <Pressable
-                            accessibilityRole="button"
-                            disabled={trustBusy === key || !!trustBusy || status === "connecting" || status === "connected"}
-                            onPress={() => item.verified
-                              ? Alert.alert(
-                                  "إلغاء موافقة الاتصال",
-                                  "سيتم منع هذا الموصل من فتح جلسات جديدة مع الخدمة.",
-                                  [
+          <View style={styles.hero}>
+            <View style={styles.heroAccent} />
+            <Text style={styles.eyebrow}>مساحة التحكم الخاصة بك</Text>
+            <Text style={styles.title}>كل أدواتك، بمكان واحد.</Text>
+            <Text style={styles.heroDescription}>اكتشف التطبيقات والخدمات، وافحص الثقة، ثم اربط ما تسمح به.</Text>
+            <View style={styles.heroBottom}>
+              <View style={styles.statusPill}>
+                <View style={[styles.statusDot, status === "connected" ? styles.dotGreen : status === "error" ? styles.dotRed : styles.dotYellow]} />
+                <Text style={styles.statusPillText}>
+                  {status === "connected" ? "اتصال نشط" : status === "ready" ? "المحرك جاهز" : status === "starting" || status === "connecting" ? "جارٍ العمل" : status === "error" ? "يحتاج مراجعة" : "المحرك متوقف"}
+                </Text>
+              </View>
+              <Text style={styles.heroVersion}>NODE.JS MOBILE 24</Text>
+            </View>
+          </View>
+
+          <View style={styles.sectionHeader}>
+            <View>
+              <Text style={styles.sectionKicker}>OVERVIEW</Text>
+              <Text style={styles.sectionHeading}>نظرة عامة</Text>
+            </View>
+            <View style={styles.sectionMarker} />
+          </View>
+
+          <View style={styles.overviewPanel}>
+            <View style={styles.overviewTop}>
+              <View style={styles.overviewText}>
+                <Text style={styles.cardTitle}>حالة الموصل</Text>
+                <Text style={styles.cardDescription}>مراقبة المحرك والاكتشاف والاتصالات</Text>
+              </View>
+              <View style={styles.overviewIcon}><Text style={styles.overviewIconText}>⌁</Text></View>
+            </View>
+            <View style={styles.metricsRow}>
+              <View style={styles.metricBlock}>
+                <Text style={styles.metricNumber}>{applications.length}</Text>
+                <Text style={styles.metricLabel}>تطبيقات مكتشفة</Text>
+              </View>
+              <View style={styles.metricDivider} />
+              <View style={styles.metricBlock}>
+                <Text style={styles.metricNumber}>{interfaces.length}</Text>
+                <Text style={styles.metricLabel}>واجهات ربط</Text>
+              </View>
+              <View style={styles.metricDivider} />
+              <View style={styles.metricBlock}>
+                <Text style={[styles.metricNumber, styles.metricGreen]}>{connectedIntegrations.length}</Text>
+                <Text style={styles.metricLabel}>اتصالات نشطة</Text>
+              </View>
+            </View>
+            {!!error && <View style={styles.errorBanner}><Text style={styles.error}>{error}</Text></View>}
+            {status === "connected" && (
+              <View style={styles.connectedArea}>
+                {connectedIntegrations.map(item => (
+                  <Text key={item.id} style={styles.connectedText}>● {item.name} ({item.id})</Text>
+                ))}
+                <Pressable onPress={disconnectIntegration} style={styles.dangerButton}>
+                  <Text style={styles.dangerButtonText}>قطع الاتصال</Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            disabled={running}
+            onPress={startRuntime}
+            style={({ pressed }) => [styles.primaryButton, (running || pressed) && styles.buttonMuted]}
+          >
+            {status === "starting" ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonIcon}>⌕</Text>}
+            <Text style={styles.primaryButtonText}>{running ? "المحرك قيد التشغيل" : "ابدأ فحص التطبيقات والخدمات"}</Text>
+            <Text style={styles.primaryButtonArrow}>←</Text>
+          </Pressable>
+
+          <View style={styles.quickStrip}>
+            <View style={[styles.quickItem, styles.quickBlue]}>
+              <Text style={styles.quickNumber}>01</Text>
+              <Text style={styles.quickLabel}>اكتشاف</Text>
+            </View>
+            <View style={[styles.quickItem, styles.quickGreen]}>
+              <Text style={styles.quickNumber}>02</Text>
+              <Text style={styles.quickLabel}>ربط</Text>
+            </View>
+            <View style={[styles.quickItem, styles.quickYellow]}>
+              <Text style={styles.quickNumber}>03</Text>
+              <Text style={styles.quickLabel}>مراجعة الأمان</Text>
+            </View>
+          </View>
+
+          {(status === "ready" || status === "connected") && (
+            <View style={styles.applicationsSection}>
+              <View style={styles.sectionHeader}>
+                <View>
+                  <Text style={styles.sectionKicker}>DISCOVERED APPS</Text>
+                  <Text style={styles.sectionHeading}>التطبيقات على الهاتف</Text>
+                </View>
+                <View style={styles.countBadge}><Text style={styles.countBadgeText}>{applications.length}</Text></View>
+              </View>
+              {applications.length === 0 ? (
+                <View style={styles.emptyPanel}>
+                  <Text style={styles.emptyIcon}>▦</Text>
+                  <Text style={styles.emptyTitle}>لا توجد تطبيقات ظاهرة</Text>
+                  <Text style={styles.empty}>لم يعثر Android على تطبيقات ظاهرة للموصل.</Text>
+                </View>
+              ) : applications.map(application => {
+                const declaration = interfaces.find(item => item.applicationId === application.packageName);
+                const declared = Array.isArray(declaration?.interfaces) ? declaration.interfaces : [];
+                return (
+                  <View key={application.packageName} style={styles.applicationCard}>
+                    <View style={styles.applicationAccent} />
+                    <View style={styles.applicationHeader}>
+                      <View style={styles.applicationGlyph}><Text style={styles.applicationGlyphText}>{(application.label || "A").slice(0, 1).toUpperCase()}</Text></View>
+                      <View style={styles.applicationIdentity}>
+                        <Text style={styles.applicationName}>{application.label || application.packageName}</Text>
+                        <Text style={styles.packageName}>{application.packageName}</Text>
+                      </View>
+                      <View style={[styles.enabledBadge, application.enabled ? styles.enabledOn : styles.enabledOff]}>
+                        <Text style={[styles.enabledBadgeText, application.enabled ? styles.enabledOnText : styles.enabledOffText]}>{application.enabled ? "مفعّل" : "معطّل"}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.applicationState}>{application.launchable ? "قابل للتشغيل" : "لا يملك نشاط تشغيل معلناً"}</Text>
+                    <View style={styles.interfaceDivider} />
+                    <View style={styles.interfaceSectionHead}>
+                      <Text style={styles.interfaceHeading}>واجهات الربط المعلنة</Text>
+                      <Text style={styles.interfaceCount}>{declared.length}</Text>
+                    </View>
+                    {declared.length === 0 ? (
+                      <Text style={styles.noInterface}>لم يعلن هذا التطبيق واجهة ربط يستطيع الموصل اكتشافها.</Text>
+                    ) : declared.map(item => {
+                      const supportedMessenger = item.protocol === "android-messenger-mcp" &&
+                        typeof item.serviceClass === "string" && item.serviceClass.length > 0;
+                      const key = application.packageName + ":" + item.id;
+                      return (
+                        <View key={item.id} style={styles.interfaceRow}>
+                          <View style={styles.interfaceRowTop}>
+                            <Text style={styles.interfaceName}>{item.id}</Text>
+                            <View style={[styles.trustDot, item.verified ? styles.dotGreen : styles.dotRed]} />
+                          </View>
+                          <Text style={styles.interfaceProtocol}>{item.protocol}</Text>
+                          <Text style={styles.interfaceTrust}>{item.verified ? "موثّق وفق سياسة المضيف" : "غير موثّق — لا يوجد اتصال"}</Text>
+                          {!!item.detail && <Text style={styles.interfaceDetail}>{item.detail}</Text>}
+                          {supportedMessenger && item.verified && (
+                            <Pressable accessibilityRole="button" disabled={status === "connecting" || status === "connected"} onPress={() => connectIntegration(application, item)} style={styles.connectButton}>
+                              <Text style={styles.connectButtonText}>{status === "connected" && connectedIntegrations.some(value => value.id === item.id) ? "متصل" : status === "connecting" ? "جارٍ الاتصال..." : "ربط التطبيق"}</Text>
+                            </Pressable>
+                          )}
+                          {supportedMessenger && (
+                            <Pressable
+                              accessibilityRole="button"
+                              disabled={trustBusy === key || !!trustBusy || status === "connecting" || status === "connected"}
+                              onPress={() => item.verified
+                                ? Alert.alert("إلغاء موافقة الاتصال", "سيتم منع هذا الموصل من فتح جلسات جديدة مع الخدمة.", [
                                     { text: "إبقاء الموافقة", style: "cancel" },
                                     { text: "إلغاء الموافقة", style: "destructive", onPress: () => revokeIntegration(item) }
-                                  ]
-                                )
-                              : inspectAndApprove(application, item)}
-                            style={styles.trustButton}
-                          >
-                            <Text style={styles.trustButtonText}>
-                              {trustBusy === key ? "جارٍ التنفيذ..." : item.verified ? "إلغاء الموافقة" : "فحص الخدمة والموافقة"}
-                            </Text>
-                          </Pressable>
-                        )}
-                        {!supportedMessenger && (
-                          <Text style={styles.noInterface}>
-                            هذا البروتوكول لا يملك مسار ربط Android Messenger داخل المضيف الحالي.
-                          </Text>
-                        )}
+                                  ])
+                                : inspectAndApprove(application, item)}
+                              style={styles.secondaryButton}
+                            >
+                              <Text style={styles.secondaryButtonText}>{trustBusy === key ? "جارٍ التنفيذ..." : item.verified ? "إلغاء الموافقة" : "فحص الخدمة والموافقة"}</Text>
+                            </Pressable>
+                          )}
+                          {!supportedMessenger && <Text style={styles.noInterface}>هذا البروتوكول لا يملك مسار ربط Android Messenger داخل المضيف الحالي.</Text>}
+                        </View>
+                      );
+                    })}
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
+          {status === "connected" && (
+            <View style={styles.applicationsSection}>
+              <View style={styles.sectionHeader}>
+                <View>
+                  <Text style={styles.sectionKicker}>AVAILABLE ACTIONS</Text>
+                  <Text style={styles.sectionHeading}>عمليات التطبيق المتصل</Text>
+                </View>
+                <View style={styles.countBadge}><Text style={styles.countBadgeText}>{connectedIntegrations.length}</Text></View>
+              </View>
+              {connectedIntegrations.map(connector => (
+                <View key={connector.id} style={styles.applicationCard}>
+                  <Text style={styles.applicationName}>{connector.name}</Text>
+                  <Text style={styles.packageName}>{connector.id} · الإصدار {connector.version}</Text>
+                  {Object.entries(connector.operations || {}).map(([operation, definition]) => {
+                    const key = connector.id + ":" + operation;
+                    return (
+                      <View key={key} style={styles.operationRow}>
+                        <Text style={styles.interfaceName}>{operation}</Text>
+                        <Text style={styles.interfaceProtocol}>الصلاحية: {definition.access}</Text>
+                        {!!definition.description && <Text style={styles.interfaceDetail}>{definition.description}</Text>}
+                        <TextInput
+                          value={operationInputs[key] ?? "{}"}
+                          onChangeText={value => setOperationInputs(previous => ({ ...previous, [key]: value }))}
+                          multiline autoCapitalize="none" autoCorrect={false}
+                          placeholder="مدخلات العملية بصيغة JSON"
+                          placeholderTextColor="#8297A7"
+                          style={styles.operationInput}
+                        />
+                        <Pressable accessibilityRole="button" disabled={!!operationBusy} onPress={() => invokeOperation(connector, operation)} style={[styles.runButton, !!operationBusy && styles.buttonMuted]}>
+                          <Text style={styles.runButtonText}>{operationBusy === key ? "جارٍ التنفيذ..." : "تنفيذ العملية"}</Text>
+                        </Pressable>
+                        {!!operationResults[key] && <Text selectable style={styles.operationResult}>{operationResults[key]}</Text>}
                       </View>
                     );
                   })}
                 </View>
-              );
-            })}
-          </View>
-        )}
+              ))}
+            </View>
+          )}
 
-        {status === "connected" && (
-          <View style={styles.applicationsSection}>
-            <Text style={styles.sectionHeading}>عمليات التطبيق المتصل</Text>
-            {connectedIntegrations.map(connector => (
-              <View key={connector.id} style={styles.applicationCard}>
-                <Text style={styles.applicationName}>{connector.name}</Text>
-                <Text style={styles.packageName}>{connector.id} · الإصدار {connector.version}</Text>
-                {Object.entries(connector.operations || {}).map(([operation, definition]) => {
-                  const key = connector.id + ":" + operation;
-                  return (
-                    <View key={key} style={styles.operationRow}>
-                      <Text style={styles.interfaceName}>{operation}</Text>
-                      <Text style={styles.interfaceProtocol}>الصلاحية: {definition.access}</Text>
-                      {!!definition.description && (
-                        <Text style={styles.interfaceDetail}>{definition.description}</Text>
-                      )}
-                      <TextInput
-                        value={operationInputs[key] ?? "{}"}
-                        onChangeText={value => setOperationInputs(previous => ({ ...previous, [key]: value }))}
-                        multiline
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        placeholder="مدخلات العملية بصيغة JSON"
-                        placeholderTextColor="#8297a7"
-                        style={styles.operationInput}
-                      />
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={!!operationBusy}
-                        onPress={() => invokeOperation(connector, operation)}
-                        style={[styles.trustButton, !!operationBusy && styles.buttonMuted]}
-                      >
-                        <Text style={styles.trustButtonText}>
-                          {operationBusy === key ? "جارٍ التنفيذ..." : "تنفيذ العملية"}
-                        </Text>
-                      </Pressable>
-                      {!!operationResults[key] && (
-                        <Text selectable style={styles.operationResult}>{operationResults[key]}</Text>
-                      )}
-                    </View>
-                  );
-                })}
-              </View>
-            ))}
+          <View style={styles.securityNote}>
+            <View style={styles.securityMark}><Text style={styles.securityMarkText}>✓</Text></View>
+            <View style={styles.securityCopy}>
+              <Text style={styles.securityTitle}>الأمان أولاً</Text>
+              <Text style={styles.notice}>لا تتم الموافقة تلقائياً. يعرض الموصل هوية الخدمة وبصمة توقيع التطبيق قبل حفظ الثقة.</Text>
+              <Text style={styles.pending}>تُفتح جلسة MCP بعد موافقتك. وكل عملية كتابة أو إدارة تطلب موافقة منفصلة قبل التنفيذ.</Text>
+            </View>
           </View>
-        )}
-
-        <Text style={styles.notice}>
-          لا تتم الموافقة تلقائياً. يعرض الموصل هوية الخدمة وبصمة توقيع التطبيق قبل حفظ الثقة.
-        </Text>
-        <Text style={styles.pending}>
-تُفتح جلسة MCP بعد موافقتك على الخدمة. وكل عملية كتابة أو إدارة تطلب موافقة منفصلة قبل التنفيذ.
-        </Text>
-      </ScrollView>
+          <Text style={styles.footer}>ALI CONNECTOR · PRIVATE CONTROL CENTER</Text>
+        </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#101820" },
-  content: { padding: 24, paddingBottom: 40 },
-  brand: { color: "#d7e2ea", fontSize: 18, fontWeight: "800", letterSpacing: 5, textAlign: "center" },
-  title: { color: "#ffffff", fontSize: 27, fontWeight: "700", textAlign: "center", marginTop: 10 },
-  subtitle: { color: "#a9bac7", fontSize: 14, textAlign: "center", marginTop: 8, marginBottom: 32 },
-  panel: { backgroundColor: "#1c2a35", borderRadius: 16, padding: 20, minHeight: 150 },
-  sectionTitle: { color: "#a9bac7", fontSize: 14, fontWeight: "600" },
-  status: { color: "#ffffff", fontSize: 17, fontWeight: "700", marginTop: 14 },
-  metrics: { marginTop: 16, gap: 8 },
-  metric: { color: "#d7e2ea", fontSize: 14 },
-  error: { color: "#ff9b9b", marginTop: 12, fontSize: 13 },
-  button: { backgroundColor: "#d7e2ea", borderRadius: 12, padding: 16, alignItems: "center", marginTop: 20 },
+  screen: { flex: 1, backgroundColor: "#F3F6FB" },
+  shell: { flex: 1, flexDirection: "row-reverse", backgroundColor: "#F3F6FB" },
+  sideRail: { width: 58, backgroundColor: "#FFFFFF", alignItems: "center", paddingTop: 16, paddingBottom: 18, borderLeftWidth: 1, borderLeftColor: "#E5EBF3" },
+  railLogo: { width: 38, height: 38, borderRadius: 13, backgroundColor: "#EAF2FF", alignItems: "center", justifyContent: "center" },
+  railLogoText: { color: "#2477D4", fontSize: 13, fontWeight: "900" },
+  railLine: { width: 24, height: 1, backgroundColor: "#E7EDF5", marginTop: 18, marginBottom: 18 },
+  railItem: { width: 38, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  railItemActive: { backgroundColor: "#EAF2FF", borderRightWidth: 3, borderRightColor: "#2477D4" },
+  railIcon: { color: "#8A9AAF", fontSize: 19 },
+  railIconActive: { color: "#2477D4", fontSize: 20, fontWeight: "800" },
+  railSpacer: { flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: 17, paddingTop: 16, paddingBottom: 34 },
+  topBar: { flexDirection: "row", alignItems: "center", marginBottom: 20 },
+  brandMark: { width: 44, height: 44, borderRadius: 15, backgroundColor: "#2477D4", alignItems: "center", justifyContent: "center", marginRight: 11 },
+  brandMarkText: { color: "#FFFFFF", fontSize: 15, fontWeight: "900", letterSpacing: 1 },
+  brandCopy: { flex: 1 },
+  brand: { color: "#1C304B", fontSize: 13, fontWeight: "900", letterSpacing: 1.7 },
+  subtitle: { color: "#7A8BA1", fontSize: 12, marginTop: 3, textAlign: "right" },
+  topBadge: { width: 38, height: 38, borderRadius: 13, backgroundColor: "#FFF5D9", alignItems: "center", justifyContent: "center" },
+  topBadgeText: { color: "#A77B18", fontSize: 12, fontWeight: "900" },
+  hero: { backgroundColor: "#EAF2FF", borderRadius: 24, padding: 20, overflow: "hidden", marginBottom: 25, borderWidth: 1, borderColor: "#DCE9FA" },
+  heroAccent: { position: "absolute", right: -34, top: -40, width: 125, height: 125, borderRadius: 63, borderWidth: 20, borderColor: "#D7E7FC" },
+  eyebrow: { color: "#4778B5", fontSize: 10, fontWeight: "800", letterSpacing: 1.2, textAlign: "right" },
+  title: { color: "#183454", fontSize: 23, fontWeight: "900", textAlign: "right", marginTop: 12 },
+  heroDescription: { color: "#647B98", fontSize: 12, lineHeight: 20, textAlign: "right", marginTop: 8, maxWidth: 280, alignSelf: "flex-end" },
+  heroBottom: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginTop: 19 },
+  statusPill: { backgroundColor: "#FFFFFF", borderRadius: 20, paddingHorizontal: 11, paddingVertical: 8, flexDirection: "row-reverse", alignItems: "center", gap: 7 },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  dotGreen: { backgroundColor: "#1AA27A" },
+  dotRed: { backgroundColor: "#D94D4D" },
+  dotYellow: { backgroundColor: "#E3B33F" },
+  statusPillText: { color: "#415A78", fontSize: 11, fontWeight: "700" },
+  heroVersion: { color: "#8299B6", fontSize: 9, fontWeight: "800", letterSpacing: 0.8 },
+  sectionHeader: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  sectionKicker: { color: "#9AA9BA", fontSize: 9, fontWeight: "900", letterSpacing: 1.5, textAlign: "right" },
+  sectionHeading: { color: "#203650", fontSize: 18, fontWeight: "900", textAlign: "right", marginTop: 3 },
+  sectionMarker: { width: 5, height: 34, borderRadius: 3, backgroundColor: "#E3B33F" },
+  overviewPanel: { backgroundColor: "#FFFFFF", borderRadius: 21, padding: 17, borderWidth: 1, borderColor: "#E7EDF4", marginBottom: 13 },
+  overviewTop: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" },
+  overviewText: { flex: 1, alignItems: "flex-end" },
+  cardTitle: { color: "#263B54", fontSize: 15, fontWeight: "800" },
+  cardDescription: { color: "#8A9AAF", fontSize: 11, marginTop: 5, textAlign: "right" },
+  overviewIcon: { width: 43, height: 43, borderRadius: 15, backgroundColor: "#E9F6F1", alignItems: "center", justifyContent: "center", marginLeft: 12 },
+  overviewIconText: { color: "#1AA27A", fontSize: 25, fontWeight: "700" },
+  metricsRow: { flexDirection: "row-reverse", alignItems: "center", marginTop: 18, paddingTop: 14, borderTopWidth: 1, borderTopColor: "#EEF2F6" },
+  metricBlock: { flex: 1, alignItems: "center" },
+  metricNumber: { color: "#2477D4", fontSize: 22, fontWeight: "900" },
+  metricGreen: { color: "#1AA27A" },
+  metricLabel: { color: "#8A99AA", fontSize: 9, marginTop: 4, textAlign: "center" },
+  metricDivider: { width: 1, height: 32, backgroundColor: "#E9EEF4" },
+  errorBanner: { backgroundColor: "#FFF0EF", borderRadius: 12, padding: 10, marginTop: 12 },
+  error: { color: "#C94747", fontSize: 12, lineHeight: 19, textAlign: "right" },
+  connectedArea: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#EEF2F6", gap: 8 },
+  connectedText: { color: "#168362", fontSize: 12, textAlign: "right" },
+  dangerButton: { backgroundColor: "#FFF0EF", padding: 11, borderRadius: 12, alignItems: "center" },
+  dangerButtonText: { color: "#C94747", fontSize: 12, fontWeight: "800" },
+  primaryButton: { minHeight: 55, borderRadius: 16, backgroundColor: "#2477D4", flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", paddingHorizontal: 15, marginBottom: 13, shadowColor: "#2477D4", shadowOpacity: 0.16, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 3 },
   buttonMuted: { opacity: 0.55 },
-  buttonText: { color: "#101820", fontSize: 16, fontWeight: "700" },
-  applicationsSection: { marginTop: 28, gap: 12 },
-  sectionHeading: { color: "#ffffff", fontSize: 19, fontWeight: "700", marginBottom: 4 },
-  empty: { color: "#a9bac7", fontSize: 14, lineHeight: 22 },
-  applicationCard: { backgroundColor: "#1c2a35", borderRadius: 14, padding: 16, gap: 6 },
-  applicationName: { color: "#ffffff", fontSize: 17, fontWeight: "700" },
-  packageName: { color: "#8297a7", fontSize: 11 },
-  applicationState: { color: "#c5d2dc", fontSize: 12 },
-  interfaceDivider: { height: 1, backgroundColor: "#344754", marginTop: 8, marginBottom: 4 },
-  interfaceHeading: { color: "#d7e2ea", fontSize: 13, fontWeight: "700" },
-  noInterface: { color: "#a9bac7", fontSize: 12, lineHeight: 19 },
-  interfaceRow: { backgroundColor: "#263744", borderRadius: 9, padding: 10, marginTop: 6, gap: 4 },
-  interfaceName: { color: "#ffffff", fontSize: 13, fontWeight: "600" },
-  interfaceProtocol: { color: "#b8cbd8", fontSize: 12 },
-  interfaceTrust: { color: "#f0c77a", fontSize: 11 },
-  interfaceDetail: { color: "#a9bac7", fontSize: 11, lineHeight: 17 },
-  trustButton: { backgroundColor: "#d7e2ea", borderRadius: 8, padding: 10, marginTop: 8, alignItems: "center" },
-  trustButtonText: { color: "#101820", fontSize: 12, fontWeight: "700" },
-  operationRow: { backgroundColor: "#263744", borderRadius: 9, padding: 10, marginTop: 8, gap: 6 },
-  operationInput: { minHeight: 72, borderWidth: 1, borderColor: "#526675", borderRadius: 8, padding: 10, color: "#ffffff", textAlignVertical: "top" },
-  operationResult: { color: "#d7e2ea", backgroundColor: "#17232d", borderRadius: 7, padding: 9, fontSize: 11 },
-  notice: { color: "#d7e2ea", textAlign: "center", lineHeight: 22, marginTop: 24 },
-  pending: { color: "#a9bac7", textAlign: "center", lineHeight: 20, marginTop: 12, fontSize: 12 }
+  primaryButtonIcon: { color: "#FFFFFF", fontSize: 22, marginLeft: 9 },
+  primaryButtonText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800", flex: 1, textAlign: "center" },
+  primaryButtonArrow: { color: "#DCEBFF", fontSize: 20, marginRight: 5 },
+  quickStrip: { flexDirection: "row-reverse", gap: 8, marginBottom: 26 },
+  quickItem: { flex: 1, minHeight: 67, borderRadius: 15, paddingHorizontal: 10, paddingVertical: 10, justifyContent: "space-between" },
+  quickBlue: { backgroundColor: "#EAF2FF" },
+  quickGreen: { backgroundColor: "#E8F6F0" },
+  quickYellow: { backgroundColor: "#FFF6DF" },
+  quickNumber: { color: "#8295AB", fontSize: 9, fontWeight: "900" },
+  quickLabel: { color: "#334B66", fontSize: 11, fontWeight: "800", textAlign: "right" },
+  applicationsSection: { marginTop: 2, gap: 12, marginBottom: 22 },
+  countBadge: { minWidth: 31, height: 31, paddingHorizontal: 8, borderRadius: 11, backgroundColor: "#EAF2FF", alignItems: "center", justifyContent: "center" },
+  countBadgeText: { color: "#2477D4", fontSize: 12, fontWeight: "900" },
+  emptyPanel: { backgroundColor: "#FFFFFF", borderRadius: 20, borderWidth: 1, borderColor: "#E7EDF4", padding: 24, alignItems: "center" },
+  emptyIcon: { color: "#E3B33F", fontSize: 28, marginBottom: 8 },
+  emptyTitle: { color: "#304761", fontSize: 14, fontWeight: "800", marginBottom: 5 },
+  empty: { color: "#8A99AA", fontSize: 12, lineHeight: 20, textAlign: "center" },
+  applicationCard: { backgroundColor: "#FFFFFF", borderRadius: 20, padding: 15, borderWidth: 1, borderColor: "#E7EDF4", overflow: "hidden" },
+  applicationAccent: { position: "absolute", right: 0, top: 0, bottom: 0, width: 4, backgroundColor: "#2477D4" },
+  applicationHeader: { flexDirection: "row-reverse", alignItems: "center" },
+  applicationGlyph: { width: 42, height: 42, borderRadius: 14, backgroundColor: "#EAF2FF", alignItems: "center", justifyContent: "center", marginLeft: 10 },
+  applicationGlyphText: { color: "#2477D4", fontSize: 16, fontWeight: "900" },
+  applicationIdentity: { flex: 1, alignItems: "flex-end" },
+  applicationName: { color: "#243A54", fontSize: 15, fontWeight: "800", textAlign: "right" },
+  packageName: { color: "#91A0B1", fontSize: 10, marginTop: 4, textAlign: "right" },
+  enabledBadge: { paddingHorizontal: 9, paddingVertical: 6, borderRadius: 10, marginRight: 7 },
+  enabledOn: { backgroundColor: "#E8F6F0" },
+  enabledOff: { backgroundColor: "#FFF0EF" },
+  enabledBadgeText: { fontSize: 10, fontWeight: "800" },
+  enabledOnText: { color: "#168362" },
+  enabledOffText: { color: "#C94747" },
+  applicationState: { color: "#8494A7", fontSize: 10, textAlign: "right", marginTop: 8 },
+  interfaceDivider: { height: 1, backgroundColor: "#EDF1F5", marginTop: 13, marginBottom: 10 },
+  interfaceSectionHead: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" },
+  interfaceHeading: { color: "#405670", fontSize: 12, fontWeight: "800", textAlign: "right" },
+  interfaceCount: { color: "#2477D4", backgroundColor: "#EAF2FF", overflow: "hidden", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, fontSize: 10, fontWeight: "800" },
+  noInterface: { color: "#8A99AA", fontSize: 11, lineHeight: 18, textAlign: "right", marginTop: 8 },
+  interfaceRow: { backgroundColor: "#F7F9FC", borderRadius: 14, padding: 12, marginTop: 9, gap: 6, borderWidth: 1, borderColor: "#EEF2F6" },
+  interfaceRowTop: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" },
+  interfaceName: { color: "#304761", fontSize: 12, fontWeight: "800" },
+  interfaceProtocol: { color: "#8293A7", fontSize: 10 },
+  interfaceTrust: { color: "#B08527", fontSize: 10, textAlign: "right" },
+  interfaceDetail: { color: "#8494A7", fontSize: 10, lineHeight: 17, textAlign: "right" },
+  trustDot: { width: 7, height: 7, borderRadius: 4 },
+  connectButton: { backgroundColor: "#E8F6F0", borderRadius: 10, padding: 10, marginTop: 5, alignItems: "center" },
+  connectButtonText: { color: "#168362", fontSize: 11, fontWeight: "800" },
+  secondaryButton: { backgroundColor: "#EAF2FF", borderRadius: 10, padding: 10, marginTop: 5, alignItems: "center" },
+  secondaryButtonText: { color: "#246BB8", fontSize: 11, fontWeight: "800" },
+  operationRow: { backgroundColor: "#F7F9FC", borderRadius: 14, padding: 12, marginTop: 9, gap: 7, borderWidth: 1, borderColor: "#EEF2F6" },
+  operationInput: { minHeight: 76, borderWidth: 1, borderColor: "#DCE4ED", borderRadius: 10, padding: 10, color: "#304761", backgroundColor: "#FFFFFF", textAlignVertical: "top", textAlign: "left" },
+  runButton: { backgroundColor: "#2477D4", borderRadius: 10, padding: 11, alignItems: "center" },
+  runButtonText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
+  operationResult: { color: "#405670", backgroundColor: "#EEF3F8", borderRadius: 9, padding: 10, fontSize: 10, lineHeight: 17 },
+  securityNote: { backgroundColor: "#FFF7E5", borderRadius: 18, padding: 15, flexDirection: "row-reverse", alignItems: "flex-start", borderWidth: 1, borderColor: "#F5E8C4" },
+  securityMark: { width: 32, height: 32, borderRadius: 11, backgroundColor: "#E3B33F", alignItems: "center", justifyContent: "center", marginLeft: 10 },
+  securityMarkText: { color: "#FFFFFF", fontSize: 16, fontWeight: "900" },
+  securityCopy: { flex: 1, alignItems: "flex-end" },
+  securityTitle: { color: "#87651C", fontSize: 12, fontWeight: "900", textAlign: "right" },
+  notice: { color: "#8A6D31", textAlign: "right", lineHeight: 19, marginTop: 6, fontSize: 10 },
+  pending: { color: "#9A7B3D", textAlign: "right", lineHeight: 18, marginTop: 5, fontSize: 10 },
+  footer: { color: "#B2BECC", fontSize: 8, fontWeight: "800", letterSpacing: 1.2, textAlign: "center", marginTop: 22 }
 });
