@@ -26,7 +26,7 @@ function createNativeModule() {
 
 test("Android Keystore adapter declares OS-backed security and uses the native module", async () => {
   const nativeModule = createNativeModule();
-  const provider = createAndroidKeystoreCredentialProvider({ nativeModule });
+  const provider = createAndroidKeystoreCredentialProvider({ credentialBridge: nativeModule });
   assert.equal(provider.securityLevel, "os-backed");
 
   const vault = new CredentialVault({ provider });
@@ -52,7 +52,7 @@ test("Android Keystore adapter declares OS-backed security and uses the native m
 });
 
 test("Android Keystore adapter denies missing or out-of-scope credentials", async () => {
-  const provider = createAndroidKeystoreCredentialProvider({ nativeModule: createNativeModule() });
+  const provider = createAndroidKeystoreCredentialProvider({ credentialBridge: createNativeModule() });
   const vault = new CredentialVault({ provider });
   const saved = await vault.store({
     principalId: "user:1", connectorId: "mail.app", name: "token", secret: new Uint8Array([9, 8, 7])
@@ -64,9 +64,18 @@ test("Android Keystore adapter denies missing or out-of-scope credentials", asyn
 });
 
 test("Android Keystore adapter requires all native methods", () => {
-  assert.throws(() => createAndroidKeystoreCredentialProvider(), /native module is required/);
+  assert.throws(() => createAndroidKeystoreCredentialProvider(), /credential bridge is required/);
   assert.throws(
     () => createAndroidKeystoreCredentialProvider({ nativeModule: {} }),
-    /must implement storeCredential/
+    /credential bridge must implement storeCredential/
   );
+});
+
+
+test("Android Keystore adapter rejects secrets larger than 1 MiB", async () => {
+  const provider = createAndroidKeystoreCredentialProvider({ credentialBridge: createNativeModule() });
+  await assert.rejects(provider.store({
+    reference: "ref", scope: { principalId: "p", connectorId: "c" },
+    secret: new Uint8Array(1024 * 1024 + 1)
+  }), /no larger than 1 MiB/);
 });

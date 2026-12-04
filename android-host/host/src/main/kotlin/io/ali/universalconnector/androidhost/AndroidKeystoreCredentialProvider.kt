@@ -41,7 +41,9 @@ class AndroidKeystoreCredentialProvider(
         requireText(reference, "reference")
         requireText(principalId, "principalId")
         requireText(connectorId, "connectorId")
-        require(secret.isNotEmpty()) { "Credential secret must not be empty." }
+        require(secret.isNotEmpty() && secret.size <= MAX_SECRET_BYTES) {
+            "Credential secret must be between 1 byte and 1 MiB."
+        }
 
         synchronized(lock) {
             val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -89,8 +91,10 @@ class AndroidKeystoreCredentialProvider(
         synchronized(lock) {
             val file = atomicFile(reference)
             if (!file.baseFile.exists()) return null
+            require(file.baseFile.length() <= MAX_RECORD_BYTES) { "Credential record exceeds the 1 MiB limit." }
             val record = file.openRead().use { it.readBytes() }
             try {
+                require(record.size <= MAX_RECORD_BYTES) { "Credential record exceeds the 1 MiB limit." }
                 require(record.size > 1 + GCM_IV_LENGTH + GCM_TAG_LENGTH) {
                     "Credential record is invalid."
                 }
@@ -200,6 +204,8 @@ class AndroidKeystoreCredentialProvider(
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_IV_LENGTH = 12
         private const val GCM_TAG_LENGTH = 16
+        private const val MAX_SECRET_BYTES = 1024 * 1024
+        private const val MAX_RECORD_BYTES = MAX_SECRET_BYTES + 1 + 1 + GCM_IV_LENGTH + GCM_TAG_LENGTH
         private const val RECORD_VERSION: Byte = 1
     }
 }

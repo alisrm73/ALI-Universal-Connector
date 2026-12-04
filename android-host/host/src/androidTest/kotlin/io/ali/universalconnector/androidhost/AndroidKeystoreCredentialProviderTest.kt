@@ -47,7 +47,7 @@ class AndroidKeystoreCredentialProviderTest {
         val reference = "credential:v1:" + UUID.randomUUID().toString()
 
         provider.store(reference, "principal-a", "mail.connector", byteArrayOf(1, 2, 3))
-        provider.delete(reference)
+        provider.delete(reference, "principal-a", "mail.connector")
 
         assertNull(provider.retrieve(reference, "principal-a", "mail.connector"))
         val recordDirectory = File(context.noBackupFilesDir, "ali-uc-credentials-$namespace")
@@ -62,6 +62,9 @@ class AndroidKeystoreCredentialProviderTest {
         val provider = AndroidKeystoreCredentialProvider(context, "test-" + UUID.randomUUID().toString())
         org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
             provider.store("ref", "principal", "connector", byteArrayOf())
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            provider.store("large-ref", "principal", "connector", ByteArray(1024 * 1024 + 1))
         }
     }
 }

@@ -23,17 +23,19 @@ The future Android host application must:
 5. Import `installAndroidHostNodeBridge` and install it with the `nodejs-mobile-react-native` instance and `NativeModules.AliUniversalConnectorAndroidHost`.
 6. In the Node runtime, create the client with `createAndroidHostNodeBridge({ channel: require("rn-bridge").channel })`.
 7. Pass the resulting `openSession`, `exchange`, and `closeSession` methods to the universal runtime's `androidHostMcp.host` callbacks.
-8. Create `createAndroidKeystoreCredentialProvider({ nativeModule: NativeModules.AliUniversalConnectorAndroidHost })` and pass it to `new CredentialVault({ provider })`.
+8. In Node.js, pass the `createAndroidHostNodeBridge` instance to `createAndroidKeystoreCredentialProvider({ credentialBridge: androidHostBridge })`, then pass the provider to `new CredentialVault({ provider })`.
 
 The existing `UnavailableAndroidMcpSessionHost` remains the default. No session is opened unless the future host app explicitly injects a configured implementation.
 
 ## Android Keystore credential bridge
 
 The native module exposes `storeCredential`, `retrieveCredential`, and
-`deleteCredential`. All three operations enforce the principal and connector
-scope. AES-256-GCM ciphertext is stored under `noBackupFilesDir`, with its
-encryption key held by Android Keystore. The JavaScript adapter is exported
-from the package entry point. See
+`deleteCredential`; the Node bridge forwards the same operations through the
+React Native channel. All three enforce principal and connector scope. Secrets
+cross the channel as canonical Base64 only, with a 1 MiB maximum; credential
+errors are sanitized. AES-256-GCM ciphertext is stored under `noBackupFilesDir`,
+with its encryption key held by Android Keystore. The JavaScript adapter is
+exported from the package entry point. See
 [Android Keystore Credential Provider](../../docs/ANDROID-KEYSTORE-CREDENTIAL-PROVIDER.md).
 
 ## Declaring an Android Messenger MCP service

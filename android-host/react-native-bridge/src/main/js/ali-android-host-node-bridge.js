@@ -1,6 +1,14 @@
 "use strict";
 
 const MAX_MESSAGE_BYTES = 2 * 1024 * 1024;
+const MAX_CREDENTIAL_BYTES = 1024 * 1024;
+const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+function isCanonicalCredentialBase64(value) {
+  if (typeof value !== "string" || value.length === 0 || value.length > Math.ceil(MAX_CREDENTIAL_BYTES / 3) * 4 || !BASE64_PATTERN.test(value)) return false;
+  const decoded = Buffer.from(value, "base64");
+  try { return decoded.length > 0 && decoded.length <= MAX_CREDENTIAL_BYTES && decoded.toString("base64") === value; }
+  finally { decoded.fill(0); }
+}
 
 /** Node-side client for Android discovery and host-supplied MCP sessions. */
 export function createAndroidHostNodeBridge({
@@ -70,6 +78,16 @@ export function createAndroidHostNodeBridge({
       request("exchange", { serverId, sessionId, request: jsonRpcRequest }),
     closeSession: ({ serverId, sessionId }) =>
       request("closeSession", { serverId, sessionId }),
+    storeCredential(reference, principalId, connectorId, secretBase64) {
+      if (!isCanonicalCredentialBase64(secretBase64)) return Promise.reject(new TypeError("Credential payload must be canonical Base64 within the 1 MiB limit."));
+      return request("storeCredential", { reference, principalId, connectorId, secretBase64 });
+    },
+    retrieveCredential(reference, principalId, connectorId) {
+      return request("retrieveCredential", { reference, principalId, connectorId });
+    },
+    deleteCredential(reference, principalId, connectorId) {
+      return request("deleteCredential", { reference, principalId, connectorId });
+    },
     close() {
       if (closed) return;
       closed = true;

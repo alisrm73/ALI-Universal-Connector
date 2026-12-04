@@ -81,10 +81,13 @@ class AliUniversalConnectorAndroidHostModule(
         secretBase64: String,
         promise: Promise
     ) {
-        execute(promise) {
+        executeCredential(promise) {
+            require(secretBase64.length <= MAX_BASE64_LENGTH) { "Credential payload exceeds the 1 MiB limit." }
             val secret = Base64.decode(secretBase64, Base64.NO_WRAP)
             try {
-                require(secret.isNotEmpty()) { "Credential secret must not be empty." }
+                require(secret.isNotEmpty() && secret.size <= MAX_SECRET_BYTES) {
+                    "Credential secret must be between 1 byte and 1 MiB."
+                }
                 require(Base64.encodeToString(secret, Base64.NO_WRAP) == secretBase64) {
                     "Credential payload must use canonical Base64 encoding."
                 }
@@ -103,7 +106,7 @@ class AliUniversalConnectorAndroidHostModule(
         connectorId: String,
         promise: Promise
     ) {
-        execute(promise) {
+        executeCredential(promise) {
             val secret = credentialProvider.retrieve(reference, principalId, connectorId)
             try {
                 secret?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
@@ -120,7 +123,7 @@ class AliUniversalConnectorAndroidHostModule(
         connectorId: String,
         promise: Promise
     ) {
-        execute(promise) {
+        executeCredential(promise) {
             credentialProvider.delete(reference, principalId, connectorId)
             Arguments.createMap().apply { putBoolean("deleted", true) }
         }
@@ -135,6 +138,17 @@ class AliUniversalConnectorAndroidHostModule(
     private fun requireSessionId(value: String) {
         require(Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$").matches(value)) {
             "Invalid Android MCP session ID."
+        }
+    }
+
+    private fun executeCredential(promise: Promise, operation: () -> Any?) {
+        try {
+            worker.execute {
+                try { promise.resolve(operation()) }
+                catch (_: Throwable) { promise.reject("ANDROID_CREDENTIAL_OPERATION_FAILED", "Android credential operation failed.") }
+            }
+        } catch (_: Throwable) {
+            promise.reject("ANDROID_CREDENTIAL_UNAVAILABLE", "Android credential operation is unavailable.")
         }
     }
 
@@ -165,6 +179,8 @@ class AliUniversalConnectorAndroidHostModule(
 
     companion object {
         const val MODULE_NAME = "AliUniversalConnectorAndroidHost"
+        private const val MAX_SECRET_BYTES = 1024 * 1024
+        private const val MAX_BASE64_LENGTH = ((MAX_SECRET_BYTES + 2) / 3) * 4
     }
 }
 

@@ -9,8 +9,8 @@
 - React Native methods on `AliUniversalConnectorAndroidHost`:
   - `storeCredential(reference, principalId, connectorId, secretBase64)`
   - `retrieveCredential(reference, principalId, connectorId)`
-  - `deleteCredential(reference)`
-- `createAndroidKeystoreCredentialProvider({ nativeModule })` in `src/providers/android-keystore-provider.js`.
+  - `deleteCredential(reference, principalId, connectorId)`
+- `createAndroidKeystoreCredentialProvider({ credentialBridge })` in `src/providers/android-keystore-provider.js`.
 - Exported from `src/index.js` and accepted by the existing `CredentialVault`.
 
 ## Cryptographic and storage design
@@ -26,25 +26,25 @@
 
 ## Host setup
 
-Register `AliUniversalConnectorAndroidHostPackage` in the host app's React Native package list. Then create the provider with the module instance and pass it to the vault:
+Register `AliUniversalConnectorAndroidHostPackage` and install `installAndroidHostNodeBridge` with the Node.js Mobile React Native channel and `NativeModules.AliUniversalConnectorAndroidHost`. In the Node.js runtime, create the Node bridge and pass it to the vault:
 
 ```js
 import {
   CredentialVault,
   createAndroidKeystoreCredentialProvider
 } from "ali-universal-connector";
+import { createAndroidHostNodeBridge } from "../android-host/react-native-bridge/src/main/js/ali-android-host-node-bridge.js";
 
-const provider = createAndroidKeystoreCredentialProvider({
-  nativeModule: NativeModules.AliUniversalConnectorAndroidHost
-});
+const androidHostBridge = createAndroidHostNodeBridge({ channel: require("rn-bridge").channel });
+const provider = createAndroidKeystoreCredentialProvider({ credentialBridge: androidHostBridge });
 const credentialVault = new CredentialVault({ provider });
 ```
 
-The host must not replace the provider with an in-memory or plaintext fallback if the native module is unavailable. Construction fails when the native module or required methods are absent.
+The host must not replace the provider with an in-memory or plaintext fallback if the native module or bridge is unavailable. Construction fails when the credential bridge methods are absent. Credential bytes cross the Node/React Native boundary as canonical Base64 and are limited to 1 MiB.
 
 ## Test coverage
 
-The Node.js adapter tests exercise the provider contract and its interaction with `CredentialVault` using a mock native module. Android instrumentation tests exercise the actual Android Keystore implementation on an emulator: encryption/persistence, fresh-provider retrieval, scope rejection, deletion, and invalid input.
+The Node.js adapter tests exercise the provider contract and its interaction with `CredentialVault` using a mock credential bridge. Node bridge tests also verify forwarding of all three operations and the message-size limit. Android instrumentation tests exercise the actual Android Keystore implementation on an emulator: encryption/persistence, fresh-provider retrieval, scope rejection, deletion, and invalid input.
 
 The emulator test validates the Android Keystore API and encrypted record lifecycle on that emulator. Hardware-backed StrongBox availability is not assumed or claimed; Android Keystore may use a device's available secure implementation.
 

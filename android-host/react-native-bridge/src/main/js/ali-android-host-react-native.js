@@ -13,7 +13,8 @@ export function installAndroidHostNodeBridge({ nodejs, nativeModule }) {
   }
   const requiredMethods = [
     "listInstalledApplications", "inspectIntegrationInterfaces",
-    "openSession", "exchange", "closeSession"
+    "openSession", "exchange", "closeSession",
+    "storeCredential", "retrieveCredential", "deleteCredential"
   ];
   if (!nativeModule || requiredMethods.some(name => typeof nativeModule[name] !== "function")) {
     throw new TypeError("AliUniversalConnectorAndroidHost native module is incomplete.");
@@ -46,6 +47,16 @@ export function installAndroidHostNodeBridge({ nodejs, nativeModule }) {
         case "closeSession":
           result = await nativeModule.closeSession(payload.serverId, payload.sessionId);
           break;
+        case "storeCredential":
+          if (typeof payload.secretBase64 !== "string") throw new Error("Invalid credential payload.");
+          result = await nativeModule.storeCredential(payload.reference, payload.principalId, payload.connectorId, payload.secretBase64);
+          break;
+        case "retrieveCredential":
+          result = await nativeModule.retrieveCredential(payload.reference, payload.principalId, payload.connectorId);
+          break;
+        case "deleteCredential":
+          result = await nativeModule.deleteCredential(payload.reference, payload.principalId, payload.connectorId);
+          break;
         default:
           throw new Error("Unsupported Android host operation.");
       }
@@ -54,7 +65,8 @@ export function installAndroidHostNodeBridge({ nodejs, nativeModule }) {
       nodejs.channel.post("ali-android-host-response", {
         id: message.id,
         ok: false,
-        error: error instanceof Error ? error.message : "Android host operation failed."
+        error: message.operation.endsWith("Credential") ? "Android credential operation failed." :
+          error instanceof Error ? error.message : "Android host operation failed."
       });
     }
   };
