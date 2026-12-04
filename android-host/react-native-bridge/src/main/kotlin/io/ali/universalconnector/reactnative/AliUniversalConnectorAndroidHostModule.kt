@@ -114,9 +114,14 @@ class AliUniversalConnectorAndroidHostModule(
     }
 
     @ReactMethod
-    fun deleteCredential(reference: String, promise: Promise) {
+    fun deleteCredential(
+        reference: String,
+        principalId: String,
+        connectorId: String,
+        promise: Promise
+    ) {
         execute(promise) {
-            credentialProvider.delete(reference)
+            credentialProvider.delete(reference, principalId, connectorId)
             Arguments.createMap().apply { putBoolean("deleted", true) }
         }
     }
