@@ -48,8 +48,6 @@ Not performed:
 - No APK build or signing.
 - No installation on a physical Android device.
 - No real Messenger IPC test.
-- No approval UI or end-user integration management.
-- No automatic connector activation.
 - No proof that the Node.js Mobile prerelease is production-ready.
 
 Node.js Mobile 24.22.1-0 remains pinned as an evaluation prerelease and the
