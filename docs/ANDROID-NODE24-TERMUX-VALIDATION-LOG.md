@@ -202,3 +202,39 @@ The API is deliberately split into separate operations:
 - Android 9–12 signer lookup uses the legacy PackageManager overload; Android 13+ uses `PackageInfoFlags`.
 - No Android compile, unit test, instrumentation test, device test, or APK build has yet been run for this new class. Treat compile/runtime validation as pending.
 - No existing production runtime or experiment branch was modified.
+
+
+## 2026-12-04 — Kotlin signer variance fix and CI verification
+
+### Source correction
+Commit: `8b8d8c4c77bd7d0b2e72aff8c536f670a02e3f79` — `Fix Kotlin signer array variance in Android MCP trust store`.
+
+In `android-host/host/src/main/kotlin/io/ali/universalconnector/androidhost/AndroidMcpServiceTrustStore.kt`, the signer collection was changed from an invariant array declaration to `List<Signature>`, and the PackageManager signer arrays are converted to lists before the single-signer validation. This resolves the Kotlin array variance/type mismatch while retaining the existing one-current-signer policy.
+
+### Android Discovery Host workflow
+Workflow run [Android Discovery Host #174](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47422309747), on commit `8b8d8c4c77bd7d0b2e72aff8c536f670a02e3f79`:
+- Overall result: **SUCCESS**.
+- Android host unit tests: passed.
+- Android host library compilation: passed.
+- React Native Android bridge library compilation: passed.
+- Android Keystore instrumentation tests ran on the Android emulator: **3 tests completed successfully**.
+- The Gradle instrumentation task reported `BUILD SUCCESSFUL`.
+
+### Connector Tests workflow
+Workflow run [Connector Tests #451](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47422309450), on the same commit:
+- Overall result: **SUCCESS**.
+- Node.js unit test suite: passed.
+- Live GitHub read-only integration: passed.
+
+### Updated verification status
+- Kotlin signer variance correction: VERIFIED by successful Android Kotlin compilation.
+- Android host unit tests: PASSED.
+- Android host library compilation: PASSED.
+- React Native Android bridge library compilation: PASSED.
+- Android Keystore emulator instrumentation: PASSED (3 tests completed).
+- Connector test workflow and read-only GitHub integration: PASSED.
+- Full Android application integration with embedded Node.js Mobile 24: NOT YET VERIFIED.
+- Production React Native ↔ Node.js Mobile bridge wiring and real Messenger MCP session: NOT YET VERIFIED.
+- APK build: NOT STARTED.
+
+These workflows validate the Android libraries and their tests; they do not establish that a standalone Android application or integrated connector APK has been assembled.
