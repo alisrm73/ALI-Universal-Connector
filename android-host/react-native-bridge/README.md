@@ -1,4 +1,4 @@
-# Android Kotlin ↔ JavaScript Discovery, MCP Session, and Credential Bridge
+# Android Kotlin ↔ JavaScript Discovery and MCP Session Bridge
 
 This optional Android library connects the Kotlin host to JavaScript through a React Native Native Module and the Node.js Mobile React Native message channel.
 
@@ -10,7 +10,7 @@ This optional Android library connects the Kotlin host to JavaScript through a R
 - React Native-side dispatcher: `ali-android-host-react-native.js`
 - Host-supplied session interface: `AndroidMcpSessionHost`
 - Explicit bound-service transport: `AndroidMessengerMcpSessionHost`
-- Android Keystore-backed credential store: `AndroidKeystoreCredentialProvider`
+- Android Keystore credential store: `AndroidKeystoreCredentialProvider`
 
 ## Host application integration
 
@@ -23,18 +23,18 @@ The future Android host application must:
 5. Import `installAndroidHostNodeBridge` and install it with the `nodejs-mobile-react-native` instance and `NativeModules.AliUniversalConnectorAndroidHost`.
 6. In the Node runtime, create the client with `createAndroidHostNodeBridge({ channel: require("rn-bridge").channel })`.
 7. Pass the resulting `openSession`, `exchange`, and `closeSession` methods to the universal runtime's `androidHostMcp.host` callbacks.
-8. Construct the credential provider with `createAndroidKeystoreCredentialProvider({ nativeModule: NativeModules.AliUniversalConnectorAndroidHost })` and pass it to `new CredentialVault({ provider })`.
+8. Create `createAndroidKeystoreCredentialProvider({ nativeModule: NativeModules.AliUniversalConnectorAndroidHost })` and pass it to `new CredentialVault({ provider })`.
 
-The existing `UnavailableAndroidMcpSessionHost` remains the default. No MCP session is opened unless the future host app explicitly injects a configured implementation.
+The existing `UnavailableAndroidMcpSessionHost` remains the default. No session is opened unless the future host app explicitly injects a configured implementation.
 
-## Credential bridge methods
+## Android Keystore credential bridge
 
-The native module exposes:
-- `storeCredential(reference, principalId, connectorId, secretBase64)`
-- `retrieveCredential(reference, principalId, connectorId)`
-- `deleteCredential(reference, principalId, connectorId)`
-
-The native implementation uses AES-256-GCM with a key generated in Android Keystore. Ciphertext is atomically stored under `noBackupFilesDir`; scope is authenticated for both retrieval and deletion. The JavaScript adapter is exported from the package entry point. See [Android Keystore Credential Provider](../../docs/ANDROID-KEYSTORE-CREDENTIAL-PROVIDER.md).
+The native module exposes `storeCredential`, `retrieveCredential`, and
+`deleteCredential`. All three operations enforce the principal and connector
+scope. AES-256-GCM ciphertext is stored under `noBackupFilesDir`, with its
+encryption key held by Android Keystore. The JavaScript adapter is exported
+from the package entry point. See
+[Android Keystore Credential Provider](../../docs/ANDROID-KEYSTORE-CREDENTIAL-PROVIDER.md).
 
 ## Declaring an Android Messenger MCP service
 
@@ -62,25 +62,115 @@ The host discovery result reports `serviceClass` and keeps `verified=false` unle
 The client binds with an explicit `ComponentName(packageName, serviceClassName)`. It verifies that the service exists, is enabled and exported, and that the installed package matches the SHA-256 signing-certificate pin supplied by host trust configuration.
 
 Each request is a cross-process `Message`:
+
 - `what = 1`
 - `replyTo = client Messenger`
 - Bundle keys: `requestId`, `action` (`open`, `exchange`, `close`), `serverId`, optional `protocol`, optional `sessionId`, and `payloadJson`.
 
-The service replies to `replyTo` with `what = 2`, the same request ID, an `ok` flag, and a JSON payload or error. JSON payloads are limited to 2 MiB and the default timeout is 15 seconds.
+The service replies to `replyTo` with:
+
+- `what = 2`
+- Bundle keys: same `requestId`, `ok`, `payloadJson` on success, or `error` on failure.
+
+For `open`, the JSON payload includes `protocol`; the response must contain a valid `sessionId`. For `exchange`, the payload is a JSON-RPC 2.0 request and the response must be a JSON-RPC 2.0 object. `close` ends that session.
+
+Limits: 2 MiB per JSON payload and a configurable timeout (15 seconds by default).
 
 ## Security requirements for the service provider
 
 An exported service is a privileged IPC boundary. The service provider must:
-- Verify the calling app identity on every incoming Binder/Messenger request using the framework-provided sender UID and the caller's signing certificate.
+
+- Verify the calling app identity on every incoming Binder/Messenger request using the framework-provided sender UID and the caller's signing certificate; do not trust package names passed in Bundle fields.
 - Require explicit user authorization for the connector and apply that authorization to each exposed operation.
 - Enforce read/write/admin policy inside the service, not only in the connector.
 - Validate message action, request ID, JSON size, JSON-RPC version, session ownership, and every requested operation.
 - Prefer a signature-level manifest permission when both apps share a signing certificate. For independently signed apps, use mutual certificate pinning and app-side consent.
+- Never expose a service with unrestricted access to sensitive app data or write operations.
+
+Android's service manifest permission checks and Binder identity guidance are documented in the Android security documentation.
 
 ## Scope and limitations
 
-- The connector-side explicit Messenger binding implementation is present in the Android host library.
-- Each target app must implement the wire contract and its own caller authorization.
+- The connector-side explicit Messenger binding implementation is now present in the Android host library.
+- This PR does not add a service implementation to third-party apps; each target app must implement the wire contract and its own caller authorization.
 - No arbitrary service discovery, implicit service binding, shell, or child-process execution is used.
-- This remains a library integration, not a standalone host application or APK.
-- Node.js Mobile 24.22.1-0 passed the isolated Android ARM64 JNI smoke test and satisfies `engines.node >=20`; this prerelease result does not prove that the complete connector runtime is integrated. See [Android Node.js Mobile Compatibility Decision](../../docs/ANDROID-NODEJS-MOBILE-COMPATIBILITY.md).
+- No APK, standalone host app, or physical-device end-to-end test is included.
+- Node.js Mobile 24.22.1-0 passed the isolated Android ARM64 JNI smoke test and satisfies `engines.node >=20`. This is experimental smoke compatibility only; see [Android Node.js Mobile Compatibility Decision](../../docs/ANDROID-NODEJS-MOBILE-COMPATIBILITY.md).
+
+
+## Implementing the provider side in a cooperating app
+
+The library now includes `AliUniversalConnectorMcpService`, an abstract Android `Service` base class implementing the Messenger request/reply envelope and session ownership checks. A cooperating app can depend on the Android host library and subclass it:
+
+```kotlin
+class MyConnectorService : AliUniversalConnectorMcpService() {
+    override fun isTrustedConnector(callingUid: Int): Boolean {
+        // Resolve packages from the OS-provided UID, then verify the expected
+        // connector signing certificate using this app's own pinned policy.
+        val packages = packageManager.getPackagesForUid(callingUid) ?: return false
+        return packages.any { packageName ->
+            packageManager.hasSigningCertificate(
+                packageName,
+                trustedConnectorCertificateSha256,
+                PackageManager.CERT_INPUT_SHA256
+            )
+        }
+    }
+
+    override fun isOperationAuthorized(
+        callingUid: Int,
+        serverId: String,
+        action: String,
+        payload: JSONObject
+    ): Boolean {
+        // Check the user's current consent and the operation's access tier.
+        return consentStore.isConnectorEnabled(callingUid, serverId) &&
+            permissionPolicy.allows(callingUid, serverId, action, payload)
+    }
+
+    override fun onOpenMcpSession(
+        callingUid: Int,
+        serverId: String,
+        protocol: String,
+        payload: JSONObject
+    ): String = mcpEngine.openSession(callingUid, protocol)
+
+    override fun onExchangeMcpSession(
+        callingUid: Int,
+        serverId: String,
+        sessionId: String,
+        request: JSONObject
+    ): JSONObject = mcpEngine.exchange(callingUid, sessionId, request)
+
+    override fun onCloseMcpSession(
+        callingUid: Int,
+        serverId: String,
+        sessionId: String
+    ) {
+        mcpEngine.closeSession(callingUid, sessionId)
+    }
+}
+```
+
+The example is illustrative: `trustedConnectorCertificateSha256`, `consentStore`, `permissionPolicy`, and `mcpEngine` are owned by the target application and must be implemented there. The target must not trust a package name supplied in the incoming Bundle; it derives package identity from `Message.sendingUid`.
+
+Declare the concrete service in the target application's manifest:
+
+```xml
+<service
+    android:name=".MyConnectorService"
+    android:exported="true">
+    <intent-filter>
+        <action android:name="io.ali.universalconnector.action.DISCOVER_INTEGRATION" />
+    </intent-filter>
+</service>
+```
+
+Also add the application metadata declaration shown above, with the exact fully qualified service class. If both apps share a signing certificate, prefer a signature-level manifest permission as an additional OS-enforced boundary. For independently signed apps, keep the target-side caller certificate pin and user consent checks mandatory.
+
+The base class:
+- Requires a valid Messenger sender UID and checks the target app's caller-trust callback on every message.
+- Calls the target app's authorization callback for every open, exchange, and close request.
+- Validates message/action/protocol identifiers, JSON-RPC 2.0 requests and response IDs, and the 2 MiB payload limit.
+- Binds each session to the actual caller UID and connector integration ID; cross-caller and cross-integration session use is rejected.
+- Keeps sessions in memory; the target app must tolerate process death and reconnect by opening a new session.
