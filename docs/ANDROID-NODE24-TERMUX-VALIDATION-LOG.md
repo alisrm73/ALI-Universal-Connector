@@ -64,3 +64,31 @@ Record the full summary and investigate any failure before proceeding to native/
 - Full JavaScript test suite: NOT YET RUN in this working copy.
 - Real Android application integration: NOT YET VERIFIED.
 - APK build: NOT STARTED.
+
+## 2026-12-04 — Complete JavaScript test suite
+
+Command: `npm test`
+
+Reported result from the Termux-home working copy:
+- Tests: 172
+- Passed: 172
+- Failed: 0
+- Cancelled: 0
+- Skipped: 0
+- Todo: 0
+- Duration: approximately 10.08 seconds
+
+The reported suite output includes successful coverage for discovery of remote MCP and HTTP API providers through one manager, and a real local MCP STDIO child-process invocation.
+
+### What this result proves
+The complete JavaScript test suite passed in the reported Termux environment using Node.js v24.22.3.
+
+### What this result does not prove
+This is JavaScript test-suite evidence. It does not by itself prove Node.js Mobile embedded in the Android app, a live React Native/native bridge, production Android Messenger IPC, or a built APK.
+
+## Updated status
+- Focused Android Host MCP Universal Runtime test: PASSED (1/1).
+- Complete JavaScript test suite: PASSED (172/172).
+- Copied Git metadata completeness: NOT VERIFIED; original copy emitted a permission error.
+- Real Android application integration: NOT YET VERIFIED.
+- APK build: NOT STARTED.
