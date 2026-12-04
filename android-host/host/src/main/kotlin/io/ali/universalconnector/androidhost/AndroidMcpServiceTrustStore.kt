@@ -149,7 +149,7 @@ class AndroidMcpServiceTrustStore(context: Context) : AndroidMcpServiceTargetRes
         }
 
     private fun currentSignerSha256(packageName: String): String {
-        val signatures: Array<Signature> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val signatures: List<Signature> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 packageManager.getPackageInfo(
                     packageName,
@@ -164,11 +164,11 @@ class AndroidMcpServiceTrustStore(context: Context) : AndroidMcpServiceTargetRes
             require(signers.size == 1) {
                 "Android MCP approval currently requires exactly one current app signer."
             }
-            signers
+            signers.toList()
         } else {
             @Suppress("DEPRECATION")
             val info = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
-            info.signatures.orEmpty().also {
+            info.signatures.orEmpty().toList().also {
                 require(it.size == 1) {
                     "Android MCP approval currently requires exactly one app signer."
                 }
