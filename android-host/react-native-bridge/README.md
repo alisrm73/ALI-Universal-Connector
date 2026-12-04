@@ -176,3 +176,25 @@ The base class:
 - Validates message/action/protocol identifiers, JSON-RPC 2.0 requests and response IDs, and the 2 MiB payload limit.
 - Binds each session to the actual caller UID and connector integration ID; cross-caller and cross-integration session use is rejected.
 - Keeps sessions in memory; the target app must tolerate process death and reconnect by opening a new session.
+
+
+## Host-owned MCP trust and approval API
+
+The host app can use the deny-by-default trust store with the existing Messenger session host:
+
+```kotlin
+val trustStore = AndroidMcpServiceTrustStore(applicationContext)
+val sessionHost = AndroidMessengerMcpSessionHost(applicationContext, trustStore)
+val connectorPackage = AliUniversalConnectorAndroidHostPackage(sessionHost)
+```
+
+The app's own approval screen must:
+1. Call `trustStore.inspectCandidate(serverId, protocol, packageName, serviceClassName)` after the user selects a discovered integration.
+2. Display the returned integration ID, protocol, package name, service class, and SHA-256 signing-certificate fingerprint.
+3. Explain that approval permits this connector to open MCP sessions with that exact service identity.
+4. Call `trustStore.approve(candidate)` only after a separate, deliberate user confirmation.
+5. Offer revocation through `trustStore.revoke(serverId, protocol)`.
+
+Inspection is not approval. Discovery metadata must never call `approve` automatically. If the package is updated with a different signing identity, the stored approval stops resolving and the user must inspect and approve the new identity again.
+
+The trust store does not implement a visual approval screen or decide which MCP operations are allowed inside the remote application. The target service must continue enforcing its own caller-certificate trust, consent, and per-operation authorization. The future host application should disable Android backup for trust state so user approvals are not silently restored onto another installation.
