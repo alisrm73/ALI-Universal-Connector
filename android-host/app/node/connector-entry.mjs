@@ -31,18 +31,53 @@ channel.post("ali-runtime-bootstrap-status", {
 });
 
 let runtime = null;
+const pendingApprovals = new Map();
+
+channel.on("ali-runtime-approval-response", response => {
+  if (!response || typeof response.requestId !== "string") return;
+  const resolve = pendingApprovals.get(response.requestId);
+  if (!resolve) return;
+  pendingApprovals.delete(response.requestId);
+  resolve(response.approved === true);
+});
+
+function requestOperationApproval(details) {
+  return new Promise(resolve => {
+    const requestId = details.requestId;
+    if (typeof requestId !== "string" || pendingApprovals.has(requestId)) {
+      resolve(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      pendingApprovals.delete(requestId);
+      resolve(false);
+    }, 60_000);
+    pendingApprovals.set(requestId, approved => {
+      clearTimeout(timer);
+      resolve(approved === true);
+    });
+    try {
+      channel.post("ali-runtime-approval-request", details);
+    } catch {
+      clearTimeout(timer);
+      pendingApprovals.delete(requestId);
+      resolve(false);
+    }
+  });
+}
+
 channel.on("ali-runtime-start", async payload => {
   try {
     if (runtime) throw new Error("The Android connector runtime is already active.");
-    if (!Array.isArray(payload?.servers) || payload.servers.length < 1) {
-      throw new TypeError("At least one explicitly configured Android MCP server is required.");
+    if (!Array.isArray(payload?.servers) || payload.servers.length !== 1) {
+      throw new TypeError("Select exactly one explicitly approved Android MCP integration.");
     }
     runtime = createUniversalConnectorRuntime({
       androidHostMcp: {
         host: androidHost,
         servers: payload.servers
       },
-      requestApproval: async () => false
+      requestApproval: requestOperationApproval
     });
     const discovered = await runtime.discover();
     channel.post("ali-runtime-status", { status: "discovered", connectors: discovered });
@@ -62,6 +97,10 @@ channel.on("ali-runtime-stop", async () => {
   if (runtime) {
     await runtime.close();
     runtime = null;
+  }
+  for (const [requestId, resolve] of pendingApprovals) {
+    resolve(false);
+    pendingApprovals.delete(requestId);
   }
   channel.post("ali-runtime-status", { status: "stopped" });
 });
