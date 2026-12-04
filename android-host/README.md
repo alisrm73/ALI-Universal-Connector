@@ -26,7 +26,7 @@ pinned Node.js Mobile ARM64 runtime:
 \`\`\`bash
 npm install
 bash node24-runtime/scripts/fetch-libnode-arm64.sh
-gradle -PincludeAndroidApp=true :app:compileDebugKotlin :app:compileDebugJavaWithJavac
+gradle -PincludeAndroidApp=true :host:assembleDebug :react-native-bridge:assembleDebug :node24-runtime:assembleDebug :app:compileDebugKotlin :app:compileDebugJavaWithJavac
 \`\`\`
 
 The command above compiles app source code only. It does not build an APK.
