@@ -17,16 +17,19 @@ import io.ali.universalconnector.node24runtime.Node24RuntimePackage
 import io.ali.universalconnector.reactnative.AliUniversalConnectorAndroidHostPackage
 
 class MainApplication : Application(), ReactApplication {
+    private val androidTrustStore by lazy {
+        AndroidMcpServiceTrustStore(this)
+    }
+
     private val androidSessionHost by lazy {
-        val trustStore = AndroidMcpServiceTrustStore(this)
-        AndroidMessengerMcpSessionHost(this, trustStore)
+        AndroidMessengerMcpSessionHost(this, androidTrustStore)
     }
 
     override val reactNativeHost: ReactNativeHost =
         object : DefaultReactNativeHost(this) {
             override fun getPackages(): List<ReactPackage> = listOf(
                 MainReactPackage(),
-                AliUniversalConnectorAndroidHostPackage(androidSessionHost),
+                AliUniversalConnectorAndroidHostPackage(androidSessionHost, androidTrustStore),
                 Node24RuntimePackage()
             )
 
