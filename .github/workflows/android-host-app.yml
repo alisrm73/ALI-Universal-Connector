@@ -42,7 +42,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-host-app-compile-\${{ github.ref }}
+  group: android-host-app-compile-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
