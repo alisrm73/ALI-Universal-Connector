@@ -17,10 +17,10 @@ val buildNodeRuntimeBundle by tasks.registering(Exec::class) {
     workingDir = rootProject.projectDir
     commandLine("npm", "run", "build:node-runtime")
     inputs.files(
-        fileTree("../src") { include("**/*.js") },
-        fileTree("react-native-bridge/src/main/js") { include("**/*.js") },
-        fileTree("node24-runtime/src/main/assets") { include("**/*.mjs") },
-        fileTree("app/node") { include("**/*.mjs") }
+        fileTree("../../src") { include("**/*.js") },
+        fileTree("../react-native-bridge/src/main/js") { include("**/*.js") },
+        fileTree("../node24-runtime/src/main/assets") { include("**/*.mjs") },
+        fileTree("node") { include("**/*.mjs") }
     )
     outputs.file(file("src/main/assets/connector-entry.mjs"))
 }
