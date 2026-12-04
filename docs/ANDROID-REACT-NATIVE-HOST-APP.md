@@ -60,3 +60,18 @@ The dedicated workflow installs the React Native and Node runtime dependencies,
 verifies the pinned ARM64 libnode archive, and compiles the app's Kotlin/Java
 sources. It deliberately does not invoke \`assembleDebug\` or
 \`assembleRelease\`, and does not produce an APK.
+
+
+## First CI attempt
+
+The dedicated compile workflow was triggered, but GitHub did not assign a
+runner to the job: the job reported \`runner_id = 0\` and an empty steps list.
+The run therefore ended before dependency installation or compilation began.
+This is not evidence of a source compilation failure; app compilation remains
+unverified until a runner is available.
+
+Run: https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47431832517
+
+The workflow was adjusted to compile the host, React Native bridge, and Node 24
+AARs before compiling the app's Kotlin/Java sources. It still does not invoke
+an APK-producing task.
