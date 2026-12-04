@@ -63,7 +63,8 @@ test("universal runtime composes Android Host MCP with discovery, permission che
 
     const discovery = await runtime.discover("android.host.mcp");
     assert.equal(discovery.discovered, 1);
-    assert.deepEqual(discovery.registered, ["android.fixture"]);
+    assert.equal(discovery.registered.length, 1);
+    assert.equal(discovery.registered[0].id, "android.fixture");
 
     const principalId = "test:android-host-runtime";
     await assert.rejects(
