@@ -238,3 +238,23 @@ Workflow run [Connector Tests #451](https://github.com/alisrm73/ALI-Universal-Co
 - APK build: NOT STARTED.
 
 These workflows validate the Android libraries and their tests; they do not establish that a standalone Android application or integrated connector APK has been assembled.
+
+
+## 2026-12-05 — Android Messenger MCP protocol normalization
+
+### Change
+- Kept the discovered service declaration protocol `android-messenger-mcp` unchanged in package metadata and discovery results.
+- Added an internal protocol boundary mapping: `android-messenger-mcp` → `mcp`; existing `mcp` and `ali-qx` values remain unchanged.
+- The trust store normalizes before validation, persistence, lookup, and revocation, so an approval is keyed consistently as MCP and discovery metadata is not rewritten.
+- `AndroidMessengerMcpSessionHost` resolves the trusted target and sends the canonical `mcp` protocol over the Messenger session contract.
+- Added unit coverage for alias normalization, existing protocol preservation, and rejection of unsupported protocols. Existing parser coverage continues to assert that the declared `android-messenger-mcp` protocol remains discovery metadata.
+
+### Security boundary
+- The mapping does not create or grant trust. The trust store remains empty by default, and session opening still requires an explicitly approved package/service/signing-certificate target.
+- The original Android service declaration and service component are unchanged.
+
+### Verification status
+- Source changes and test additions committed to `feat/android-node24-runtime-foundation`.
+- Android/Connector CI verification: pending.
+- Real device Messenger IPC and end-to-end app path: not yet verified.
+- APK build: not started.
