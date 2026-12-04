@@ -1,0 +1,6 @@
+node_modules/
+.gradle/
+**/build/
+**/.cxx/
+node24-runtime/libnode/
+app/src/main/assets/connector-entry.mjs

@@ -1,93 +1,49 @@
-# ALI Universal Connector — Android Discovery Host
+# ALI Universal Connector — Android Host
 
-This directory contains a standalone Android **library** project. It is not an
-Android application and does not create an APK.
+This directory contains the Android host libraries and an optional React Native
+application shell.
 
-## What it provides
+## Library modules
 
-- AndroidDiscoveryHost.listInstalledApplications() returns bounded package
-  metadata compatible with the callback consumed by
-  AndroidPackageDiscoverySource.
-- AndroidDiscoveryHost.inspectIntegrationInterfaces() returns declared
-  interface metadata compatible with
-  DeclaredIntegrationInterfaceDiscoverySource.
-- Both methods use Android PackageManager; they do not launch applications,
-  invoke external commands, connect to services, register connectors, or grant
-  permissions.
+- \`host\`: Android package discovery, Android Keystore credentials, MCP trust
+  store, and the explicit Messenger session host.
+- \`react-native-bridge\`: React Native native modules and the Node/RN bridge.
+- \`node24-runtime\`: optional Node.js Mobile 24 JNI runtime library. It is
+  excluded from the default build because the pinned upstream mobile release
+  is an evaluation prerelease and its ARM64 native binary is staged separately.
 
-## Package visibility
+The default build remains a library build and does not create an APK.
 
-The library deliberately does not request QUERY_ALL_PACKAGES. Its manifest
-queries only:
-- applications exposing a launcher activity; and
-- applications declaring the connector discovery service action
-  io.ali.universalconnector.action.DISCOVER_INTEGRATION.
+## Optional React Native Android application
 
-Android package visibility still applies. Applications outside those visible
-sets are not returned. This is not a claim that every installed package can be
-enumerated.
+The application shell is in \`app/\`. It registers the Android Host and Node 24
+packages, injects the deny-by-default trust store into the Messenger session
+host, and starts the Node runtime only after a user action.
 
-## Application integration declaration
+From this directory, install the React Native dependencies and stage the
+pinned Node.js Mobile ARM64 runtime:
 
-An application may expose a discovery service with the action
-io.ali.universalconnector.action.DISCOVER_INTEGRATION. This action is only a
-discovery marker; the host does not start or bind to that service.
+\`\`\`bash
+npm install
+bash node24-runtime/scripts/fetch-libnode-arm64.sh
+gradle -PincludeAndroidApp=true :app:compileDebugKotlin :app:compileDebugJavaWithJavac
+\`\`\`
 
-An application may additionally declare the following application metadata
-entry. The value is a JSON string:
+The command above compiles app source code only. It does not build an APK.
+The optional app module is included only when
+\`-PincludeAndroidApp=true\` is supplied.
 
-```xml
-<meta-data
-    android:name="io.ali.universalconnector.interfaces"
-    android:value='[{"id":"reader-api","protocol":"https-json","detail":"Read-only API"}]' />
-```
+## Security and current limitations
 
-Supported protocol identifiers are mcp-stdio, mcp-streamable-http, and
-https-json. Unknown fields, unsupported protocols, duplicate IDs, and
-oversized declarations are rejected.
+- The app manifest sets \`android:allowBackup="false"\`.
+- Android MCP trust is deny-by-default; discovery metadata never grants trust.
+- The Node runtime approval callback currently denies every request.
+- The app shell does not yet expose trust candidate inspection, approval, or
+  revocation in its UI. No external MCP service can be approved through this
+  initial shell.
+- Node.js Mobile 24.22.1-0 is an evaluation prerelease, limited here to
+  \`arm64-v8a\`.
+- No APK build, device installation, or real-device end-to-end MCP test is
+  included in this stage.
 
-**Trust boundary:** metadata supplied by another application is untrusted.
-The host's trustedInterfacePolicy defaults to denying every declaration.
-Only an explicit host policy can set verified=true; merely declaring a
-protocol never grants a capability. A production policy should bind approval
-to the package identity and interface, and should separately validate the
-actual endpoint/configuration before connection.
-
-## Connecting this library to the Node.js engine
-
-The future Android application host must expose these two methods as callbacks
-to the existing Node.js adapters:
-
-- listInstalledApplications →
-  AndroidPackageDiscoverySource({ listInstalledApplications })
-- inspectIntegrationInterfaces →
-  DeclaredIntegrationInterfaceDiscoverySource({ inspectIntegrationInterfaces })
-
-This repository currently has no standalone Android application or app
-bootstrap. The optional React Native bridge is provided in
-`android-host/react-native-bridge`, but a consuming application must register
-it and supply the runtime bootstrap. The library modules do not activate a
-running device integration by themselves.
-
-## Android Keystore credential provider
-
-The library includes `AndroidKeystoreCredentialProvider`. It generates AES-256
-keys in Android Keystore, encrypts records with AES-GCM, binds authentication
-to the opaque reference/principal/connector scope, and stores ciphertext
-atomically under the host application's `noBackupFilesDir`. Retrieval and
-deletion both enforce the matching principal and connector. The React Native
-bridge exposes the operations to the JavaScript
-`createAndroidKeystoreCredentialProvider` adapter. See
-[Android Keystore Credential Provider](../docs/ANDROID-KEYSTORE-CREDENTIAL-PROVIDER.md).
-
-## Build and tests
-
-From this directory, with JDK 17, Android SDK platform 35, and Gradle 8.9:
-
-```bash
-gradle :host:testDebugUnitTest :host:assembleDebug
-# Android Keystore instrumentation tests (API 35 emulator)
-gradle :host:connectedDebugAndroidTest
-```
-
-The build produces an Android library artifact (AAR), not an APK.
+See [Android React Native Host App Foundation](../docs/ANDROID-REACT-NATIVE-HOST-APP.md).

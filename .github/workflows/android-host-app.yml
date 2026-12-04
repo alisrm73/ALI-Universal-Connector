@@ -1,0 +1,88 @@
+name: Android React Native Host App Compile Check
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+    paths:
+      - 'android-host/app/**'
+      - 'android-host/App.js'
+      - 'android-host/index.js'
+      - 'android-host/app.json'
+      - 'android-host/package.json'
+      - 'android-host/scripts/**'
+      - 'android-host/settings.gradle.kts'
+      - 'android-host/build.gradle.kts'
+      - 'android-host/gradle.properties'
+      - 'android-host/node24-runtime/**'
+      - 'android-host/react-native-bridge/**'
+      - 'src/runtime/**'
+      - '.github/workflows/android-host-app.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'android-host/app/**'
+      - 'android-host/App.js'
+      - 'android-host/index.js'
+      - 'android-host/app.json'
+      - 'android-host/package.json'
+      - 'android-host/scripts/**'
+      - 'android-host/settings.gradle.kts'
+      - 'android-host/build.gradle.kts'
+      - 'android-host/gradle.properties'
+      - 'android-host/node24-runtime/**'
+      - 'android-host/react-native-bridge/**'
+      - 'src/runtime/**'
+      - '.github/workflows/android-host-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-host-app-compile-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  compile-host-app:
+    name: Compile Android host app sources without building an APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install React Native and runtime dependencies
+        working-directory: android-host
+        run: npm install --no-audit --no-fund
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK, NDK, and CMake
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+      - name: Verify and stage pinned Node.js Mobile ARM64 runtime
+        run: bash android-host/node24-runtime/scripts/fetch-libnode-arm64.sh
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Compile Android host app sources only
+        working-directory: android-host
+        run: gradle --no-daemon -PincludeAndroidApp=true :app:compileDebugKotlin :app:compileDebugJavaWithJavac
