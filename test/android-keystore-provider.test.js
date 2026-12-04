@@ -40,7 +40,10 @@ test("Android Keystore adapter declares OS-backed security and uses the native m
   }, async secret => assert.deepEqual([...secret], [...input]));
 
   assert.equal(nativeModule.records.has(saved.reference), true);
-  await nativeModule.deleteCredential(saved.reference, "user:2", "mail.app");
+  await provider.delete({
+    reference: saved.reference,
+    scope: { principalId: "user:2", connectorId: "mail.app" }
+  });
   assert.equal(nativeModule.records.has(saved.reference), true);
   await vault.delete({
     reference: saved.reference, principalId: "user:1", connectorId: "mail.app"
