@@ -119,9 +119,11 @@ The host UI now:
 Operation approval requests from the existing runtime are routed to a
 confirmation dialog in the host UI and expire as denied after 60 seconds.
 The existing permission policy still denies operations that have not been
-granted. The current screen does not yet expose tool invocation or per-tool
-permission-grant controls, so this change establishes service trust and session
-connection, not an end-to-end tool execution UI.
+granted. The host UI now lists the discovered operations, accepts JSON input, and sends
+an explicit operation request. The runtime grants the selected operation only
+for that invocation, then revokes that temporary policy grant. Write/admin
+operations additionally require a separate confirmation dialog; denial or a
+60-second timeout rejects the operation.
 
 Only existing project components, APIs, and dependencies are used. No new
 technology, library, protocol, or application was added.
@@ -129,3 +131,17 @@ technology, library, protocol, or application was added.
 No Android build, APK generation, workflow run, or physical-device Messenger
 IPC test was performed for these changes. Compilation and real service
 connection remain unverified.
+
+
+The connected-service screen also displays each discovered MCP operation and
+its declared access level. The user can submit JSON object input for an
+operation. A temporary permission-policy grant is created only for that
+specific invocation and revoked in a `finally` block. Write/admin operations
+must additionally pass the host UI confirmation callback; read operations
+still require the user to press the operation button. Results and errors are
+returned to the same operation row.
+
+This provides the existing Android Messenger MCP path with a user-facing
+service approval, session connection, operation request, and per-operation
+approval flow. It remains unverified until the existing compile-only build and
+a real target service test succeed.
