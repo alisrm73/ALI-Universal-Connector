@@ -31,11 +31,12 @@ unchanged.
 
 - The app injects the trust store into the Messenger session host.
 - No discovered service is approved automatically.
-- The Node-side runtime approval callback returns `false`.
+- The Android trust store is injected into both discovery and session handling.
+- Trust inspection, approval, and revocation are exposed to the host UI.
 - The runtime only attempts MCP discovery if it receives an explicit
-  `ali-runtime-start` message containing configured server definitions.
-- The current UI does not yet expose trust candidate inspection, approval, or
-  revocation. No real integration can be approved from this initial shell.
+  `ali-runtime-start` message for one selected, trusted integration.
+- Tool invocation remains subject to the existing connector permission policy
+  and a separate user approval callback. No operation is silently authorized.
 
 ## Validation boundary
 
@@ -96,3 +97,35 @@ application, or expose trust-store approval/revocation controls. The existing
 Node runtime still has a deny-all approval callback, and the MCP start event
 still requires explicit server configuration. No build, APK generation,
 workflow run, or physical-device test was performed for this UI change.
+
+
+## Android integration trust and session connection — 2026-12-05
+
+The existing Android trust store is now shared by the React Native native
+module, discovery host, and Messenger session host.
+
+The host UI now:
+- Inspects a selected `android-messenger-mcp` service through the existing
+  trust store and displays its package, service class, protocol, and current
+  signing-certificate SHA-256.
+- Saves trust only after the user presses the explicit approval action.
+- Shows the trust state returned by the existing discovery host.
+- Allows revoking the stored trust decision.
+- Offers a connection action only for a declared Messenger MCP service whose
+  trust state is verified.
+- Starts the existing Android-host MCP transport with the selected service ID.
+- Displays the connection result and allows closing the session.
+
+Operation approval requests from the existing runtime are routed to a
+confirmation dialog in the host UI and expire as denied after 60 seconds.
+The existing permission policy still denies operations that have not been
+granted. The current screen does not yet expose tool invocation or per-tool
+permission-grant controls, so this change establishes service trust and session
+connection, not an end-to-end tool execution UI.
+
+Only existing project components, APIs, and dependencies are used. No new
+technology, library, protocol, or application was added.
+
+No Android build, APK generation, workflow run, or physical-device Messenger
+IPC test was performed for these changes. Compilation and real service
+connection remain unverified.
