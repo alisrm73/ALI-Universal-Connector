@@ -42,8 +42,8 @@ export function createAndroidKeystoreCredentialProvider({ nativeModule } = {}) {
       return new Uint8Array(Buffer.from(encoded, "base64"));
     },
 
-    async delete({ reference }) {
-      await nativeModule.deleteCredential(reference);
+    async delete({ reference, scope }) {
+      await nativeModule.deleteCredential(reference, scope.principalId, scope.connectorId);
     }
   });
 }
