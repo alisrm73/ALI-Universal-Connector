@@ -79,8 +79,11 @@ channel.on("ali-runtime-start", async payload => {
       },
       requestApproval: requestOperationApproval
     });
-    const discovered = await runtime.discover();
-    channel.post("ali-runtime-status", { status: "discovered", connectors: discovered });
+    await runtime.discover();
+    channel.post("ali-runtime-status", {
+      status: "discovered",
+      connectors: runtime.connectorRegistry.list()
+    });
   } catch (error) {
     channel.post("ali-runtime-status", {
       status: "error",
@@ -90,6 +93,59 @@ channel.on("ali-runtime-start", async payload => {
       await runtime.close().catch(() => {});
       runtime = null;
     }
+  }
+});
+
+channel.on("ali-runtime-invoke", async request => {
+  const requestId = request?.requestId;
+  try {
+    if (!runtime) throw new Error("No Android connector session is active.");
+    if (typeof requestId !== "string" || typeof request?.connectorId !== "string" ||
+        typeof request?.operation !== "string" || typeof request?.inputJson !== "string") {
+      throw new TypeError("Invalid Android connector operation request.");
+    }
+    if (Buffer.byteLength(request.inputJson, "utf8") > 256 * 1024) {
+      throw new RangeError("Operation input exceeds the 256 KiB limit.");
+    }
+    const input = JSON.parse(request.inputJson);
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      throw new TypeError("Operation input must be a JSON object.");
+    }
+    const manifest = runtime.connectorRegistry.get(request.connectorId);
+    if (!manifest || !Object.hasOwn(manifest.operations, request.operation)) {
+      throw new Error("The requested operation is not declared by this connector.");
+    }
+
+    runtime.policy.grant({
+      principalId: "user:default",
+      connectorId: request.connectorId,
+      operations: [request.operation]
+    });
+    try {
+      const result = await runtime.connectorManager.invoke(
+        request.connectorId,
+        request.operation,
+        input,
+        { principalId: "user:default" }
+      );
+      channel.post("ali-runtime-operation-result", {
+        requestId,
+        ok: true,
+        result
+      });
+    } finally {
+      runtime.policy.revoke({
+        principalId: "user:default",
+        connectorId: request.connectorId,
+        operations: [request.operation]
+      });
+    }
+  } catch (error) {
+    channel.post("ali-runtime-operation-result", {
+      requestId,
+      ok: false,
+      error: error instanceof Error ? error.message : "Android connector operation failed."
+    });
   }
 });
 
