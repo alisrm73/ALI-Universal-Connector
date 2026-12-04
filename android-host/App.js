@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View
 } from "react-native";
 import { createNode24ReactNativeAdapter } from "./react-native-bridge/src/main/js/ali-node24-react-native-adapter.js";
@@ -16,12 +17,16 @@ import { installAndroidHostNodeBridge } from "./react-native-bridge/src/main/js/
 
 export default function App() {
   const channelRef = useRef(null);
+  const pendingOperationsRef = useRef(new Map());
   const [status, setStatus] = useState("stopped");
   const [applications, setApplications] = useState([]);
   const [interfaces, setInterfaces] = useState([]);
   const [error, setError] = useState("");
   const [trustBusy, setTrustBusy] = useState("");
   const [connectedIntegrations, setConnectedIntegrations] = useState([]);
+  const [operationInputs, setOperationInputs] = useState({});
+  const [operationResults, setOperationResults] = useState({});
+  const [operationBusy, setOperationBusy] = useState("");
 
   useEffect(() => {
     const channel = createNode24ReactNativeAdapter({
@@ -54,6 +59,19 @@ export default function App() {
         setStatus("ready");
       }
     };
+    const onOperationResult = payload => {
+      if (!payload || typeof payload.requestId !== "string") return;
+      const key = pendingOperationsRef.current.get(payload.requestId);
+      if (!key) return;
+      pendingOperationsRef.current.delete(payload.requestId);
+      setOperationBusy("");
+      setOperationResults(previous => ({
+        ...previous,
+        [key]: payload.ok === true
+          ? JSON.stringify(payload.result, null, 2)
+          : "خطأ: " + String(payload.error || "فشل تنفيذ العملية.")
+      }));
+    };
     const onApprovalRequest = details => {
       if (!details || typeof details.requestId !== "string") return;
       const description =
@@ -83,11 +101,13 @@ export default function App() {
     channel.addListener("ali-runtime-bootstrap-status", onBootstrap);
     channel.addListener("ali-runtime-status", onRuntimeStatus);
     channel.addListener("ali-runtime-approval-request", onApprovalRequest);
+    channel.addListener("ali-runtime-operation-result", onOperationResult);
 
     return () => {
       channel.removeListener("ali-runtime-bootstrap-status", onBootstrap);
       channel.removeListener("ali-runtime-status", onRuntimeStatus);
       channel.removeListener("ali-runtime-approval-request", onApprovalRequest);
+      channel.removeListener("ali-runtime-operation-result", onOperationResult);
       removeDispatcher();
       channel.close();
       channelRef.current = null;
@@ -199,6 +219,38 @@ export default function App() {
     } catch (failure) {
       setStatus("ready");
       setError(String(failure?.message || failure));
+    }
+  };
+
+  const invokeOperation = (connector, operation) => {
+    if (!channelRef.current || operationBusy) return;
+    const key = connector.id + ":" + operation;
+    const inputJson = operationInputs[key] || "{}";
+    let parsed;
+    try {
+      parsed = JSON.parse(inputJson);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new TypeError("يجب أن تكون المدخلات كائن JSON.");
+      }
+    } catch (failure) {
+      setOperationResults(previous => ({ ...previous, [key]: "مدخلات غير صحيحة: " + failure.message }));
+      return;
+    }
+    const requestId = Date.now().toString(36) + "-" + key;
+    pendingOperationsRef.current.set(requestId, key);
+    setOperationBusy(key);
+    setOperationResults(previous => ({ ...previous, [key]: "جارٍ التنفيذ..." }));
+    try {
+      channelRef.current.post("ali-runtime-invoke", {
+        requestId,
+        connectorId: connector.id,
+        operation,
+        inputJson
+      });
+    } catch (failure) {
+      pendingOperationsRef.current.delete(requestId);
+      setOperationBusy("");
+      setOperationResults(previous => ({ ...previous, [key]: "خطأ: " + String(failure?.message || failure) }));
     }
   };
 
@@ -360,6 +412,53 @@ export default function App() {
           </View>
         )}
 
+        {status === "connected" && (
+          <View style={styles.applicationsSection}>
+            <Text style={styles.sectionHeading}>عمليات التطبيق المتصل</Text>
+            {connectedIntegrations.map(connector => (
+              <View key={connector.id} style={styles.applicationCard}>
+                <Text style={styles.applicationName}>{connector.name}</Text>
+                <Text style={styles.packageName}>{connector.id} · الإصدار {connector.version}</Text>
+                {Object.entries(connector.operations || {}).map(([operation, definition]) => {
+                  const key = connector.id + ":" + operation;
+                  return (
+                    <View key={key} style={styles.operationRow}>
+                      <Text style={styles.interfaceName}>{operation}</Text>
+                      <Text style={styles.interfaceProtocol}>الصلاحية: {definition.access}</Text>
+                      {!!definition.description && (
+                        <Text style={styles.interfaceDetail}>{definition.description}</Text>
+                      )}
+                      <TextInput
+                        value={operationInputs[key] ?? "{}"}
+                        onChangeText={value => setOperationInputs(previous => ({ ...previous, [key]: value }))}
+                        multiline
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        placeholder="مدخلات العملية بصيغة JSON"
+                        placeholderTextColor="#8297a7"
+                        style={styles.operationInput}
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={!!operationBusy}
+                        onPress={() => invokeOperation(connector, operation)}
+                        style={[styles.trustButton, !!operationBusy && styles.buttonMuted]}
+                      >
+                        <Text style={styles.trustButtonText}>
+                          {operationBusy === key ? "جارٍ التنفيذ..." : "تنفيذ العملية"}
+                        </Text>
+                      </Pressable>
+                      {!!operationResults[key] && (
+                        <Text selectable style={styles.operationResult}>{operationResults[key]}</Text>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+        )}
+
         <Text style={styles.notice}>
           لا تتم الموافقة تلقائياً. يعرض الموصل هوية الخدمة وبصمة توقيع التطبيق قبل حفظ الثقة.
         </Text>
@@ -403,6 +502,9 @@ const styles = StyleSheet.create({
   interfaceDetail: { color: "#a9bac7", fontSize: 11, lineHeight: 17 },
   trustButton: { backgroundColor: "#d7e2ea", borderRadius: 8, padding: 10, marginTop: 8, alignItems: "center" },
   trustButtonText: { color: "#101820", fontSize: 12, fontWeight: "700" },
+  operationRow: { backgroundColor: "#263744", borderRadius: 9, padding: 10, marginTop: 8, gap: 6 },
+  operationInput: { minHeight: 72, borderWidth: 1, borderColor: "#526675", borderRadius: 8, padding: 10, color: "#ffffff", textAlignVertical: "top" },
+  operationResult: { color: "#d7e2ea", backgroundColor: "#17232d", borderRadius: 7, padding: 9, fontSize: 11 },
   notice: { color: "#d7e2ea", textAlign: "center", lineHeight: 22, marginTop: 24 },
   pending: { color: "#a9bac7", textAlign: "center", lineHeight: 20, marginTop: 12, fontSize: 12 }
 });
