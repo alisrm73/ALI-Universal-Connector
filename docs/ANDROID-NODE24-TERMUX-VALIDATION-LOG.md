@@ -131,3 +131,23 @@ This was a read-only source audit. No experiment branch was merged, no productio
 - Full Universal Connector runtime inside Node.js Mobile Android app: NOT YET INTEGRATED.
 - Trusted Android Messenger session host in the app: NOT YET CONFIGURED.
 - APK build for the integrated connector app: NOT STARTED.
+## 2026-12-04 — Review of the experimental Android TCP workflow failure
+
+Workflow inspected: [Node 24 Android Loopback TCP Integration — run 47330103293](https://github.com/alisrm73/ALI-Universal-Connector/actions/runs/47330103293).
+
+Job: `Build ARM64 Node 24 Android TCP test app` (job ID `145031298434`).
+
+Observed result: dependency installation, JDK/Android SDK setup, Gradle setup, and pinned ARM64 Node.js Mobile download/checksum verification all passed. The `:app:assembleDebug` step failed during React Native Gradle project configuration.
+
+Exact reported configuration errors:
+- `Couldn't determine CLI location!` — React Native Gradle plugin requested an explicit `react { cliFile = file(...) }` pointing to the React Native CLI.
+- It also attempted to read `/home/runner/work/ALI-Universal-Connector/ALI-Universal-Connector/node_modules/react-native/ReactAndroid/gradle.properties`, which did not exist at that repository-root path.
+
+Interpretation: this is a React Native Gradle root/CLI path configuration failure in the isolated experiment workflow, before Android app compilation or APK packaging. It is not evidence that the JNI source or Node.js runtime failed to compile. The workflow run produced no APK artifact.
+
+Action taken: read-only diagnosis only. No workflow rerun, build, source edit, or experiment-branch change was made.
+
+### Updated experiment evidence
+- The separate `experiment/android-nodejs24-libnode` workflow run `47229946507` is recorded as successful and produced the earlier isolated JNI smoke APK.
+- The newer loopback TCP app workflow run `47330103293` failed at React Native Gradle configuration; its TCP app APK was not produced by that run.
+- The current integration branch must use its own correct React Native CLI/root paths; do not copy the failed experiment workflow configuration blindly.
