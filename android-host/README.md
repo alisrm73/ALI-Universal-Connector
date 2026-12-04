@@ -11,9 +11,12 @@ Android application and does not create an APK.
 - AndroidDiscoveryHost.inspectIntegrationInterfaces() returns declared
   interface metadata compatible with
   DeclaredIntegrationInterfaceDiscoverySource.
-- Both methods use Android PackageManager; they do not launch applications,
-  invoke external commands, connect to services, register connectors, or grant
-  permissions.
+- AndroidKeystoreCredentialProvider stores encrypted credential records using
+  an AES-256-GCM key held by Android Keystore. Only ciphertext and non-secret
+  scope metadata are persisted in app-private SharedPreferences.
+- The React Native bridge exposes the Keystore provider's store, retrieve, and
+  delete operations. The JavaScript adapter is
+  src/platform/android-keystore-credential-provider.js.
 
 ## Package visibility
 
@@ -36,11 +39,11 @@ discovery marker; the host does not start or bind to that service.
 An application may additionally declare the following application metadata
 entry. The value is a JSON string:
 
-```xml
+\`\`\`xml
 <meta-data
     android:name="io.ali.universalconnector.interfaces"
     android:value='[{"id":"reader-api","protocol":"https-json","detail":"Read-only API"}]' />
-```
+\`\`\`
 
 Supported protocol identifiers are mcp-stdio, mcp-streamable-http, and
 https-json. Unknown fields, unsupported protocols, duplicate IDs, and
@@ -53,6 +56,39 @@ protocol never grants a capability. A production policy should bind approval
 to the package identity and interface, and should separately validate the
 actual endpoint/configuration before connection.
 
+## Android Keystore credentials
+
+Construct the native provider with the host application's Context:
+
+\`\`\`kotlin
+val provider = AndroidKeystoreCredentialProvider(applicationContext)
+provider.store(reference, principalId, connectorId, name, secretBytes)
+val secret = provider.retrieve(reference, principalId, connectorId)
+provider.delete(reference, principalId, connectorId)
+\`\`\`
+
+The provider uses Android Keystore AES-256-GCM and app-private SharedPreferences.
+The reference and scope are authenticated as additional authenticated data.
+The provider does not write plaintext credentials to preferences or files.
+
+The React Native native module exposes:
+- storeCredential(reference, principalId, connectorId, name, secretBase64)
+- retrieveCredential(reference, principalId, connectorId)
+- deleteCredential(reference, principalId, connectorId)
+
+The JavaScript host must explicitly adapt the native module:
+
+\`\`\`js
+const provider = new AndroidKeystoreCredentialProvider({
+  nativeModule: NativeModules.AliUniversalConnectorAndroidHost
+});
+const vault = new CredentialVault({ provider });
+\`\`\`
+
+No automatic provider selection or insecure fallback is performed. Android Keystore
+may be hardware-backed where the device supports it; hardware backing is not
+guaranteed by this library on every Android device.
+
 ## Connecting this library to the Node.js engine
 
 The future Android application host must expose these two methods as callbacks
@@ -63,17 +99,21 @@ to the existing Node.js adapters:
 - inspectIntegrationInterfaces →
   DeclaredIntegrationInterfaceDiscoverySource({ inspectIntegrationInterfaces })
 
-This repository currently has no Android app/bootstrap or JavaScript bridge.
-The library therefore supplies the native discovery implementation and
-callback contract, but does not yet activate a running device integration by
-itself.
+The host app must also pass its registered native module to the JavaScript
+Android Keystore provider adapter. This repository still contains Android
+libraries rather than a standalone production application/bootstrap.
 
 ## Build and tests
 
 From this directory, with JDK 17, Android SDK platform 35, and Gradle 8.9:
 
-```bash
-gradle :host:testDebugUnitTest :host:assembleDebug
-```
+\`\`\`bash
+gradle :host:testDebugUnitTest :host:assembleDebug :react-native-bridge:assembleDebug
+\`\`\`
 
-The build produces an Android library artifact (AAR), not an APK.
+The build produces Android library artifacts (AARs), not an APK. The
+Android Keystore instrumentation test runs on an Android device or emulator:
+
+\`\`\`bash
+gradle :host:connectedDebugAndroidTest
+\`\`\`
