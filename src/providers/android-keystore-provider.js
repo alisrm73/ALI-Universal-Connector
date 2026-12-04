@@ -20,12 +20,17 @@ export function createAndroidKeystoreCredentialProvider({ nativeModule } = {}) {
       if (!(secret instanceof Uint8Array) || secret.byteLength === 0) {
         throw new TypeError("Credential secret must be a non-empty Uint8Array.");
       }
-      await nativeModule.storeCredential(
-        reference,
-        scope.principalId,
-        scope.connectorId,
-        Buffer.from(secret).toString("base64")
-      );
+      const bytes = Buffer.from(secret);
+      try {
+        await nativeModule.storeCredential(
+          reference,
+          scope.principalId,
+          scope.connectorId,
+          bytes.toString("base64")
+        );
+      } finally {
+        bytes.fill(0);
+      }
     },
 
     async retrieve({ reference, scope }) {
@@ -39,7 +44,15 @@ export function createAndroidKeystoreCredentialProvider({ nativeModule } = {}) {
         || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
         throw new TypeError("Android Keystore returned an invalid credential payload.");
       }
-      return new Uint8Array(Buffer.from(encoded, "base64"));
+      const bytes = Buffer.from(encoded, "base64");
+      try {
+        if (bytes.toString("base64") !== encoded) {
+          throw new TypeError("Android Keystore returned a non-canonical credential payload.");
+        }
+        return new Uint8Array(bytes);
+      } finally {
+        bytes.fill(0);
+      }
     },
 
     async delete({ reference, scope }) {
