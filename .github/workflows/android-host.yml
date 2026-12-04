@@ -5,9 +5,14 @@ on:
     branches:
       - main
       - 'feat/**'
+    paths-ignore:
+      - '.github/workflows/android-host.yml'
   pull_request:
     branches:
       - main
+    paths-ignore:
+      - '.github/workflows/android-host.yml'
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -49,6 +54,8 @@ jobs:
         run: gradle :react-native-bridge:assembleDebug
       - name: Run Android Keystore instrumentation tests on emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
