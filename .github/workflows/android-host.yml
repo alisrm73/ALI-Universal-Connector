@@ -5,13 +5,9 @@ on:
     branches:
       - main
       - 'feat/**'
-    paths-ignore:
-      - '.github/workflows/android-host.yml'
   pull_request:
     branches:
       - main
-    paths-ignore:
-      - '.github/workflows/android-host.yml'
   workflow_dispatch:
 
 concurrency:
