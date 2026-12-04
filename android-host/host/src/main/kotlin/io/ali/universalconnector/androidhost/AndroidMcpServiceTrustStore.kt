@@ -42,7 +42,8 @@ class AndroidMcpServiceTrustStore(context: Context) : AndroidMcpServiceTargetRes
         packageName: String,
         serviceClassName: String
     ): ApprovalCandidate {
-        validateIntegration(serverId, protocol)
+        val normalizedProtocol = AndroidMcpProtocol.normalize(protocol)
+        validateIntegration(serverId, normalizedProtocol)
         validatePackageName(packageName)
         require(serviceClassName.isNotBlank() && serviceClassName.length <= 256) {
             "Invalid target service class name."
@@ -59,7 +60,7 @@ class AndroidMcpServiceTrustStore(context: Context) : AndroidMcpServiceTargetRes
         }
         return ApprovalCandidate(
             serverId = serverId,
-            protocol = protocol,
+            protocol = normalizedProtocol,
             packageName = packageName,
             serviceClassName = serviceClassName,
             signingCertificateSha256 = currentSignerSha256(packageName)
@@ -72,10 +73,11 @@ class AndroidMcpServiceTrustStore(context: Context) : AndroidMcpServiceTargetRes
      */
     @Synchronized
     fun approve(candidate: ApprovalCandidate) {
-        validateIntegration(candidate.serverId, candidate.protocol)
+        val normalizedProtocol = AndroidMcpProtocol.normalize(candidate.protocol)
+        validateIntegration(candidate.serverId, normalizedProtocol)
         val current = inspectCandidate(
             candidate.serverId,
-            candidate.protocol,
+            normalizedProtocol,
             candidate.packageName,
             candidate.serviceClassName
         )
@@ -85,10 +87,10 @@ class AndroidMcpServiceTrustStore(context: Context) : AndroidMcpServiceTargetRes
         )) {
             "The application's signing certificate changed after inspection."
         }
-        val key = preferenceKey(candidate.serverId, candidate.protocol)
+        val key = preferenceKey(candidate.serverId, normalizedProtocol)
         val record = JSONObject()
             .put(KEY_SERVER_ID, candidate.serverId)
-            .put(KEY_PROTOCOL, candidate.protocol)
+            .put(KEY_PROTOCOL, normalizedProtocol)
             .put(KEY_PACKAGE_NAME, candidate.packageName)
             .put(KEY_SERVICE_CLASS, candidate.serviceClassName)
             .put(KEY_CERT_SHA256, current.signingCertificateSha256)
@@ -100,8 +102,9 @@ class AndroidMcpServiceTrustStore(context: Context) : AndroidMcpServiceTargetRes
     /** Removes approval for exactly one integration and protocol. */
     @Synchronized
     fun revoke(serverId: String, protocol: String) {
-        validateIntegration(serverId, protocol)
-        check(preferences.edit().remove(preferenceKey(serverId, protocol)).commit()) {
+        val normalizedProtocol = AndroidMcpProtocol.normalize(protocol)
+        validateIntegration(serverId, normalizedProtocol)
+        check(preferences.edit().remove(preferenceKey(serverId, normalizedProtocol)).commit()) {
             "Could not revoke Android MCP approval."
         }
     }
@@ -109,18 +112,19 @@ class AndroidMcpServiceTrustStore(context: Context) : AndroidMcpServiceTargetRes
     /** Returns the approved target only while its package identity still matches. */
     @Synchronized
     override fun resolve(serverId: String, protocol: String): AndroidMcpServiceTarget? {
-        validateIntegration(serverId, protocol)
-        val raw = preferences.getString(preferenceKey(serverId, protocol), null) ?: return null
+        val normalizedProtocol = AndroidMcpProtocol.normalize(protocol)
+        validateIntegration(serverId, normalizedProtocol)
+        val raw = preferences.getString(preferenceKey(serverId, normalizedProtocol), null) ?: return null
         return try {
             val record = JSONObject(raw)
             if (record.optString(KEY_SERVER_ID) != serverId ||
-                record.optString(KEY_PROTOCOL) != protocol
+                record.optString(KEY_PROTOCOL) != normalizedProtocol
             ) return null
 
             val packageName = record.getString(KEY_PACKAGE_NAME)
             val serviceClassName = record.getString(KEY_SERVICE_CLASS)
             val certificate = record.getString(KEY_CERT_SHA256)
-            val current = inspectCandidate(serverId, protocol, packageName, serviceClassName)
+            val current = inspectCandidate(serverId, normalizedProtocol, packageName, serviceClassName)
             if (!current.signingCertificateSha256.equals(certificate, ignoreCase = true)) {
                 null
             } else {
