@@ -1,5 +1,7 @@
+import { decodeBase64, encodeBase64 } from "../core/runtime-compat.js";
+
 /**
- * Creates the Node.js CredentialVault provider backed by Android Keystore
+ * Creates the platform-neutral CredentialVault provider backed by Android Keystore
  * operations forwarded through the React Native channel. No fallback is provided.
  */
 const MAX_CREDENTIAL_BYTES = 1024 * 1024;
@@ -24,16 +26,16 @@ export function createAndroidKeystoreCredentialProvider({ credentialBridge, nati
       if (!(secret instanceof Uint8Array) || secret.byteLength === 0 || secret.byteLength > MAX_CREDENTIAL_BYTES) {
         throw new TypeError("Credential secret must be a non-empty Uint8Array no larger than 1 MiB.");
       }
-      const bytes = Buffer.from(secret);
+      const encoded = encodeBase64(secret);
       try {
         await bridge.storeCredential(
           reference,
           scope.principalId,
           scope.connectorId,
-          bytes.toString("base64")
+          encoded
         );
       } finally {
-        bytes.fill(0);
+        
       }
     },
 
@@ -48,11 +50,8 @@ export function createAndroidKeystoreCredentialProvider({ credentialBridge, nati
         || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
         throw new TypeError("Android Keystore returned an invalid credential payload.");
       }
-      const bytes = Buffer.from(encoded, "base64");
+      const bytes = decodeBase64(encoded);
       try {
-        if (bytes.toString("base64") !== encoded) {
-          throw new TypeError("Android Keystore returned a non-canonical credential payload.");
-        }
         return new Uint8Array(bytes);
       } finally {
         bytes.fill(0);
