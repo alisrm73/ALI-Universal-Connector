@@ -1,5 +1,8 @@
 # Android Host MCP Transport Prototype
 
+> **Historical prototype record.** This document describes the earlier in-process JavaScript transport prototype. Its stated future Kotlin/JavaScript bridge work has since been implemented at the Android library level. The Android application now uses direct React Native NativeModule access with Hermes V1; see [Android Application Implementation Plan](ANDROID-APPLICATION-IMPLEMENTATION-PLAN.md). This prototype's simulated-host tests are not proof of a real application connection.
+
+
 ## Purpose
 
 This prototype adds an MCP transport boundary for a future Android native host.
