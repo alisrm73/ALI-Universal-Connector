@@ -97,8 +97,8 @@ Use the repository's checked-in Android CI/build contract as the source of truth
 | targetSdk | 35 for the initial app baseline |
 | minSdk | 24 for the app |
 | Existing host library minSdk | 23; do not raise it solely for the app |
-| React Native API already used by the bridge | 0.76.5 |
-| React version paired with React Native 0.76.5 | 18.3.1 |
+| React Native API currently pinned by the bridge | 0.76.5 (legacy baseline only) |
+| React version paired with that legacy baseline | 18.3.1 (not a production target) |
 | Java source/target compatibility | 17 |
 | Kotlin JVM target | 17 |
 
@@ -106,17 +106,20 @@ React Native 0.76 raises its Android minimum API to 24. Therefore the applicatio
 
 Keep compileSdk and Build Tools aligned with the repository workflow. Do not copy current React Native template values for newer SDKs, AGP, Kotlin, NDK, or Gradle into this project.
 
-The initial app uses the existing `ReactPackage` implementation. Keep the React Native architecture setting compatible with that existing bridge for the first implementation; do not migrate the bridge to TurboModules as part of this APK foundation.
+**Lifecycle blocker:** React Native 0.76 is now in the unsupported support bracket. Version 0.76.5 is the repository's current compile-time bridge pin, but it must not be treated as the production app dependency. Before adding the app module, select one currently supported React Native release and its matching React version, then migrate the bridge's `compileOnly` dependency and the Android build toolchain together. Do not mix a newer React Native release with the old AGP/Gradle/Kotlin pins by assumption. This version-baseline migration is a required implementation gate, not permission to change files in this documentation step. The current Android library CI baseline remains the baseline for the existing library modules until that coordinated migration is reviewed.
 
-Because the selected app runtime uses the prebuilt React Native/Hermes artifacts and no custom C++ Node module, do not add a custom NDK, CMake, or libnode build requirement. If React Native's selected build configuration later requires an NDK for a specific feature, document and pin that requirement separately before changing the build.
+The existing bridge implements the legacy `ReactPackage` API. During the supported React Native version selection, verify its compatibility with that release's architecture and interop layer. If the selected release requires a TurboModule migration, document and test that as part of the bridge migration; do not silently assume compatibility.
+
+Because the selected app runtime uses React Native's bundled Hermes and no custom C++ Node module, do not add a custom libnode, JNI startup, or CMake target. Pin an NDK only if the selected supported React Native build actually requires it; use that release's official template and compatibility matrix rather than copying the old Node 24 experiment's NDK.
 
 ## 6. JavaScript package plan
 
 The repository's root `package.json` currently contains the connector's Node dependencies but does not define a React Native application. The app work will add the minimum React Native application toolchain, pinned to the existing bridge API:
 
-- `react`: 18.3.1
-- `react-native`: 0.76.5
-- the matching React Native Gradle plugin and CLI/Metro packages required by the official 0.76.5 template
+- `react` and `react-native`: one matching pair from a currently supported React Native release, selected before implementation.
+- the matching React Native Gradle plugin and CLI/Metro packages required by that exact release's official template.
+
+Do not install React Native 0.76.5 for the production app: it is recorded only as the current bridge compatibility pin and is outside the active support window.
 
 Hermes is supplied by the matching React Native Android dependency. Do not add a separately versioned Hermes package.
 
@@ -308,6 +311,7 @@ The Node.js Mobile / JNI foundation and compatibility notes remain historical ex
 
 ## 16. External technical references
 
+- React Native release support policy: https://github.com/reactwg/react-native-releases/blob/main/docs/support.md
 - React Native 0.76 Android minimum SDK announcement: https://github.com/react-native-community/discussions-and-proposals/discussions/802
 - React Native Hermes documentation: https://reactnative.dev/docs/hermes
 - React Native Android application integration: https://reactnative.dev/docs/integration-with-existing-apps
