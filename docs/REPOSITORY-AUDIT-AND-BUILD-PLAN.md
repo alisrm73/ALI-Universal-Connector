@@ -176,3 +176,9 @@ No committed file, branch, dependency, or package was identified as certainly ob
 4. Establish which branch is the target architecture; compare unique code and tests against main before consolidation.
 5. Only then identify exact obsolete refs/files. Keep the experiment branch and evidence until replacement tests pass.
 6. Ask user only for decisions that require a paid/download-heavy step, an architecture choice, or a code change whose risk/impact cannot be safely determined from evidence.
+
+
+### External symptom cross-check (not a root-cause claim)
+GitHub Community discussions from November–December 2026 describe the same pre-run signature in other repositories: hosted jobs terminate within seconds with `runner_id=0`, empty runner name, `steps=[]`, and unavailable logs. Community guidance points first to run-summary annotations, Actions usage/billing and spending limits, repository Actions policy, and GitHub-hosted runner provisioning; if those do not explain it, GitHub Support may need to inspect account-level state. These reports are non-official community discussions and are not proof of this repository's cause.
+
+For this repository, the failed runs' exact API evidence matches that symptom. The account billing/usage and private Actions settings are not readable through the connected repository tool, and the run annotations were not retrievable in this audit. No upgrade or paid spend is recommended. Avoid workflow YAML/code changes until a reason is visible.
