@@ -1,3 +1,5 @@
+import { cloneJsonValue, utf8ByteLength } from "../core/runtime-compat.js";
+
 const MAX_TOOLS = 256;
 const MAX_MESSAGE_BYTES = 2 * 1024 * 1024;
 const TOOL_NAME = /^[a-z][a-zA-Z0-9._-]{0,119}$/;
@@ -56,7 +58,7 @@ export class AndroidHostMcpTransportAdapter {
     if (channel.closed) throw new Error("Android MCP channel is closed.");
     const id = channel.nextId++;
     const request = { jsonrpc: "2.0", id, method, params };
-    if (Buffer.byteLength(JSON.stringify(request), "utf8") > MAX_MESSAGE_BYTES) {
+    if (utf8ByteLength(JSON.stringify(request)) > MAX_MESSAGE_BYTES) {
       throw new Error("Android MCP request exceeds the 2 MiB limit.");
     }
     const response = await this.#withTimeout(signal => this.exchange({
@@ -75,7 +77,7 @@ export class AndroidHostMcpTransportAdapter {
     if (!isPlainObject(response.result)) {
       throw new Error("Android MCP response is missing a valid result.");
     }
-    if (Buffer.byteLength(JSON.stringify(response), "utf8") > MAX_MESSAGE_BYTES) {
+    if (utf8ByteLength(JSON.stringify(response)) > MAX_MESSAGE_BYTES) {
       throw new Error("Android MCP response exceeds the 2 MiB limit.");
     }
     return response.result;
@@ -153,8 +155,8 @@ export class AndroidHostMcpTransportAdapter {
       channel.tools.set(tool.name, Object.freeze({
         name: tool.name,
         description: typeof tool.description === "string" ? tool.description : "",
-        inputSchema: structuredClone(tool.inputSchema),
-        annotations: isPlainObject(tool.annotations) ? structuredClone(tool.annotations) : {}
+        inputSchema: cloneJsonValue(tool.inputSchema),
+        annotations: isPlainObject(tool.annotations) ? cloneJsonValue(tool.annotations) : {}
       }));
     }
   }
@@ -165,7 +167,7 @@ export class AndroidHostMcpTransportAdapter {
     }
     return {
       serverInfo: channel.serverInfo,
-      tools: [...channel.tools.values()].map(tool => structuredClone(tool))
+      tools: [...channel.tools.values()].map(tool => cloneJsonValue(tool))
     };
   }
 
