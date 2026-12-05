@@ -1,5 +1,12 @@
 <resources>
-    <color name="app_background">#F4F7FC</color>
-    <color name="brand_navy">#12345A</color>
-    <color name="ic_launcher_background">#F4F7FC</color>
+    <color name="app_background">#E8EDF4</color>
+    <color name="brand_navy">#172B4D</color>
+    <color name="ic_launcher_background">#E8EDF4</color>
+    <color name="action_primary">#2563EB</color>
+    <color name="status_success">#16A34A</color>
+    <color name="status_warning">#EAB308</color>
+    <color name="status_danger">#DC2626</color>
+    <color name="surface_card">#F7F9FC</color>
+    <color name="text_muted">#66758A</color>
+    <color name="outline_subtle">#D5DEE9</color>
 </resources>
