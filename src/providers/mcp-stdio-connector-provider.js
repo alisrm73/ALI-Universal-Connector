@@ -1,3 +1,5 @@
+import { cloneJsonValue } from "../core/runtime-compat.js";
+
 const CONNECTOR_ID = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 const OPERATION_ID = /^[a-z][a-zA-Z0-9._-]{0,63}$/;
 
@@ -55,7 +57,7 @@ export class McpStdioConnectorProvider {
     validateServers(servers, "MCP");
     this.#transportManager = transportManager;
     this.#transportId = transportId;
-    this.#servers = servers.map(server => structuredClone(server));
+    this.#servers = servers.map(server => cloneJsonValue(server));
   }
 
   async discover() {
@@ -91,7 +93,7 @@ export class McpStdioConnectorProvider {
           operations[tool.name] = {
             access,
             description: typeof tool.description === "string" ? tool.description : undefined,
-            inputSchema: structuredClone(tool.inputSchema)
+            inputSchema: cloneJsonValue(tool.inputSchema)
           };
           handlers[tool.name] = (input, context) => context.invokeTransport(channelId, {
             toolName: tool.name,
