@@ -1,5 +1,8 @@
 # Android Node.js Mobile Compatibility Decision
 
+> **Historical archive — not the Android application architecture.** This file preserves results from the isolated Node.js Mobile/JNI experiment. That experiment is superseded for the Android application by [Android Application Implementation Plan](ANDROID-APPLICATION-IMPLEMENTATION-PLAN.md), which selects React Native 0.88.1 with Hermes V1 and direct React Native NativeModule access. The recorded experiment results remain historical evidence only; they do not establish production application integration or Hermes compatibility.
+
+
 **Decision date:** 2026-12-04  
 **Repository requirement:** `engines.node >=20`  
 **Validated runtime:** Node.js Mobile `24.22.1-0`, ARM64
