@@ -1,5 +1,8 @@
 # Android Node.js 24 — Termux Validation Log
 
+> **Historical archive — not the Android application architecture.** This file preserves results from the isolated Node.js Mobile/JNI experiment. That experiment is superseded for the Android application by [Android Application Implementation Plan](ANDROID-APPLICATION-IMPLEMENTATION-PLAN.md), which selects React Native 0.88.1 with Hermes V1 and direct React Native NativeModule access. The recorded experiment results remain historical evidence only; they do not establish production application integration or Hermes compatibility.
+
+
 ## Scope and safety boundary
 - Repository: ALI-Universal-Connector
 - Working branch: feat/android-node24-universal-host-app
