@@ -1,40 +1,30 @@
-# ALI Universal Connector — Android Discovery Host
+# ALI Universal Connector — Android Host Library
 
-This directory contains a standalone Android **library** project. It is not an
-Android application and does not create an APK.
+This directory contains reusable Android library modules. It is not itself an Android application and does not produce an APK. The standalone application architecture and runtime decision are documented in [Android Application Implementation Plan](../docs/ANDROID-APPLICATION-IMPLEMENTATION-PLAN.md).
 
-## What it provides
+## What the host library provides
 
-- AndroidDiscoveryHost.listInstalledApplications() returns bounded package
-  metadata compatible with the callback consumed by
-  AndroidPackageDiscoverySource.
-- AndroidDiscoveryHost.inspectIntegrationInterfaces() returns declared
-  interface metadata compatible with
-  DeclaredIntegrationInterfaceDiscoverySource.
-- Both methods use Android PackageManager; they do not launch applications,
-  invoke external commands, connect to services, register connectors, or grant
-  permissions.
+- `AndroidDiscoveryHost.listInstalledApplications()` returns bounded package metadata for the connector discovery layer.
+- `AndroidDiscoveryHost.inspectIntegrationInterfaces()` returns declared integration metadata.
+- `AndroidMessengerMcpSessionHost` binds to an explicitly selected, inspected Messenger service and enforces the host trust-store decision.
+- `AndroidMcpServiceTrustStore` stores explicit approvals for the inspected package/service/protocol identity.
+- `AndroidKeystoreCredentialProvider` encrypts scoped credentials using AES-GCM with keys protected by Android Keystore.
+
+Discovery does not launch applications, bind to services, register connectors, grant permissions, or invoke tools.
 
 ## Package visibility
 
-The library deliberately does not request QUERY_ALL_PACKAGES. Its manifest
-queries only:
+The library deliberately does not request `QUERY_ALL_PACKAGES`. Its manifest queries only:
 - applications exposing a launcher activity; and
-- applications declaring the connector discovery service action
-  io.ali.universalconnector.action.DISCOVER_INTEGRATION.
+- applications declaring the connector discovery service action `io.ali.universalconnector.action.DISCOVER_INTEGRATION`.
 
-Android package visibility still applies. Applications outside those visible
-sets are not returned. This is not a claim that every installed package can be
-enumerated.
+Android package visibility still applies. Applications outside those visible sets are not returned. This is not a claim that every installed package can be enumerated.
 
-## Application integration declaration
+## Integration declaration
 
-An application may expose a discovery service with the action
-io.ali.universalconnector.action.DISCOVER_INTEGRATION. This action is only a
-discovery marker; the host does not start or bind to that service.
+A cooperating application may expose the discovery action `io.ali.universalconnector.action.DISCOVER_INTEGRATION`. This action is a discovery marker only; discovery does not start or bind to the service.
 
-An application may additionally declare the following application metadata
-entry. The value is a JSON string:
+It may also declare this application metadata entry (JSON string):
 
 ```xml
 <meta-data
@@ -42,47 +32,35 @@ entry. The value is a JSON string:
     android:value='[{"id":"reader-api","protocol":"https-json","detail":"Read-only API"}]' />
 ```
 
-Supported protocol identifiers are mcp-stdio, mcp-streamable-http, and
-https-json. Unknown fields, unsupported protocols, duplicate IDs, and
-oversized declarations are rejected.
+Supported protocol identifiers are `mcp-stdio`, `mcp-streamable-http`, and `https-json`. Unknown fields, unsupported protocols, duplicate IDs, and oversized declarations are rejected.
 
-**Trust boundary:** metadata supplied by another application is untrusted.
-The host's trustedInterfacePolicy defaults to denying every declaration.
-Only an explicit host policy can set verified=true; merely declaring a
-protocol never grants a capability. A production policy should bind approval
-to the package identity and interface, and should separately validate the
-actual endpoint/configuration before connection.
+**Trust boundary:** metadata from another application is untrusted. The default trust policy denies declarations. A declaration never grants a capability. Approval must be bound to the exact package, service, protocol, and signing identity, with endpoint/configuration validation performed separately where applicable.
 
-## Connecting this library to the Node.js engine
+## React Native application integration
 
-The future Android application host must expose these two methods as callbacks
-to the existing Node.js adapters:
+The Android application uses React Native 0.88.1 with its matching Hermes V1 runtime, as specified in the application plan. The Kotlin package is registered directly with React Native and called through its native-module API; the application does not use Node.js Mobile, `rn-bridge`, a Node TCP channel, or custom `libnode`/JNI startup.
 
-- listInstalledApplications →
-  AndroidPackageDiscoverySource({ listInstalledApplications })
-- inspectIntegrationInterfaces →
-  DeclaredIntegrationInterfaceDiscoverySource({ inspectIntegrationInterfaces })
+The native module is `AliUniversalConnectorAndroidHost`. It exposes:
+- `listInstalledApplications`
+- `inspectIntegrationInterfaces`
+- `openSession`, `exchange`, and `closeSession`
+- `storeCredential`, `retrieveCredential`, and `deleteCredential`
 
-This repository currently has no standalone Android application or app
-bootstrap. The optional React Native bridge is provided in
-`android-host/react-native-bridge`, but a consuming application must register
-it and supply the runtime bootstrap. The library modules do not activate a
-running device integration by themselves.
+The app must inject a real trust-store-backed `AndroidMcpSessionHost`. The default `UnavailableAndroidMcpSessionHost` intentionally denies session operations. Do not treat successful discovery as approval or connection.
 
-## Android Keystore credential provider
+The current checked-in Gradle files and React Native compile-time pin are legacy settings. The coordinated migration to the application plan's supported React Native/build-tool baseline is a required gate before app integration; this README does not claim that migration or an APK build has already happened.
 
-The library includes `AndroidKeystoreCredentialProvider`. It generates AES-256
-keys in Android Keystore, encrypts records with AES-GCM, binds authentication
-to the opaque reference/principal/connector scope, and stores ciphertext
-atomically under the host application's `noBackupFilesDir`. Retrieval and
-deletion both enforce the matching principal and connector. The React Native
-bridge exposes the operations to the JavaScript
-`createAndroidKeystoreCredentialProvider` adapter. See
-[Android Keystore Credential Provider](../docs/ANDROID-KEYSTORE-CREDENTIAL-PROVIDER.md).
+## Android Keystore credentials
+
+Credentials are encrypted with AES-256-GCM. Encryption keys are held by Android Keystore, and ciphertext is stored under the host application's `noBackupFilesDir`. Store, retrieve, and delete enforce the matching reference, principal, and connector scope. The native bridge accepts canonical Base64 payloads up to 1 MiB and clears temporary secret byte arrays after use.
+
+See [Android Keystore Credential Provider](../docs/ANDROID-KEYSTORE-CREDENTIAL-PROVIDER.md).
 
 ## Build and tests
 
-From this directory, with JDK 17, Android SDK platform 35, and Gradle 8.9:
+The checked-in library build currently uses JDK 17, Android SDK platform 35, and Gradle 8.9. These are the existing library baseline, not the selected future application baseline. The application plan requires a coordinated toolchain migration before adding the APK module.
+
+From this directory:
 
 ```bash
 gradle :host:testDebugUnitTest :host:assembleDebug
@@ -90,4 +68,4 @@ gradle :host:testDebugUnitTest :host:assembleDebug
 gradle :host:connectedDebugAndroidTest
 ```
 
-The build produces an Android library artifact (AAR), not an APK.
+The build produces Android library artifacts (AARs), not an APK. Do not run GitHub Actions for this work.
