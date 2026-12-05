@@ -86,3 +86,48 @@ For every exact candidate path, record:
 ## Current deletion status
 
 **No file, folder, branch, dependency, APK, or Termux package is approved for deletion by this document.** The next cleanup stage is evidence collection and exact-path review, not deletion.
+
+
+## Deep branch review — 2026-12-05
+
+The current branch tips and GitHub compare results were re-read. The seven non-main branches (including this audit branch) are still present. No branch was found to be a byte-for-byte redundant ref or a branch with zero unique commits/files.
+
+### Exact branch disposition after review
+
+| Branch | Unique content found | Decision |
+|---|---|---|
+| `experiment/android-nodejs24-libnode` | Isolated JNI/libnode smoke app, C++ startup, pinned archive/hash fetch script, permission policy asset, APK build workflow; prior docs record a successful smoke APK run | KEEP; useful native-runtime baseline and historical proof |
+| `experiment/android-real-host-two-app-lab` | React Native + libnode integration lab, authenticated loopback TCP bridge, integration test server, adapter/channel prototypes, CI build workflow | KEEP; distinct transport and app integration experiment |
+| `feat/android-node24-keystore-provider` | Android Keystore credential provider, Node provider adapter, credential vault/bridge integration, Android instrumentation and JS tests, compatibility/security docs | KEEP until the provider is verified in main and branch changes are reconciled |
+| `feat/android-node24-runtime-foundation` | Optional Node24 JNI AAR, authenticated TCP bridge module/adapter, runtime and bridge tests, host trust/session changes, runtime CI workflow | KEEP; candidate foundation, not a deletion target |
+| `feat/android-node24-universal-host-app` | Trust store implementation, validation log additions, Universal Runtime Android MCP composition test | KEEP; contains unique security and test coverage; review overlap with main before any future merge |
+| `feat/android-react-native-host-app` | 644-line app UI, Android app module, RN package config, Node runtime bundling script, host trust/session wiring, app/runtime CI workflows, discovery and operation approval UI | KEEP; newest integrated app prototype and the current build-failure investigation target |
+| `docs/repository-audit-build-cleanup-plan` | This audit report and cleanup register | KEEP; audit records and recovery/cleanup decisions |
+
+### Confirmed overlaps — not safe deletions yet
+
+- The JNI C++ smoke entry exists in the early isolated experiment and is reused in the larger lab; the earlier branch has its own known successful smoke-test evidence.
+- The lab's TCP channel/React Native bridge is not equivalent to the later host bridge: its README explicitly scopes it to a loopback test app and says it does not prove Android Messenger MCP or full runtime.
+- The later `android-host/node24-runtime/` and `android-host/react-native-bridge/` modules are extracted/foundation modules; they do not erase the experiment branches' distinct test fixtures, workflows, or history.
+- The app branch includes a complete UI source and integration wiring not present in the library-only main branch. It cannot be deleted as a duplicate of main.
+- Main's trust-store API and the branch's trust-store implementation overlap in purpose, but the branch includes implementation and app-facing integration changes that need a careful diff/test before any cleanup.
+
+### CI failure investigation result
+
+For the three recent failed jobs associated with `feat/android-react-native-host-app` (Connector Tests, Android React Native Host App Compile Check, Android Discovery Host), the GitHub job metadata previously returned an empty steps list and runner ID 0. Direct log downloads for job IDs `145437770899`, `145437770814`, and `145437770675` returned GitHub 404 BlobNotFound at audit time.
+
+**Conclusion:** these records do not show a compiler/test error. They indicate the job did not produce retrievable runner logs; the code-level build result remains unverified. Do not patch source based only on these failed workflow conclusions. Next reliable validation is to inspect workflow run/job metadata, check runner availability/permissions, then rerun the narrowly scoped compile/test workflow if free GitHub Actions quota allows.
+
+### Repository cleanup outcome
+
+The deep branch/file review found **no defensible immediate deletion**:
+- All six implementation/experiment branches have unique source, tests, docs, or historical validation value.
+- Audit branch contains requested audit and cleanup records.
+- Main source/test/workflow/documentation files are functional project content; README is incomplete and should be improved, not removed.
+- No exact committed generated artifact or oversized cache was established as an unnecessary deletion target by this review.
+
+This is a positive cleanup finding: **do not delete the branches/files now**. Continue with failure diagnosis, architecture choice, and build validation. Branch pruning becomes justified only after selected code/tests/evidence are integrated or archived and comparison proves the remaining ref is redundant.
+
+### Termux cleanup boundary
+
+Termux is not remotely inspectable through GitHub. No package removal has been performed or inferred. The later device-side read-only inventory must record exact installed package names, versions, binary paths, SDK/NDK locations, and disk usage. Only then can unused packages be identified. No blanket `pkg uninstall`, `apt autoremove`, or wildcard deletion command should be generated.
