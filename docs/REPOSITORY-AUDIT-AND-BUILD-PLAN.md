@@ -142,3 +142,37 @@ The inventory must not install, upgrade, remove, or clean packages. After reposi
 - Do not delete code, tests, docs, build artifacts, or tools based on filename alone.
 - No paid service or dependency is assumed.
 - No APK build or package installation was performed as part of this document commit.
+
+
+## Deep audit update — 2026-12-05
+
+### Current GitHub inventory rechecked
+- Branches: 8 total, all refs resolve; none protected in the returned branch metadata.
+- Pull requests: #46 is merged and closed; no open PR was returned in the current inventory.
+- Main still resolves to `6217638096f08540da151f142bb38711ab3d1bfb`.
+- Audit documentation branch now includes the deep cleanup disposition commit `a52064b2101b3e46a1d7b633fe4de1d1e26ee0cc`.
+- The six implementation/experiment branches were compared to main again. Each has distinct source/test/workflow/documentation changes; no safe branch deletion was established.
+
+### CI failure diagnosis
+Recent failing workflow jobs tied to `feat/android-react-native-host-app` returned runner ID 0 and no steps in the available job metadata. Attempting to retrieve their job logs returned 404 BlobNotFound. This is consistent with a pre-run/runner/log availability failure, not proof of a Kotlin, Gradle, Node, or test source defect.
+
+Root cause is **not yet conclusively identified**. The correct action is to inspect workflow run status/permissions/runner availability and obtain a real execution log, not modify app source speculatively.
+
+### Branch-level architecture review
+- Early libnode smoke branch proves only isolated native Node startup; it is not the final connector host.
+- Two-app lab branch adds RN/libnode loopback TCP communication and its own test path; it does not prove Messenger MCP integration.
+- Keystore provider branch adds Android-backed credential storage and JS provider/vault integration; keep until changes and emulator proof are reconciled with main.
+- Runtime foundation branch supplies optional Node24 AAR/JNI and TCP bridge modules plus tests/workflow; it is a candidate building block, not production release proof.
+- Universal host app branch adds trust store and a Universal Runtime composition fixture; source and test are unique.
+- React Native app branch adds app UI, Android application module, runtime bundle generation, host trust/session wiring, and user-facing discovery/operation flow. It remains the current integration branch, but build and device validation are pending.
+
+### Immediate cleanup result
+No committed file, branch, dependency, or package was identified as certainly obsolete and safe to delete. Deleting any experiment branch now would discard unique code or validation evidence. This review therefore performed **zero deletions** and updated the cleanup register with evidence and exact branch dispositions.
+
+### Next execution order
+1. Get actionable GitHub Actions runner/log evidence for the failed RN host branch; avoid speculative source edits.
+2. Run branch-specific Node tests from a clean checkout if available, then Android compile-only workflow after checking free quota.
+3. Review exact integration/build errors from a real run and fix one failing layer on the existing feature branch.
+4. Establish which branch is the target architecture; compare unique code and tests against main before consolidation.
+5. Only then identify exact obsolete refs/files. Keep the experiment branch and evidence until replacement tests pass.
+6. Ask user only for decisions that require a paid/download-heavy step, an architecture choice, or a code change whose risk/impact cannot be safely determined from evidence.
