@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { cloneJsonValue, createRuntimeId } from "../core/runtime-compat.js";
 import { INTERNAL_TRANSPORT_CAPABILITY } from "../core/internal-transport-capability.js";
 
 function isPlainObject(value) {
@@ -9,11 +9,13 @@ function isPlainObject(value) {
 export class TransportManager {
   #channels = new Map();
 
-  constructor({ registry } = {}) {
+  constructor({ registry, createId = createRuntimeId } = {}) {
+    if (typeof createId !== "function") throw new TypeError("An ID provider is required.");
     if (!registry || typeof registry.get !== "function") {
       throw new TypeError("A transport registry is required.");
     }
     this.registry = registry;
+    this.createId = createId;
   }
 
   async connect(transportId, config = {}, context = {}) {
@@ -27,7 +29,7 @@ export class TransportManager {
       throw new Error(`Transport did not create a channel: ${transportId}`);
     }
 
-    const channelId = randomUUID();
+    const channelId = this.createId();
     this.#channels.set(channelId, { transportId, adapter, channel, state: "open" });
     return { channelId, transportId };
   }
@@ -44,7 +46,7 @@ export class TransportManager {
     if (!isPlainObject(metadata)) {
       throw new TypeError("Transport adapter metadata must be a plain object.");
     }
-    return structuredClone(metadata);
+    return cloneJsonValue(metadata);
   }
 
   async invoke(channelId, request, capability) {
