@@ -29,7 +29,12 @@ export function cloneJsonValue(value) {
   }
   const copy = {};
   for (const [key, child] of Object.entries(value)) {
-    copy[key] = cloneJsonValue(child);
+    Object.defineProperty(copy, key, {
+      value: cloneJsonValue(child),
+      enumerable: true,
+      configurable: true,
+      writable: true
+    });
   }
   return copy;
 }
