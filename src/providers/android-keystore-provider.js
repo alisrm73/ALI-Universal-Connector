@@ -26,17 +26,12 @@ export function createAndroidKeystoreCredentialProvider({ credentialBridge, nati
       if (!(secret instanceof Uint8Array) || secret.byteLength === 0 || secret.byteLength > MAX_CREDENTIAL_BYTES) {
         throw new TypeError("Credential secret must be a non-empty Uint8Array no larger than 1 MiB.");
       }
-      const encoded = encodeBase64(secret);
-      try {
-        await bridge.storeCredential(
-          reference,
-          scope.principalId,
-          scope.connectorId,
-          encoded
-        );
-      } finally {
-        
-      }
+      await bridge.storeCredential(
+        reference,
+        scope.principalId,
+        scope.connectorId,
+        encodeBase64(secret)
+      );
     },
 
     async retrieve({ reference, scope }) {
