@@ -1,320 +1,180 @@
-# Android Application Architecture and Implementation Plan
+# Android Application Architecture and Minimal Implementation Plan
 
-**Status:** Architecture decision for the first standalone Android application. Documentation-only change; implementation and dependency installation require separate approval.
+**Status:** Authoritative application decision for the Android connector.
+**Target branch:** `feat/android-node24-universal-host-app`
+**Scope:** One small Android application whose purpose is to discover, inspect, approve, and securely connect to cooperating Android applications through the existing connector contracts.
 
-**Applies to:** `feat/android-node24-universal-host-app` and the Android application assembled from this repository.
+## 1. Product boundary
 
-**Authoritative baseline reviewed:** `f0e48bd1441dccd2ed065b0bda34d5b8fcc3e41c`.
+This application is a connector host. It is not a general automation tool and must not attempt to control arbitrary applications.
 
-## 1. Decision summary
+The first version has one primary job:
 
-Build one standalone Android application that reuses the repository's existing Kotlin host and React Native bridge libraries.
+1. Discover other installed applications that explicitly declare a supported integration.
+2. Let the user inspect the exact application, exported service, protocol, and signing-certificate fingerprint.
+3. Require explicit approval for that exact integration.
+4. Open an authenticated Messenger session and exchange MCP requests.
+5. Apply the existing read/write/admin permission policy and allow the user to revoke access.
 
-**The application JavaScript runtime will be React Native's bundled Hermes engine. It will not embed Node.js Mobile or libnode.**
+A discovered application is not automatically trusted. Discovery must never open a session, invoke a tool, or grant permission.
 
-This decision removes the custom Node.js startup path that required a handwritten JNI entry point, a separately downloaded libnode archive, a CMake target, and a Node-to-React-Native TCP channel.
+## 2. Android runtime decision
 
-The application will call the existing Kotlin React Native package directly through React Native's native-module interface. No custom JNI code, libnode, node24-runtime module, or Node TCP bridge is part of the application.
+Use **React Native 0.88.1 with its bundled Hermes V1 runtime** for the Android application.
 
-Important distinction: React Native and Hermes contain native implementation code internally. This decision removes our custom JNI/libnode integration; it does not claim that the React Native framework itself contains no JNI internally.
+Use the matching upstream baseline:
 
-The repository's Node.js runtime remains the authoritative development, CLI, and test environment. Its Node-only transports remain available to Node consumers. This Android decision does not replace Node.js for desktop/server use.
-
-## 2. Why Hermes is selected instead of another embedded Node runtime
-
-The current repository already pins React Native 0.76.5 as the compile-time API used by `:react-native-bridge`. React Native supplies a JavaScript runtime through Hermes, with a matching Hermes build distributed alongside the React Native version.
-
-Hermes is therefore the smallest coherent Android application runtime already aligned with the repository's existing Kotlin/React Native bridge.
-
-Alternatives considered:
-
-| Option | Decision | Reason |
-|---|---|---|
-| Node.js Mobile + libnode + custom JNI | Rejected for the Android APK | Reintroduces the custom native startup and runtime packaging path that this decision is intended to remove. |
-| Standalone Node executable launched with ProcessBuilder | Rejected as the default | Upstream Node.js documents Android as unsupported/experimental; process execution, packaging, and Node child-process behavior would need independent device validation. It is not a lower-risk replacement. |
-| Hermes through React Native | **Selected** | Already matches the repository's React Native bridge dependency and removes the need to embed a second JavaScript runtime. |
-| JavaScriptCore | Not selected | It does not improve compatibility with Node.js built-ins and would add a second runtime choice without solving the actual boundary problem. |
-
-Hermes is not Node.js. The Android application must not claim full Node.js API compatibility. It will use a dedicated Android entry point and explicit platform adapters instead of importing the Node entry point.
-
-## 3. Repository architecture to preserve
-
-The following existing modules remain the foundation and must be reused rather than copied or reimplemented:
-
-- `:host`: Android package discovery, declared-interface inspection, Android MCP session contracts, Messenger service binding, trust store, and Android Keystore credential provider.
-- `:react-native-bridge`: `AliUniversalConnectorAndroidHostPackage` and the existing Kotlin-to-JavaScript API for discovery, MCP session operations, and credential operations.
-- `src/core`: connector registry, permission policy, connector manager, schema validation, and credential-vault contracts.
-- `src/transports/android-host-mcp-transport-adapter.js`: the existing Android MCP transport adapter.
-- `src/providers/mcp-stdio-connector-provider.js`: reusable provider orchestration for a configured transport. Its name is historical; using it with the Android-host transport does not enable STDIO.
-- `src/providers/android-keystore-provider.js`: JavaScript adapter for the existing Android Keystore bridge.
-
-The Android application must not copy these implementations into its own source tree.
-
-## 4. Android application module
-
-Add one Android application module at:
-
-```text
-android-host/
-  app/
-    build.gradle.kts
-    src/main/
-      AndroidManifest.xml
-      java/io/ali/universalconnector/app/
-        MainApplication.kt
-        MainActivity.kt
-        AndroidHostSessionFactory.kt
-      assets/
-  host/
-  react-native-bridge/
-  settings.gradle.kts
-  build.gradle.kts
-```
-
-The exact package namespace and application ID must be finalized once, in the app module, and then used consistently by the manifest, Kotlin package declarations, and tests. Do not reuse the Messenger Lab package IDs.
-
-The app module must use the Android application plugin and depend on:
-
-- `project(":host")`
-- `project(":react-native-bridge")`
-- the React Native Android runtime at the exact React Native version selected below
-- the Hermes artifact supplied for that same React Native version
-
-The existing `:host` and `:react-native-bridge` modules remain Android libraries and continue producing AARs. The new `:app` module is the only module that produces the APK.
-
-## 5. Pinned Android build baseline
-
-Use the repository's checked-in Android CI/build contract as the source of truth:
-
-| Setting | Required value |
+| Component | Selected version |
 |---|---:|
-| Android Gradle Plugin | 8.7.3 |
-| Gradle | 8.9 |
-| Kotlin Gradle Plugin | 2.0.21 |
+| React Native | 0.88.1 |
+| React | 19.3.0 |
+| JavaScript engine | Hermes V1, supplied by React Native |
+| Android Gradle Plugin | 9.2.1 |
+| Gradle | 9.4.1 |
+| Kotlin | 2.2.0 |
 | JDK | 17 |
-| compileSdk | 35 |
-| Build Tools | 35.0.0 |
-| targetSdk | 35 for the initial app baseline |
-| minSdk | 24 for the app |
-| Existing host library minSdk | 23; do not raise it solely for the app |
-| React Native API currently pinned by the bridge | 0.76.5 (legacy baseline only) |
-| React version paired with that legacy baseline | 18.3.1 (not a production target) |
-| Java source/target compatibility | 17 |
-| Kotlin JVM target | 17 |
+| compileSdk | 37 |
+| targetSdk | 36 |
+| minSdk | 24 |
+| Build Tools | 37.0.0 |
+| NDK | 27.1.12297006, only where the selected RN build requires it |
 
-React Native 0.76 raises its Android minimum API to 24. Therefore the application must use minSdk 24 even though the reusable host library itself continues to support API 23.
+These versions form one coordinated baseline. Do not mix them piecemeal with the repository's older Android build versions.
 
-Keep compileSdk and Build Tools aligned with the repository workflow. Do not copy current React Native template values for newer SDKs, AGP, Kotlin, NDK, or Gradle into this project.
+React Native/Hermes contains its own native implementation. The decision is to remove this project's custom Node.js Mobile, libnode, JNI startup, and Node-to-React-Native TCP integration—not to claim that React Native itself has no native code.
 
-**Lifecycle blocker:** React Native 0.76 is now in the unsupported support bracket. Version 0.76.5 is the repository's current compile-time bridge pin, but it must not be treated as the production app dependency. Before adding the app module, select one currently supported React Native release and its matching React version, then migrate the bridge's `compileOnly` dependency and the Android build toolchain together. Do not mix a newer React Native release with the old AGP/Gradle/Kotlin pins by assumption. This version-baseline migration is a required implementation gate, not permission to change files in this documentation step. The current Android library CI baseline remains the baseline for the existing library modules until that coordinated migration is reviewed.
+Node.js remains the runtime for the existing Node.js package, CLI, and Node test suite. It is not embedded in the Android APK.
 
-The existing bridge implements the legacy `ReactPackage` API. During the supported React Native version selection, verify its compatibility with that release's architecture and interop layer. If the selected release requires a TurboModule migration, document and test that as part of the bridge migration; do not silently assume compatibility.
+## 3. Existing repository components to preserve
 
-Because the selected app runtime uses React Native's bundled Hermes and no custom C++ Node module, do not add a custom libnode, JNI startup, or CMake target. Pin an NDK only if the selected supported React Native build actually requires it; use that release's official template and compatibility matrix rather than copying the old Node 24 experiment's NDK.
+Reuse these existing components; do not duplicate or replace them without a demonstrated defect:
 
-## 6. JavaScript package plan
+- `:host`: Android package discovery, integration declaration parsing, Messenger service trust and binding, session handling, and Android Keystore credential storage.
+- `:react-native-bridge`: Kotlin `AliUniversalConnectorAndroidHostPackage` and its native methods.
+- `src/core`: connector registry, discovery, permission policy, connector manager, and credential-vault contracts.
+- `src/transports/android-host-mcp-transport-adapter.js`: Android Messenger MCP transport adapter.
+- `src/providers/mcp-stdio-connector-provider.js`: reusable provider orchestration when configured with the Android transport. Its historical name does not enable STDIO.
+- `src/providers/android-keystore-provider.js`: existing JavaScript credential-provider contract, after its Android binding is adapted to direct React Native NativeModule calls.
 
-The repository's root `package.json` currently contains the connector's Node dependencies but does not define a React Native application. The app work will add the minimum React Native application toolchain, pinned to the existing bridge API:
+The repository currently has Android library modules `:host` and `:react-native-bridge`, but **does not yet have an Android application module `:app`**. The libraries alone do not produce an installable APK.
 
-- `react` and `react-native`: one matching pair from a currently supported React Native release, selected before implementation.
-- the matching React Native Gradle plugin and CLI/Metro packages required by that exact release's official template.
+## 4. Remove the obsolete Android runtime path
 
-Do not install React Native 0.76.5 for the production app: it is recorded only as the current bridge compatibility pin and is outside the active support window.
+The following are not part of the selected Android application architecture:
 
-Hermes is supplied by the matching React Native Android dependency. Do not add a separately versioned Hermes package.
+- Node.js Mobile runtime and `rn-bridge`.
+- `ali-android-host-node-bridge.js` and `ali-android-host-react-native.js` as the Android app's communication path.
+- Custom `libnode`, custom JNI startup, Node TCP channel, and Node child-process execution inside the APK.
 
-Keep the existing connector dependencies unchanged until the Android bundle compatibility audit proves which of them are needed by the Android entry point. Do not install Node-only packages into the Android runtime merely because they are present in the root package manifest.
+The Kotlin React Native module is called directly through React Native's `NativeModules` API. A small direct JavaScript adapter may map its methods to the existing host callback contract; it must not recreate a Node runtime or a message-channel layer.
 
-Create and commit one package lockfile during the implementation phase so dependency resolution is reproducible. Do not use floating versions or install the latest versions implicitly.
+Do not delete the two legacy JavaScript bridge files until the direct NativeModule adapter and its replacement tests exist. Then remove the obsolete bridge and its Node-bridge-only test in the same reviewed change. Historical validation documents may remain as archive records, clearly marked as superseded for the Android application.
 
-No paid services, hosted runtime, remote build service, or external runtime server is required.
+Do not remove Node.js transports, Node dependencies, or Node tests from the general connector package merely because they are excluded from the APK. They remain part of the separate Node.js product surface.
 
-## 7. Android-specific JavaScript entry point
+## 5. Minimal Android feature scope
 
-Do not bundle `src/index.js` as the Android application entry point. It exports Node-specific transports and modules, including STDIO implementations that import `node:child_process`, `node:path`, and `node:readline`.
+Keep the first application to three main areas:
 
-Create a dedicated Android entry point, for example:
+1. **Integrations:** discover and list compatible applications; show discovery and connection status.
+2. **Integration details:** show package, service, protocol, and signer fingerprint; approve or revoke the exact integration.
+3. **Tools and permissions:** list available tools, classify access, and request confirmation for write/admin operations.
 
-```text
-src/platform/android/index.js
-src/runtime/android-universal-connector-runtime.js
-```
+Do not add dashboards, accounts, cloud services, analytics, workflow builders, arbitrary app launching, or unrelated settings.
 
-It may import only modules proven compatible with Hermes and the React Native runtime.
+## 6. Android JavaScript boundary
 
-Initial Android runtime composition:
+Do not bundle the root `src/index.js` as the Android entry point. It exports Node-specific transports and modules, including implementations that use Node built-ins such as `node:child_process`, `node:path`, and `node:readline`.
 
-1. Construct the existing connector registry, discovery, permission policy, connector manager, transport registry, and transport manager.
-2. Register only the Android-host Messenger transport for local cross-app MCP services.
-3. Use the existing Android MCP transport adapter and provider orchestration.
-4. Inject the Android approval callback into the existing permission-first connector manager.
-5. Configure the existing Android Keystore credential provider through the React Native native module.
-6. Keep Node-only STDIO providers and Node server entry points out of the Android dependency graph.
+Create a dedicated Android entry point that imports only modules verified to run under the selected Hermes version. Register only the Android Messenger MCP transport in the first APK.
 
-Do not import the general `createUniversalConnectorRuntime` until its static imports have been separated from Node-only modules. A dedicated Android factory is preferred over bundler aliases that pretend Node built-ins exist.
+The general `createUniversalConnectorRuntime` currently imports Node-only adapters statically. Do not import it into the Android bundle until those dependencies have been separated. Prefer a small Android-specific composition over bundler aliases or fake Node built-ins.
 
-### 7.1 Core portability work required
+The portable core currently uses Node crypto APIs for identifiers. Replace direct Node-only ID generation in portable core code with an injected secure ID provider: Node supplies its existing Node implementation; Android supplies a platform-backed implementation through the native module. Do not use `Math.random()`.
 
-The current core imports `randomUUID` from `node:crypto` in `ConnectorManager`, `TransportManager`, and `CredentialVault`. Remove those direct Node imports from portable core code and inject an ID provider.
+Audit the actual Android dependency graph for unsupported runtime APIs before bundling. Do not add broad polyfills or dependencies without a specific compatibility failure and separate review.
 
-For Android, the existing Kotlin bridge should expose an asynchronous ID-generation operation backed by Java's `UUID.randomUUID()` / secure platform randomness. The Android runtime supplies this provider to the core. The Node composition supplies its Node implementation. Do not use `Math.random()` for identifiers.
+## 7. Initial Android transport support
 
-Audit all uses of `structuredClone`, `Object.hasOwn`, `TextEncoder`, `TextDecoder`, `ReadableStream`, `AbortSignal.any`, `AbortSignal.timeout`, `Request`, `Response`, and `URL` in the Android dependency graph. Add compatibility tests against the exact Hermes version bundled with React Native 0.76.5. If an API is unavailable, use a small project-owned adapter or keep the dependent transport out of the Android bundle; do not add a broad polyfill package without a separate review.
-
-## 8. Direct Kotlin bridge integration
-
-The React Native application must register the existing `AliUniversalConnectorAndroidHostPackage` in its `MainApplication`.
-
-The app must inject a real session-host implementation into that package. The default `UnavailableAndroidMcpSessionHost` is deny-by-default and must never be treated as a working connection.
-
-Create the session host from:
-
-- `AndroidMcpServiceTrustStore` as the target resolver;
-- `AndroidMessengerMcpSessionHost` for explicit service binding and Messenger IPC;
-- the app's application context.
-
-JavaScript calls the existing `NativeModules.AliUniversalConnectorAndroidHost` API directly. A Node TCP channel, `createAndroidHostNodeBridge`, `installAndroidHostNodeBridge`, `rn-bridge`, and `node24-tcp-channel.mjs` are not used by this architecture.
-
-The Kotlin API must continue to validate server IDs, session IDs, JSON-RPC version, payload size, and errors. Do not bypass the existing host contract.
-
-## 9. Trust, approval, and permission flow
-
-The application must preserve the security boundaries already defined in the repository:
-
-1. Discover packages and declared interfaces only through `AndroidDiscoveryHost`.
-2. Treat all third-party metadata as untrusted discovery data.
-3. Inspect the exact package, service class, exported/enabled state, and current signing-certificate SHA-256 using `AndroidMcpServiceTrustStore.inspectCandidate`.
-4. Show the candidate identity and requested integration details to the user.
-5. Persist approval only after a deliberate user action through `AndroidMcpServiceTrustStore.approve`.
-6. Resolve approved integrations again before binding; a changed signer, missing package, or stale entry must fail closed.
-7. Bind only to an explicit `ComponentName`; never use implicit service binding.
-8. Keep operation permissions in the existing ConnectorManager policy. Unknown operations remain non-read by default. Write/admin operations require the existing approval path.
-9. Provide a visible revoke action and call the trust store's exact integration revocation method.
-10. Store credentials only through `AndroidKeystoreCredentialProvider`; no plaintext preferences, logs, backup, or fallback storage.
-
-Package visibility remains narrow. Do not request `QUERY_ALL_PACKAGES` to make discovery appear more complete.
-
-## 10. Android transport support matrix
-
-The first APK must not claim every Node transport is available on Android.
-
-| Transport / capability | Initial Android APK |
+| Capability | First APK |
 |---|---|
-| Android Messenger MCP | In scope; primary cross-app transport |
-| Android package discovery | In scope |
-| Declared integration interface discovery | In scope |
-| Android Keystore credential storage | In scope |
-| HTTPS JSON | Candidate only; enable after Hermes Fetch/timeout/response-size tests |
-| MCP Streamable HTTP | Deferred until the official MCP client SDK and required Web Streams APIs pass Hermes compatibility tests |
-| MCP STDIO | Not supported in the APK; requires Node child-process behavior |
-| ALI-QX STDIO | Not supported in the APK |
-| MCP request-once STDIO | Not supported in the APK |
-| MCP stateless request-once STDIO | Not supported in the APK |
-| Local MCP server / Node HTTP server | Not supported in the APK's initial scope |
+| Android package discovery | Included |
+| Declared integration discovery | Included |
+| Trust inspection and explicit approval | Included |
+| Android Messenger MCP sessions | Included; primary transport |
+| Android Keystore credentials | Included |
+| HTTPS JSON | Deferred until tested on Hermes |
+| MCP Streamable HTTP | Deferred until SDK and Web Streams compatibility are proven |
+| STDIO and all STDIO variants | Excluded from APK; remain available to Node.js |
+| Local Node HTTP/MCP server | Excluded from APK |
 
-The Node.js edition retains its existing transports. Android's supported transport set is a platform-specific composition, not a weakening of the permission model.
+Do not claim that every Node.js transport is available on Android.
 
-## 11. Application screens required before a real integration test
+## 8. Security requirements
 
-The first usable APK must include:
+- Do not request `QUERY_ALL_PACKAGES`; retain narrow package visibility.
+- Treat third-party metadata as untrusted discovery data.
+- Inspect the exact package, service class, enabled/exported state, and current signing-certificate SHA-256.
+- Persist approval only after a deliberate user action.
+- Re-resolve and re-check the signer before every service bind.
+- Bind only with an explicit component; never use implicit service binding.
+- Keep the existing permission policy. Unknown operations must not be treated as reads.
+- Require explicit approval for write/admin operations and provide revocation.
+- Store secrets only through Android Keystore-backed storage; do not add plaintext fallbacks.
+- The remote application must independently authenticate the connector caller and enforce its own consent and operation policy.
 
-- A startup screen with explicit runtime initialization state and a visible error state.
-- An installed-application / declared-integration discovery screen.
-- An integration inspection screen showing package, service, protocol, and signer fingerprint.
-- A deliberate approval confirmation screen.
-- An approved-integrations screen with revoke controls.
-- A connector/tool list showing access classification.
-- An operation confirmation screen for write/admin actions.
-- A connection/session status screen with explicit close and failure reporting.
+The existing Messenger service contract and Keystore contract remain authoritative for their detailed message and storage rules.
 
-Discovery must never open a session or invoke a tool. Approval must never imply blanket permission for every operation.
+## 9. Build migration gate
 
-## 12. Validation gates
+The current repository build files still use the older baseline (AGP 8.7.3, Gradle 8.9, Kotlin 2.0.21, and compileSdk 35), and the bridge currently pins React Native 0.76.5. These are legacy settings, not the selected application baseline.
 
-Do not label the APK production-ready until all applicable gates pass.
+Before adding the application module:
 
-### Gate A — build graph
-- Gradle resolves the app, host, and React Native bridge modules.
-- `:app:assembleDebug` produces an APK.
-- The APK contains the matching Hermes runtime and app bundle.
-- No libnode, custom Node JNI library, Node TCP bridge, or Messenger Lab fixture is packaged.
+1. Update the Android build toolchain as one coordinated migration to the selected React Native 0.88.1 baseline.
+2. Update the bridge's React Native compile-time API pin to the matching release.
+3. Verify that the existing `ReactPackage` and `ReactContextBaseJavaModule` implementation is compatible with that release and its architecture.
+4. Keep `:host` and `:react-native-bridge` as libraries; add only one `:app` module.
+5. Confirm the library unit/instrumentation tests and the application build manually.
 
-### Gate B — Hermes compatibility
-- The Android entry point bundles without Node built-in resolution errors.
-- Core registry, policy, schema validation, credential-vault contracts, and Android transport tests pass under Hermes.
-- ID generation uses the injected platform provider.
-- Every runtime API used by the Android bundle is covered by a compatibility test.
+Do not assume that changing version numbers alone is sufficient. If the selected upstream template requires a build-script or native-module compatibility change, make that change explicitly and test it.
 
-### Gate C — Android native integration
-- The app registers `AliUniversalConnectorAndroidHostPackage`.
-- Discovery returns bounded, declared metadata.
-- Android Keystore store/retrieve/delete tests pass on an API 35 emulator/device.
-- The injected session host is the real trust-store-backed implementation, not the unavailable default.
+## 10. Ordered implementation sequence
 
-### Gate D — real cross-app security and IPC
-- Unapproved integrations cannot bind or open sessions.
-- Explicit approval succeeds only for the inspected package/service/signer.
-- A signer change invalidates approval.
-- Read operations work only under their granted policy.
-- Write/admin operations are denied until explicitly approved.
-- Messenger open, exchange, and close succeed with a separately installed provider fixture.
-- Revocation prevents subsequent session opening.
+Proceed one reviewed step at a time:
 
-### Gate E — delivery
-- Debug APK installs and launches on an API 24+ ARM64 device.
-- Startup errors are visible and do not silently close the activity.
-- APK package ID, min/target SDK, ABI contents, and signing certificate are inspected.
-- Release signing is a separate decision; no signing secrets are committed.
-
-Run checks manually as approved by the project owner. Do not add or invoke GitHub Actions for this work.
-
-## 13. Implementation sequence
-
-Proceed in this order, one reviewed step at a time:
-
-1. Add this application architecture document and reconcile any older Android runtime notes that conflict with it.
-2. Audit the Android JavaScript dependency graph and define the minimal Android entry point. No code changes in this audit step.
-3. Add the React Native application dependencies and lockfile, after approval.
-4. Add the `:app` module and register the existing Kotlin libraries.
-5. Add the Hermes-compatible Android runtime composition and injected platform ID provider.
-6. Add the application screens and connect the trust-store-backed session host.
-7. Run focused unit/build checks, then a real Messenger integration test.
+1. Reconcile the Android application and bridge documentation with this decision.
+2. Audit the Android JavaScript dependency graph and identify the smallest Hermes-compatible composition.
+3. Replace the Node.js Mobile bridge with direct NativeModule access and replacement tests; then remove the obsolete bridge files and their obsolete test.
+4. Migrate the Android build toolchain and bridge API pin together.
+5. Add the single `:app` module and register the existing libraries.
+6. Add the minimal three-area application and connect it to the trust-store-backed Messenger session host.
+7. Run focused tests and a real cross-app Messenger test manually.
 8. Build and inspect the debug APK.
 
-A failed gate stops the sequence. Do not work around a failed compatibility or security check by adding an unreviewed runtime, polyfill, service, dependency, or permission.
+A failed compatibility or security check stops the sequence. Do not work around it by adding unreviewed dependencies, permissions, services, runtimes, or fallback mechanisms.
 
-## 14. Explicit non-goals
+## 11. Explicit constraints
 
-- No changes to the Node.js CLI/runtime behavior.
-- No changes to ALI-QX.
-- No merge to `main`.
-- No branch merge or branch deletion.
-- No GitHub Actions workflow creation or execution.
-- No Node.js Mobile/libnode/JNI runtime integration in the APK.
-- No arbitrary shell or child-process execution in the APK.
-- No broad package visibility permission.
-- No automatic connector approval or automatic tool execution.
-- No paid service or mandatory external server.
-- No APK build or release signing as part of this documentation decision.
+- No changes to `main`, no merge, and no pull request.
+- No GitHub Actions creation or execution.
+- No Termux use in this phase.
+- No paid service, hosted runtime, or mandatory external server.
+- No changes to ALI-QX or unrelated project functionality.
+- No custom Node.js Mobile/libnode/JNI runtime in the APK.
+- No unrelated features or broad project expansion.
+- No APK build or release signing until the implementation gates are passed and separately reviewed.
 
-## 15. Source documents and precedence
+## 12. Document precedence
 
-This plan is the authoritative Android **application** integration decision for the initial APK. The following existing documents remain authoritative for their respective contracts:
+This file is the authoritative decision for the Android application runtime, scope, and implementation sequence.
 
-- `android-host/README.md`: Android library behavior, package visibility, and library build baseline.
-- `docs/ANDROID-HOST-MCP-SESSION-CONTRACT-V1.md`: JavaScript-to-host session contract.
-- `docs/ANDROID-MESSENGER-MCP-SERVICE-CONTRACT-V1.md`: cross-application Messenger security and message protocol.
-- `docs/ANDROID-KEYSTORE-CREDENTIAL-PROVIDER.md`: credential encryption, scoping, and storage behavior.
+The following files remain authoritative for their narrower contracts:
+
+- `android-host/README.md`: Android library behavior and package visibility.
+- `docs/ANDROID-HOST-MCP-SESSION-CONTRACT-V1.md`: host session callback contract.
+- `docs/ANDROID-MESSENGER-MCP-SERVICE-CONTRACT-V1.md`: cross-application Messenger IPC and security.
+- `docs/ANDROID-KEYSTORE-CREDENTIAL-PROVIDER.md`: credential encryption and storage.
 - `docs/ARCHITECTURE.md` and `docs/UNIVERSAL-CONNECTOR-CONTRACT-V1.md`: platform-neutral connector and permission model.
 
-The Node.js Mobile / JNI foundation and compatibility notes remain historical experiments and reference material. Their Node runtime integration instructions are superseded for the Android APK by this decision only. They are not deleted, and their experimental validation results are not reinterpreted as proof of the Hermes application.
-
-## 16. External technical references
-
-- React Native release support policy: https://github.com/reactwg/react-native-releases/blob/main/docs/support.md
-- React Native 0.76 Android minimum SDK announcement: https://github.com/react-native-community/discussions-and-proposals/discussions/802
-- React Native Hermes documentation: https://reactnative.dev/docs/hermes
-- React Native Android application integration: https://reactnative.dev/docs/integration-with-existing-apps
-- React Native 0.76 New Architecture compatibility: https://reactnative.dev/architecture/landing-page
-- Node.js upstream Android build status: https://github.com/nodejs/node/blob/main/BUILDING.md
-- Repository Android CI baseline: `.github/workflows/android-host.yml`
+Older Node.js Mobile/JNI documents are historical experiment records only. Their runtime instructions are superseded for the Android APK by this plan; their recorded test results must not be represented as proof of the Hermes application.
