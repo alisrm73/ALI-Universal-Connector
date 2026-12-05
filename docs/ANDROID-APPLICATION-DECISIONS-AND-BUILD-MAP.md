@@ -35,8 +35,8 @@ These are the target template versions, not a statement that the repository has 
 ## 3. Verified baseline and outstanding work
 
 - Existing Android library modules: `:host` and `:react-native-bridge`.
-- The Android application module `:app` has not yet been created.
-- The checked-in Gradle configuration is older: AGP 8.7.3, Kotlin 2.0.21, compileSdk 35, minSdk 23, and the bridge has a compileOnly React Native 0.76.5 pin.
+- The Android application module `:app` has been created in `android-host/app/` (commit `442ead5c8f1c40ef58876b69b886d9b06e59095f`); its Android build and device launch are not yet verified.
+- The checked-in Gradle configuration was previously observed as older: AGP 8.7.3, Kotlin 2.0.21, compileSdk 35, minSdk 23, and the bridge has a compileOnly React Native 0.76.5 pin. Re-check the current branch before changing these values.
 - Focused JavaScript runtime tests passed: 7/7. This validates the tested JavaScript composition and helpers only; it is not an Android build, React Native bridge test, Hermes test, or APK verification.
 - JDK 17.0.21.1 and Gradle 9.4.1 were installed and their versions were verified in the Colab environment. This verifies tool availability only, not project build compatibility.
 - A local, uncommitted Kotlin edit changes package registration toward `BaseReactPackage`. Preserve this work; review and compile it against the actual React Native 0.88.1 dependencies before considering it complete.
@@ -76,11 +76,11 @@ The intended Android structure is:
 
 ## 6. Implementation order
 
-1. Create the minimal `:app` module from the verified official React Native 0.88.1 Android template, preserving the existing library modules and local Kotlin work.
-2. Register the existing Android libraries and build a debug APK; verify build, installation, and launch before adding connector UI.
+1. The minimal `:app` module has been created. Preserve it and the existing library modules.
+2. Verify and align the Android build configuration with the selected React Native 0.88.1 template, then build, install, and launch a debug APK. Do not assume compatibility until the build proves it.
 3. Connect the JavaScript runtime to the real NativeModule and verify the bridge on Android/Hermes.
 4. Inject the real Messenger session host and trust-store resolver; verify explicit approval, signer checks, session lifecycle, and revocation.
-5. Provide only the minimal Integrations, Approval, and Tools screens required by the project.
+5. Complete the Integrations, Approval, and Tools screens, with every displayed operation connected to a real supported capability.
 6. Run focused tests, Android tests, and a final debug build; record exact commit SHA, test results, and working-tree status.
 
 Each step is a separate review gate. Do not advance to the next step when the current step has an unresolved failure.
@@ -96,3 +96,61 @@ The first APK is considered successful only when it:
 - does not claim that Messenger integration is operational until the real host, trust UI, and NativeModule path have been verified.
 
 An APK that only displays a placeholder screen is not completion of the connector application.
+
+## 8. Real tool operation and UI status contract
+
+This is a required product behavior for the Android application, not merely a visual design preference.
+
+### 8.1 A displayed tool must be executable
+
+- Show only tools that were actually discovered from a connected, trusted integration and whose execution route is implemented and available.
+- Every enabled action button must invoke its corresponding real operation through the approved Messenger MCP/native-host path. A decorative button, simulated response, hard-coded success, or placeholder handler does not count as an implemented tool.
+- Do not present planned, unavailable, or unverified capabilities as working tools. If useful, show them as unavailable with a clear explanation, not as executable actions.
+- Display the actual result returned by the host. A successful screen render or button press is not proof that the operation succeeded.
+- Keep tool identity, originating integration, required permission, and execution result associated with the operation so that the UI cannot confuse one tool's status with another's.
+
+### 8.2 Required operation states
+
+Each operation must expose a real state derived from its execution lifecycle:
+
+- `ready`: discovered and available to run.
+- `awaiting_approval`: waiting for an explicit user decision; no protected operation has run yet.
+- `running`: the host has accepted the request and execution is in progress.
+- `succeeded`: the host returned a successful result.
+- `failed`: execution returned an error or failed validation; show a useful, sanitized reason.
+- `cancelled`: the operation was cancelled and cancellation was confirmed by the execution layer.
+- `unavailable`: no valid execution route or required trusted connection exists.
+
+Do not infer these states from elapsed time, button taps, or presentation-only flags. State changes must come from the real discovery, approval, and execution outcomes.
+
+### 8.3 Semantic color mapping
+
+Use the approved palette consistently:
+
+| UI meaning | Color | Token |
+|---|---|---|
+| Primary user action | Blue `#2563EB` | `primary` |
+| Successful connection or operation | Green `#16A34A` | `success` |
+| Running, pending, or awaiting approval | Yellow `#EAB308` | `warning` |
+| Failed operation or error | Red `#DC2626` | `danger` |
+| Unavailable or neutral information | Muted/neutral | `muted` |
+
+- Apply the same semantic meaning to status labels, badges, and relevant controls throughout the application.
+- Color must not be the only status signal: include readable text and, where appropriate, an icon so that status remains understandable without color.
+- Do not show green until the operation has actually succeeded. Do not show red for a merely pending operation. Do not use yellow to imply that execution has started when it is only waiting for approval.
+- The app background, card surface, and text colors continue to use the approved palette already recorded in the app.
+
+### 8.4 Security, failure handling, and evidence
+
+- Enforce integration trust and the permission policy before invoking a tool. Any write/admin or otherwise protected action must obtain the required explicit approval; no automatic approval.
+- Fail closed if the integration is untrusted, the host is unavailable, the tool is not discovered, or the permission check fails.
+- Handle timeout, cancellation, malformed responses, connection loss, and host errors as explicit outcomes. Never convert an unknown outcome into success.
+- Prevent duplicate submissions while an operation is running unless the tool contract explicitly permits concurrency or retry.
+- Do not automatically retry operations that may have side effects. Any retry must respect the tool's idempotency and approval requirements.
+- Keep diagnostic records useful for troubleshooting while excluding credentials, tokens, and other secrets.
+- Verify each supported tool path with tests covering success, denial, unavailable host, malformed/error response, and relevant cancellation/timeout behavior before marking it operational.
+- Record which capabilities were actually tested on Android/Hermes. JavaScript unit tests alone do not prove that the native Android tool path works.
+
+### 8.5 Completion rule
+
+The application is not considered functionally complete merely because it builds, launches, displays the palette, or lists tools. A capability is complete only when its discovery, trust/permission checks, real execution, result handling, visible state, and tests are all verified.
