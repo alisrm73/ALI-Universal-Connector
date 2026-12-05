@@ -1,5 +1,8 @@
 # Android Node.js 24 + Connector Module Validation
 
+> **Historical archive — not the Android application architecture.** This file preserves results from the isolated Node.js Mobile/JNI experiment. That experiment is superseded for the Android application by [Android Application Implementation Plan](ANDROID-APPLICATION-IMPLEMENTATION-PLAN.md), which selects React Native 0.88.1 with Hermes V1 and direct React Native NativeModule access. The recorded experiment results remain historical evidence only; they do not establish production application integration or Hermes compatibility.
+
+
 **Validation date:** 2026-12-04  
 **Repository:** `alisrm73/ALI-Universal-Connector`  
 **Status:** Successful experimental validation; not a production integration.
