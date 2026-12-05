@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createRuntimeId } from "./runtime-compat.js";
 
 const SECURITY_LEVELS = new Set(["os-backed", "encrypted"]);
 
@@ -27,7 +27,8 @@ function validateReference(reference) {
  * Providers are trusted security boundaries and must protect data at rest.
  */
 export class CredentialVault {
-  constructor({ provider } = {}) {
+  constructor({ provider, createId = createRuntimeId } = {}) {
+    if (typeof createId !== "function") throw new TypeError("An ID provider is required.");
     if (!provider || typeof provider !== "object") {
       throw new TypeError("An explicitly configured secure credential provider is required.");
     }
@@ -40,6 +41,7 @@ export class CredentialVault {
       }
     }
     this.provider = provider;
+    this.createId = createId;
   }
 
   async store({ principalId, connectorId, name, secret } = {}) {
@@ -48,7 +50,7 @@ export class CredentialVault {
       throw new TypeError("Credential secret must be a non-empty Uint8Array.");
     }
 
-    const reference = `credential:v1:${randomUUID()}`;
+    const reference = `credential:v1:${this.createId()}`;
     const protectedCopy = new Uint8Array(secret);
     try {
       await this.provider.store({ reference, scope, secret: protectedCopy });
