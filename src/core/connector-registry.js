@@ -1,4 +1,5 @@
 import { assertValidSchema } from "./schema-validator.js";
+import { cloneJsonValue } from "./runtime-compat.js";
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 
@@ -28,7 +29,7 @@ export class ConnectorRegistry {
     }
 
     const prepared = {
-      manifest: structuredClone({ id, name, version, operations }),
+      manifest: cloneJsonValue({ id, name, version, operations }),
       handlers: { ...handlers }
     };
     reservedIds.add(id);
@@ -58,7 +59,7 @@ export class ConnectorRegistry {
 
   get(id) {
     const entry = this.#connectors.get(id);
-    return entry ? structuredClone(entry.manifest) : null;
+    return entry ? cloneJsonValue(entry.manifest) : null;
   }
 
   getHandler(id, operation) {
