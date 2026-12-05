@@ -67,6 +67,6 @@ export class ConnectorRegistry {
   }
 
   list() {
-    return [...this.#connectors.values()].map(({ manifest }) => structuredClone(manifest));
+    return [...this.#connectors.values()].map(({ manifest }) => cloneJsonValue(manifest));
   }
 }
