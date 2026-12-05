@@ -5,10 +5,10 @@ plugins {
 
 android {
     namespace = "io.ali.universalconnector.reactnative"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
-        minSdk = 23
+        minSdk = 24
         consumerProguardFiles("consumer-rules.pro")
     }
 
@@ -24,5 +24,5 @@ android {
 
 dependencies {
     api(project(":host"))
-    compileOnly("com.facebook.react:react-android:0.76.5")
+    compileOnly("com.facebook.react:react-android:0.88.1")
 }

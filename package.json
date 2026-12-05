@@ -4,15 +4,29 @@
   "private": true,
   "description": "A free, modular and permission-first connector core for external applications and services.",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "test": "node --test",
-    "test:integration": "node --test integration-tests/*.integration.js"
+    "test:integration": "node --test integration-tests/*.integration.js",
+    "android": "react-native run-android",
+    "start": "react-native start --config metro.config.cjs"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/node": "2.1.2",
     "@modelcontextprotocol/server": "2.4.0",
-    "zod": "^4.0.0"
+    "zod": "^4.0.0",
+    "react": "19.3.1",
+    "react-native": "0.88.1"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.25.2",
+    "@babel/runtime": "^7.25.0",
+    "@react-native/babel-preset": "0.88.1",
+    "@react-native/metro-config": "0.88.1",
+    "@react-native-community/cli": "20.2.0",
+    "@react-native-community/cli-platform-android": "20.2.0"
   }
 }
