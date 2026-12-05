@@ -1,5 +1,8 @@
 # Android MCP Session JavaScript Bridge Verification
 
+> **Historical verification record.** The Node-side channel and React Native dispatcher described below are retained as evidence of the earlier implementation. They are not the selected Android application communication path. The current application plan uses direct React Native NativeModule access with Hermes V1; see [Android Application Implementation Plan](ANDROID-APPLICATION-IMPLEMENTATION-PLAN.md). No historical test result is being reclassified as a Hermes or end-to-end application test.
+
+
 ## Result
 
 PR #40, "Wire Android MCP session calls through Kotlin and JavaScript bridge", was squash-merged into `main`.
