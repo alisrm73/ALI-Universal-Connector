@@ -36,6 +36,15 @@ test("JSON clone returns independent nested data", () => {
   assert.equal(original.nested[0].value, 1);
 });
 
+test("JSON clone preserves prototype-named keys without prototype pollution", () => {
+  const original = JSON.parse('{"__proto__":{"polluted":true}}');
+  const cloned = cloneJsonValue(original);
+  assert.equal(Object.getPrototypeOf(cloned), Object.prototype);
+  assert.equal(Object.hasOwn(cloned, "__proto__"), true);
+  assert.equal(cloned.__proto__.polluted, true);
+  assert.equal({}.polluted, undefined);
+});
+
 test("runtime ID provider returns non-empty unique identifiers", () => {
   const first = createRuntimeId();
   const second = createRuntimeId();
