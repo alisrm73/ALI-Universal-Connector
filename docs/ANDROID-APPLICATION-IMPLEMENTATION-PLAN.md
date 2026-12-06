@@ -68,7 +68,7 @@ The following are not part of the selected Android application architecture:
 
 The Kotlin React Native module is called directly through React Native's `NativeModules` API. A small direct JavaScript adapter may map its methods to the existing host callback contract; it must not recreate a Node runtime or a message-channel layer.
 
-Do not delete the two legacy JavaScript bridge files until the direct NativeModule adapter and its replacement tests exist. Then remove the obsolete bridge and its Node-bridge-only test in the same reviewed change. Historical validation documents may remain as archive records, clearly marked as superseded for the Android application.
+The legacy files `ali-android-host-node-bridge.js`, `ali-android-host-react-native.js`, and `test/android-host-node-bridge.test.js` were removed from this app branch in commit `686e04fad223daac35858d14a3a5d9cb3b3ef84` after the direct NativeModule path and its runtime tests were present. Historical validation documents remain as archive records and are not evidence of Hermes/device verification.
 
 Do not remove Node.js transports, Node dependencies, or Node tests from the general connector package merely because they are excluded from the APK. They remain part of the separate Node.js product surface.
 
