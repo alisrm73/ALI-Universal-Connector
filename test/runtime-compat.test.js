@@ -8,6 +8,17 @@ import {
   utf8ByteLength
 } from "../src/core/runtime-compat.js";
 
+test("createRuntimeId fails closed when Web Crypto UUID generation is unavailable", () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  try {
+    Object.defineProperty(globalThis, "crypto", { configurable: true, value: undefined });
+    assert.throws(() => createRuntimeId(), /Secure random UUID generation is unavailable/);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, "crypto", descriptor);
+    else delete globalThis.crypto;
+  }
+});
+
 test("Base64 helpers round-trip binary bytes and reject non-canonical input", () => {
   const values = [
     new Uint8Array([0]),
