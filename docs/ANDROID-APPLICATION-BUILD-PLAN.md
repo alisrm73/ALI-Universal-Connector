@@ -65,7 +65,7 @@ Preferred integration direction:
 
 Before adding or changing any dependency, record its purpose, exact version, license, compatibility, free/open-source status, and impact. No paid SDK, subscription, cloud dependency, or new dependency is approved by this plan alone.
 
-Proposed application ID: `io.ali.universalconnector.app` (provisional; confirm before creating the application module).
+Approved application ID: `io.ali.connector` (owner-approved on 2026-12-07; use this exact ID for the application module and do not change it without fresh approval).
 
 ## 4. Screen map — deliberately simple
 
@@ -164,6 +164,10 @@ Not included:
 - 2026-12-07 — Owner approved and froze the visual design, brand, palette, splash, launcher-icon direction, and screen composition. See `docs/APPROVED-ANDROID-DESIGN-BASELINE.md`.
 - 2026-12-07 — The edited logo preview and full UI mockup remain conversation artifacts; binary assets have not yet been committed. No APK or standalone app has been built.
 
+
+## Work log addendum
+
+- 2026-12-07 — Owner approved the final Android application ID `io.ali.connector`; the provisional longer ID is superseded. No application source or build configuration has yet been changed.
 
 ## 10. External Android APK build provider — free-tier assessment
 
