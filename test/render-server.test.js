@@ -3,6 +3,7 @@ import { request as httpRequest } from "node:http";
 import assert from "node:assert/strict";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { startHttpMcpServer } from "../src/mcp/http-server.js";
+import { createPasswordHash } from "../src/auth/single-user-password-auth.js";
 import { startRenderMcpServer } from "../src/host/render-server.js";
 
 function testEnvironment() {
@@ -234,4 +235,49 @@ test("HTTP MCP server bounds concurrent requests and configures HTTP timeouts", 
   for (const resolve of pendingAuthentication) resolve(null);
   const responses = await Promise.all(requests);
   assert.ok(responses.every(response => response.status === 401));
+});
+
+
+test("Render MCP host issues a bearer session after single-user email/password login", async t => {
+  const env = {
+    ...testEnvironment(),
+    MCP_LOGIN_EMAIL: "alisrm73@gmail.com",
+    MCP_LOGIN_PASSWORD_HASH: await createPasswordHash("Ab12Cd34")
+  };
+  const app = await startRenderMcpServer({ env, listenHost: "127.0.0.1" });
+  t.after(() => app.close());
+
+  const baseUrl = `http://127.0.0.1:${app.address.port}`;
+  const rejected = await fetch(`${baseUrl}/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: env.MCP_LOGIN_EMAIL, password: "Wrong000" })
+  });
+  assert.equal(rejected.status, 401);
+  assert.match(rejected.headers.get("cache-control") ?? "", /no-store/);
+
+  const response = await fetch(`${baseUrl}/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: env.MCP_LOGIN_EMAIL, password: "Ab12Cd34" })
+  });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+  const session = await response.json();
+  assert.equal(session.token_type, "Bearer");
+  assert.match(session.access_token, /^[A-Za-z0-9_-]{43}$/);
+
+  const client = new Client({ name: "password-login-test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+    requestInit: {
+      headers: { authorization: `Bearer ${session.access_token}` }
+    }
+  });
+  t.after(() => client.close());
+  await client.connect(transport);
+  const listed = await client.listTools();
+  assert.deepEqual(
+    listed.tools.map(tool => tool.name),
+    ["github.public-api.getRepository"]
+  );
 });
