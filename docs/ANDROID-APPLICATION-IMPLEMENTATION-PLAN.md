@@ -127,7 +127,7 @@ The existing Messenger service contract and Keystore contract remain authoritati
 
 ## 9. Build migration gate
 
-The current branch has already moved its Android build files to AGP 9.2.1, Kotlin 2.2.0, compileSdk 37, targetSdk 36, and minSdk 24; the app enables Hermes and the New Architecture. The bridge compile-time dependency is React Native 0.88.1. The root package manifest must pin React 19.3.0 to match React Native 0.88.1. No Gradle wrapper files are currently checked in, so Gradle 9.4.1 availability and the complete toolchain still require verification. These facts describe checked-in configuration only, not a successful build.
+The current branch has already moved its Android build files to AGP 9.2.1, Kotlin 2.2.0, compileSdk 37, targetSdk 36, and minSdk 24; the app enables Hermes and the New Architecture. The bridge compile-time dependency is React Native 0.88.1. The root package manifest now pins React 19.3.0 to match React Native 0.88.1. No Gradle wrapper files are currently checked in, so Gradle 9.4.1 availability and the complete toolchain still require verification. These facts describe checked-in configuration only, not a successful build.
 
 For the existing application module:
 
