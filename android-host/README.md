@@ -1,6 +1,6 @@
 # ALI Universal Connector — Android Host Library
 
-This directory contains reusable Android library modules. It is not itself an Android application and does not produce an APK. The standalone application architecture and runtime decision are documented in [Android Application Implementation Plan](../docs/ANDROID-APPLICATION-IMPLEMENTATION-PLAN.md).
+This directory contains the React Native Android application module `:app` and the reusable Android library modules `:host` and `:react-native-bridge`. The `:app` module is the APK target; the two libraries remain reusable components. The standalone application architecture and runtime decision are documented in [Android Application Implementation Plan](../docs/ANDROID-APPLICATION-IMPLEMENTATION-PLAN.md).
 
 ## What the host library provides
 
