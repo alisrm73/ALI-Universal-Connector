@@ -16,6 +16,20 @@ export class ConnectorManager {
   }
 
   async invoke(connectorId, operation, input = {}, context = {}) {
+    const signal = context.signal;
+    if (signal !== undefined && !(signal instanceof AbortSignal)) {
+      throw new TypeError("signal must be an AbortSignal.");
+    }
+    const throwIfAborted = () => {
+      if (signal?.aborted) {
+        const error = new Error("Connector operation was cancelled.");
+        error.name = "AbortError";
+        error.code = "CONNECTOR_CANCELLED";
+        throw error;
+      }
+    };
+    throwIfAborted();
+
     const manifest = this.registry.get(connectorId);
     if (!manifest) throw new Error(`Unknown connector: ${connectorId}`);
     const definition = manifest.operations[operation];
@@ -38,10 +52,27 @@ export class ConnectorManager {
       || definition.approval === "policy";
 
     if (approvalRequired) {
-      const approved = await this.requestApproval({
+      throwIfAborted();
+      const approval = this.requestApproval({
         requestId, principalId, connectorId, connectorName: manifest.name,
-        operation, access: definition.access, resourceScope: resourceScope ?? null
+        operation, access: definition.access, resourceScope: resourceScope ?? null,
+        signal
       });
+      const approved = signal ? await new Promise((resolve, reject) => {
+        const onAbort = () => {
+          const error = new Error("Connector operation was cancelled.");
+          error.name = "AbortError";
+          error.code = "CONNECTOR_CANCELLED";
+          reject(error);
+        };
+        if (signal.aborted) return onAbort();
+        signal.addEventListener("abort", onAbort, { once: true });
+        Promise.resolve(approval).then(
+          value => { signal.removeEventListener("abort", onAbort); resolve(value); },
+          error => { signal.removeEventListener("abort", onAbort); reject(error); }
+        );
+      }) : await approval;
+      throwIfAborted();
       if (approved !== true) throw new Error(`Approval required: ${connectorId}.${operation}`);
     }
 
@@ -50,11 +81,12 @@ export class ConnectorManager {
 
     const invokeTransport = this.transportManager
       ? (channelId, request) => this.transportManager.invoke(
-          channelId, request, INTERNAL_TRANSPORT_CAPABILITY
+          channelId, request, INTERNAL_TRANSPORT_CAPABILITY, { signal }
         )
       : undefined;
 
-    const result = await handler(input, { requestId, principalId, resourceScope, invokeTransport });
+    throwIfAborted();
+    const result = await handler(input, { requestId, principalId, resourceScope, signal, invokeTransport });
     validateValue(result, definition.outputSchema, `output from ${connectorId}.${operation}`);
     return result;
   }
