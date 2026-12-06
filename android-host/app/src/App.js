@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Image,
+  Pressable,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -21,37 +22,169 @@ const colors = {
   navy: '#172B4D',
   muted: '#66758A',
   border: '#D5DEE9',
+  infoSurface: '#DBEAFE',
+  infoText: '#1D4ED8',
 };
 
+const sections = [
+  { id: 'integrations', label: 'الاتصالات' },
+  { id: 'details', label: 'تفاصيل الاتصال' },
+  { id: 'tools', label: 'الأدوات والصلاحيات' },
+];
+
+function SectionTitle({ title, description }) {
+  return (
+    <View style={styles.sectionHeading}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text style={styles.body}>{description}</Text>
+    </View>
+  );
+}
+
+function EmptyState({ title, description, status }) {
+  return (
+    <View style={styles.emptyCard}>
+      {status ? (
+        <View style={styles.infoBadge}>
+          <Text style={styles.infoBadgeText}>{status}</Text>
+        </View>
+      ) : null}
+      <View style={styles.emptyMark}>
+        <Text style={styles.emptyMarkText}>—</Text>
+      </View>
+      <Text style={styles.emptyTitle}>{title}</Text>
+      <Text style={styles.body}>{description}</Text>
+    </View>
+  );
+}
+
+function IntegrationsScreen() {
+  return (
+    <View>
+      <SectionTitle
+        title="الاتصالات"
+        description="اكتشاف التطبيقات التي تعلن صراحةً عن واجهة تكامل مدعومة."
+      />
+      <EmptyState
+        status="بانتظار ربط الاكتشاف"
+        title="لا توجد اتصالات معتمدة"
+        description="ستظهر التطبيقات المتوافقة هنا بعد فحص بياناتها والتحقق من هويتها. الاكتشاف وحده لا ينشئ اتصالاً ولا يمنح صلاحية."
+      />
+    </View>
+  );
+}
+
+function IntegrationDetailsScreen() {
+  return (
+    <View>
+      <SectionTitle
+        title="تفاصيل الاتصال"
+        description="مراجعة هوية التطبيق والخدمة والبروتوكول قبل منح الثقة."
+      />
+      <EmptyState
+        title="لم يتم اختيار اتصال"
+        description="بعد اكتشاف تطبيق متوافق، ستظهر هنا معلومات الحزمة واسم الخدمة والبروتوكول وبصمة شهادة التوقيع، مع خيار الموافقة أو إلغاء الثقة."
+      />
+      <View style={styles.securityCard}>
+        <Text style={styles.securityTitle}>التحقق قبل الثقة</Text>
+        <Text style={styles.body}>
+          لا تُحفظ الموافقة إلا بعد اختيارك الصريح، ويُعاد التحقق من هوية التطبيق قبل إنشاء جلسة الاتصال.
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function ToolsScreen() {
+  return (
+    <View>
+      <SectionTitle
+        title="الأدوات والصلاحيات"
+        description="الأدوات التي يعلنها اتصال موثوق وتسمح سياسة الصلاحيات بتشغيلها."
+      />
+      <EmptyState
+        status="لا توجد أدوات متاحة حالياً"
+        title="الأدوات ستظهر بعد الاتصال"
+        description="لن نعرض أدوات تجريبية أو غير موثقة. ستظهر هنا الأدوات المكتشفة فعلياً مع نوع صلاحيتها وحالة تنفيذها ونتيجتها الحقيقية."
+      />
+      <View style={styles.securityCard}>
+        <Text style={styles.securityTitle}>سياسة الصلاحيات</Text>
+        <View style={styles.permissionRow}>
+          <View style={[styles.permissionDot, { backgroundColor: colors.primary }]} />
+          <Text style={styles.permissionText}>قراءة: حسب المنح الصريح</Text>
+        </View>
+        <View style={styles.permissionRow}>
+          <View style={[styles.permissionDot, { backgroundColor: colors.warning }]} />
+          <Text style={styles.permissionText}>كتابة: موافقة لكل عملية</Text>
+        </View>
+        <View style={styles.permissionRow}>
+          <View style={[styles.permissionDot, { backgroundColor: colors.danger }]} />
+          <Text style={styles.permissionText}>إدارة أو إجراء هدّام: موافقة صريحة</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 export default function App() {
+  const [activeSection, setActiveSection] = useState('integrations');
+
+  const renderSection = () => {
+    switch (activeSection) {
+      case 'details':
+        return <IntegrationDetailsScreen />;
+      case 'tools':
+        return <ToolsScreen />;
+      default:
+        return <IntegrationsScreen />;
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.brandPanel}>
+      <View style={styles.appShell}>
+        <View style={styles.header}>
           <Image source={brandImage} style={styles.brandImage} resizeMode="contain" />
-          <Text style={styles.title}>ALI Universal Connector</Text>
-          <Text style={styles.subtitle}>Your secure connector workspace</Text>
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Integrations</Text>
-          <View style={styles.infoBadge}>
-            <Text style={styles.infoBadgeText}>بانتظار إضافة اتصال</Text>
+          <View style={styles.brandCopy}>
+            <Text style={styles.brandName}>ALI Universal Connector</Text>
+            <Text style={styles.brandSubtitle}>موصل التطبيقات الآمن</Text>
           </View>
-          <Text style={styles.emptyTitle}>No integrations approved yet</Text>
-          <Text style={styles.body}>
-            Compatible Android integrations will appear here after inspection and your approval.
-          </Text>
         </View>
 
-        <View style={styles.securityNote}>
-          <Text style={styles.securityTitle}>Permission-first security</Text>
-          <Text style={styles.body}>
-            Nothing connects automatically. Each integration must be inspected and explicitly approved.
-          </Text>
+        <ScrollView
+          style={styles.main}
+          contentContainerStyle={styles.mainContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {renderSection()}
+          <View style={styles.securityNote}>
+            <Text style={styles.securityTitle}>الأمان أولاً</Text>
+            <Text style={styles.body}>
+              لا اتصال تلقائياً، ولا تشغيل لأداة قبل التحقق من التطبيق والصلاحيات والموافقة المطلوبة.
+            </Text>
+          </View>
+        </ScrollView>
+
+        <View style={styles.tabBar}>
+          {sections.map((section) => {
+            const selected = activeSection === section.id;
+            return (
+              <Pressable
+                key={section.id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                onPress={() => setActiveSection(section.id)}
+                style={[styles.tab, selected && styles.activeTab]}
+              >
+                <Text style={[styles.tabLabel, selected && styles.activeTabLabel]}>
+                  {section.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
-      </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
@@ -61,97 +194,176 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  content: {
-    flexGrow: 1,
-    paddingHorizontal: 22,
-    paddingTop: 18,
-    paddingBottom: 32,
+  appShell: {
+    flex: 1,
   },
-  brandPanel: {
+  header: {
+    minHeight: 82,
+    flexDirection: 'row-reverse',
     alignItems: 'center',
-    paddingTop: 8,
-    paddingBottom: 24,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
   brandImage: {
-    width: 150,
-    height: 190,
-    marginBottom: 12,
+    width: 52,
+    height: 52,
   },
-  title: {
+  brandCopy: {
+    flex: 1,
+    alignItems: 'flex-end',
+    marginRight: 12,
+  },
+  brandName: {
     color: colors.navy,
-    fontSize: 22,
-    fontWeight: '700',
-    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '800',
+    textAlign: 'right',
   },
-  subtitle: {
+  brandSubtitle: {
     color: colors.muted,
-    fontSize: 14,
-    marginTop: 6,
-    textAlign: 'center',
+    fontSize: 12,
+    marginTop: 4,
+    textAlign: 'right',
   },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
+  main: {
+    flex: 1,
+  },
+  mainContent: {
+    flexGrow: 1,
+    paddingHorizontal: 18,
+    paddingTop: 22,
+    paddingBottom: 24,
+  },
+  sectionHeading: {
+    marginBottom: 18,
+    alignItems: 'flex-end',
   },
   sectionTitle: {
     color: colors.navy,
-    fontSize: 18,
-    fontWeight: '700',
-    marginBottom: 14,
+    fontSize: 22,
+    fontWeight: '800',
+    textAlign: 'right',
+    marginBottom: 7,
+  },
+  body: {
+    color: colors.muted,
+    fontSize: 14,
+    lineHeight: 22,
+    textAlign: 'right',
+    writingDirection: 'rtl',
+  },
+  emptyCard: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 22,
+    paddingVertical: 26,
   },
   infoBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#DBEAFE',
+    alignSelf: 'center',
+    backgroundColor: colors.infoSurface,
     borderColor: colors.primary,
     borderWidth: 1,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    marginBottom: 16,
+    marginBottom: 18,
   },
   infoBadgeText: {
-    color: '#1D4ED8',
+    color: colors.infoText,
     fontSize: 12,
     fontWeight: '700',
+    textAlign: 'center',
+  },
+  emptyMark: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  emptyMarkText: {
+    color: colors.muted,
+    fontSize: 24,
+    fontWeight: '500',
   },
   emptyTitle: {
     color: colors.navy,
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 17,
+    fontWeight: '700',
+    textAlign: 'center',
     marginBottom: 8,
   },
-  body: {
-    color: colors.muted,
-    fontSize: 14,
-    lineHeight: 21,
+  securityCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 18,
+    marginTop: 16,
+  },
+  securityTitle: {
+    color: colors.navy,
+    fontSize: 15,
+    fontWeight: '800',
+    textAlign: 'right',
+    marginBottom: 8,
+  },
+  permissionRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  permissionDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    marginLeft: 9,
+  },
+  permissionText: {
+    color: colors.navy,
+    fontSize: 13,
+    textAlign: 'right',
+    writingDirection: 'rtl',
   },
   securityNote: {
     paddingHorizontal: 4,
     paddingTop: 22,
   },
-  securityTitle: {
-    color: colors.navy,
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 7,
+  tabBar: {
+    minHeight: 66,
+    flexDirection: 'row-reverse',
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingHorizontal: 8,
+    paddingBottom: 4,
   },
-  // Semantic colors reserved for real action buttons and live status badges.
-  primaryButton: {
-    backgroundColor: colors.primary,
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderTopWidth: 3,
+    borderTopColor: 'transparent',
+    paddingHorizontal: 4,
   },
-  successStatus: {
-    backgroundColor: '#DCFCE7',
-    color: '#166534',
+  activeTab: {
+    borderTopColor: colors.primary,
   },
-  warningStatus: {
-    backgroundColor: '#FEF3C7',
-    color: '#854D0E',
+  tabLabel: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: '600',
+    textAlign: 'center',
   },
-  dangerStatus: {
-    backgroundColor: '#FEE2E2',
-    color: '#991B1B',
+  activeTabLabel: {
+    color: colors.primary,
+    fontWeight: '800',
   },
 });
