@@ -17,7 +17,7 @@ Verified repository facts:
 - `android-host/react-native-bridge` is an optional React Native native bridge library. Its integration guide specifies React Native 0.76.5 or a compatible tested version and a host-provided Node.js Mobile runtime.
 - The Android host library contains package discovery, integration-interface metadata discovery, Android Keystore credential storage, trust-store/session-host components, and related tests.
 - The Android manifest intentionally limits package visibility to launcher applications and the declared discovery action. Do not add `QUERY_ALL_PACKAGES`.
-- The current Android build workflow compiles and tests library artifacts (AAR); it does not build an APK.
+- The initial standalone `:app` module has now been added, but no APK build or install has yet been performed.
 - The existing Android baseline documented by the project is JDK 17, Android SDK platform 35, and Gradle 8.9.
 - The existing Node.js Mobile compatibility note describes the tested runtime as experimental smoke compatibility, not proof of a complete Android application.
 
@@ -162,7 +162,9 @@ Not included:
 - 2026-12-07 — Confirmed the source logo reference path and observed wordmark “AC Access Center”.
 - 2026-12-07 — Prepared this build plan only. No application source code, Android build configuration, logo binary, dependencies, or CI workflows have been changed by this plan.
 - 2026-12-07 — Owner approved and froze the visual design, brand, palette, splash, launcher-icon direction, and screen composition. See `docs/APPROVED-ANDROID-DESIGN-BASELINE.md`.
-- 2026-12-07 — The edited logo preview and full UI mockup remain conversation artifacts; binary assets have not yet been committed. No APK or standalone app has been built.
+- 2026-12-07 — Added the initial `:app` Android application module with application ID `io.ali.connector`, launcher label, RTL native Activity shell, four navigation destinations, and a dependency on the existing `:host` library. Existing library modules were retained.
+- 2026-12-07 — No new external dependencies were added. The app shell is not yet connected to the Node runtime or React Native bridge; discovery and approval actions remain inactive placeholders.
+- 2026-12-07 — The approved logo/launcher/splash binary assets are still not committed. No Gradle build, APK, emulator install, or device test has been performed.
 
 
 ## Work log addendum
@@ -187,4 +189,4 @@ Owner requested a no-cost Android APK build provider other than GitHub Actions. 
 ### Cost and safety gate
 - Appcircle is the preferred candidate for the first APK build because its public Starter tier explicitly includes Android builds and a fixed free monthly build allowance.
 - Before connecting, inspect the account's plan and billing state. Do not enter payment details, enable billing, upgrade, start a build, create automatic triggers, or publish anything without separate owner approval.
-- First build is blocked until the standalone Android application module and required Gradle wrapper/configuration actually exist and pass repository checks. The current repository baseline is still an Android library, not a standalone APK project.
+- First build remains blocked until the app module has been built and checked with a compatible Gradle 8.9/JDK 17/SDK 35 environment, the approved binary brand assets are added, and the required app/runtime checks pass. No Gradle wrapper is currently present.
