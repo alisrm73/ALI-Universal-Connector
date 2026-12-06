@@ -1,0 +1,164 @@
+# ALI CONNECTOR — Android Application Build Plan
+
+- Date: 2026-12-07
+- Repository: `alisrm73/ALI-Universal-Connector`
+- Target branch: `main`
+- Plan status: **Prepared for owner review; implementation not started**
+- Product display name: **Ali Connector**
+- Logo wordmark: **ALI CONNECTOR**
+- Tagline (optional, not part of the launcher icon): **Connect • Control • Secure**
+
+## 1. Verified starting point
+
+The current repository contains the connector engine and Android host libraries, but it does not yet contain a standalone Android application module.
+
+Verified repository facts:
+- `android-host/host` is an Android library module (`com.android.library`), not an application module.
+- `android-host/react-native-bridge` is an optional React Native native bridge library. Its integration guide specifies React Native 0.76.5 or a compatible tested version and a host-provided Node.js Mobile runtime.
+- The Android host library contains package discovery, integration-interface metadata discovery, Android Keystore credential storage, trust-store/session-host components, and related tests.
+- The Android manifest intentionally limits package visibility to launcher applications and the declared discovery action. Do not add `QUERY_ALL_PACKAGES`.
+- The current Android build workflow compiles and tests library artifacts (AAR); it does not build an APK.
+- The existing Android baseline documented by the project is JDK 17, Android SDK platform 35, and Gradle 8.9.
+- The existing Node.js Mobile compatibility note describes the tested runtime as experimental smoke compatibility, not proof of a complete Android application.
+
+The existing engine, APIs, security boundaries, libraries, and tests must be reused. Do not replace or rewrite them as part of the app shell.
+
+## 2. Brand and visual direction
+
+### Confirmed identity
+- App display name: **Ali Connector**
+- Logo wordmark: **ALI CONNECTOR**
+- Remove the old wording from the logo; retain the existing metallic AC monogram and its proportions, finish, and blue/silver identity as closely as possible.
+- The source reference image currently in the repository is `assets/brand/ali-universal-connector-icon-reference.webp`. Its visible wordmark reads **AC Access Center**. The image file has not yet been changed.
+- The launcher label is Android application metadata and must also read **Ali Connector**; changing the logo image alone is insufficient.
+
+### Proposed visual palette — pending owner visual sign-off
+- Background: `#F7F9FC`
+- Surface/cards: `#FFFFFF`
+- Primary text: `#172B4D`
+- Secondary text: `#65748B`
+- Primary blue: `#2457D6`
+- Teal accent: `#13A88A`
+- Auxiliary amber: `#F2B544`
+- Error: `#D94343`
+- Borders: `#E5EAF2`
+
+Design rules:
+- Light, calm, uncluttered interface; generous spacing and clear hierarchy.
+- Arabic-first, right-to-left layout.
+- Keep the original AC symbol recognizable. Prepare separate artwork for the in-app brand header/splash and Android launcher icon; do not force a full wordmark into the small adaptive launcher icon if legibility suffers.
+- Use Android adaptive icon foreground/background resources and standard density variants. Keep the launcher artwork centered and legible at small sizes.
+- Use the tagline only in a suitable brand/splash/about location, not as part of the launcher label.
+
+## 3. Application shell and integration architecture
+
+Create a real Android application host that consumes the existing Android libraries and existing JavaScript connector engine.
+
+Preferred integration direction:
+1. Add a dedicated Android application module with `com.android.application`; keep the current `:host` and `:react-native-bridge` modules as libraries.
+2. Use the existing React Native bridge as the Kotlin-to-JavaScript boundary. The host app must register the existing native package and install the Node bridge exactly as documented in `android-host/react-native-bridge/README.md`.
+3. Package and initialize the existing Node.js Mobile runtime through an explicitly pinned, compatibility-tested version. The current experimental smoke result is not sufficient by itself; prove startup, module loading, shutdown, and error handling inside the actual host app before relying on it.
+4. Inject a configured `AndroidMessengerMcpSessionHost` and host-owned trust resolver. Never trust discovered package metadata as approval.
+5. Connect the existing discovery adapters, connector manager, permission policy, transport lifecycle, and credential-vault provider through explicit host interfaces. Do not duplicate their policy in the UI.
+6. Keep credential material in Android Keystore-backed storage. Never place tokens, passwords, private keys, or credentials in source code, assets, logs, ordinary preferences, or backups.
+7. Keep package visibility scoped to the existing manifest queries. Do not request broad package visibility.
+
+Before adding or changing any dependency, record its purpose, exact version, license, compatibility, free/open-source status, and impact. No paid SDK, subscription, cloud dependency, or new dependency is approved by this plan alone.
+
+Proposed application ID: `io.ali.universalconnector.app` (provisional; confirm before creating the application module).
+
+## 4. Screen map — deliberately simple
+
+Bottom navigation has four destinations only:
+
+1. **Home**
+   - Small brand mark and “Ali Connector”
+   - Connector engine/runtime state
+   - One primary action: Discover applications
+   - Small summary of discovered apps and approved integrations
+   - Recent activity preview
+
+2. **Applications**
+   - Search and list discovered applications
+   - Show app name, package identifier, version, and discovery state
+   - Discovery is informational; it must not launch apps or connect automatically
+
+3. **Integrations**
+   - List declared integrations and protocol
+   - Show trust/verification state clearly
+   - Integration details show declared operations and access tiers
+   - Connect only after explicit trust and permission requirements are satisfied
+
+4. **Settings**
+   - Language and appearance
+   - Security and credential-storage status
+   - About, version, and license information
+
+Supporting screens opened from the relevant destination:
+- **Approval details:** package identity, signing-certificate SHA-256 fingerprint, interface/protocol, requested operations, access tier, and clear approve/reject/revoke actions.
+- **Activity log:** safe operational events and sanitized errors. Never log secrets or credential payloads.
+
+No chat assistant, AI features, social feeds, unnecessary dashboards, or extra navigation destinations are included.
+
+## 5. Security and interaction requirements
+
+- Default deny: discovery never grants trust or permission.
+- Read operations require an explicit grant.
+- Write/admin operations require an explicit grant and per-invocation user approval.
+- Approval must be tied to the verified package identity, signing certificate, integration/interface, and operation scope.
+- Revocation must block subsequent calls immediately.
+- Show a clear distinction between discovered, verified, approved, connected, and failed states.
+- Explain why an integration is blocked without exposing secret values.
+- Validate all bridge messages and bound payload sizes; handle runtime crashes and lost sessions safely.
+- Do not use unrestricted shell execution, arbitrary code execution, or broad filesystem access.
+
+## 6. Implementation phases and exit gates
+
+| Phase | Work | Exit evidence |
+|---|---|---|
+| 0. Plan and baseline | Preserve current main; confirm app ID, palette, logo treatment, runtime version and dependency review | Owner-approved decisions; baseline commit recorded |
+| 1. Brand assets | Replace only the old logo wordmark; prepare source logo, splash artwork, adaptive icon foreground/background and launcher density resources | Image dimensions, visual review, asset inventory and checksums |
+| 2. Android app shell | Add application module, launcher activity, app label, theme, splash, RTL setup and four-tab navigation | Debug APK builds and installs; launcher icon/name verified on emulator |
+| 3. Runtime and bridge | Register current native bridge; package Node runtime; initialize/shutdown safely; connect existing engine | In-app runtime smoke tests, bridge contract tests, failure/restart tests |
+| 4. Discovery and integrations UI | Connect package/interface discovery and render truthful states/details | Tests for visibility limits, malformed metadata, duplicates and no auto-connect |
+| 5. Trust, approvals and vault | Wire trust store, certificate pinning, permission approvals, revocation and Keystore provider | Positive/negative security tests; secrets absent from logs and app data exports |
+| 6. Stabilization | RTL/accessibility checks, lifecycle/network/error handling, regression suite and release configuration | Full test report, device/emulator evidence, APK artifact and release checklist |
+
+Phases are sequential. A phase does not count as complete because its document or UI mock exists; it requires the listed evidence.
+
+## 7. Build and verification gates
+
+Minimum checks before calling the application build-ready:
+- Existing Node test suite: `npm test`.
+- Existing integration suite: `npm run test:integration`.
+- Android host unit tests: `gradle :host:testDebugUnitTest`.
+- Android host library compile: `gradle :host:assembleDebug`.
+- React Native bridge library compile: `gradle :react-native-bridge:assembleDebug`.
+- Keystore instrumentation tests on an API 35 emulator.
+- New application module debug build and install.
+- Verify app label, adaptive icon, splash, Arabic RTL, navigation, process recreation and runtime startup.
+- Verify discovery does not grant trust, approval is required, revocation takes effect, and secrets are never logged.
+- End-to-end test against a cooperating test integration on an emulator and, before release claims, a physical Android device.
+- Record exact commands, versions, outcomes, failures and artifact checksums. Do not claim APK readiness or device verification before these checks actually pass.
+
+## 8. Scope controls
+
+Included:
+- Brand wordmark replacement and Android brand asset preparation.
+- Standalone Android app host and the minimum UI needed to operate existing connector capabilities.
+- Wiring and testing the existing Android/Node bridge and security components.
+
+Not included:
+- Rewriting the connector engine or replacing existing libraries.
+- New connector categories or unrelated features.
+- Paid services, paid APIs, subscriptions, or cloud hosting requirements.
+- Broad package visibility, automatic trust, or automatic connection.
+- Publishing to an app store, signing/release upload, or distributing an APK without separate owner approval.
+
+## 9. Work log
+
+- 2026-12-07 — Reviewed current `main` at `619a8862b4ddd12601f5832bf3450916d99707e8`.
+- 2026-12-07 — Confirmed the current Android modules are libraries and the existing workflow produces AARs, not an APK.
+- 2026-12-07 — Confirmed the source logo reference path and observed wordmark “AC Access Center”.
+- 2026-12-07 — Prepared this build plan only. No application source code, Android build configuration, logo binary, dependencies, or CI workflows have been changed by this plan.
+- Next: complete the exact logo image edit and present it for visual review; then proceed phase-by-phase under the owner-approved scope.
