@@ -240,7 +240,7 @@ export class McpStreamableHttpTransportAdapter {
     };
   }
 
-  async invoke(channel, request) {
+  async invoke(channel, request, { signal } = {}) {
     if (!channel || !channel.client || !(channel.tools instanceof Map)) {
       throw new TypeError("A connected MCP Streamable HTTP channel is required.");
     }
@@ -252,10 +252,26 @@ export class McpStreamableHttpTransportAdapter {
     if (!channel.tools.has(request.toolName)) {
       throw new Error(`MCP tool is not declared by the connected server: ${request.toolName}`);
     }
-    return channel.client.callTool({
-      name: request.toolName,
-      arguments: request.arguments ?? {}
-    });
+    if (signal?.aborted) {
+      const error = new Error("MCP tool invocation was cancelled.");
+      error.name = "AbortError";
+      error.code = "MCP_HTTP_CANCELLED";
+      throw error;
+    }
+    try {
+      return await channel.client.callTool({
+        name: request.toolName,
+        arguments: request.arguments ?? {}
+      }, undefined, { signal });
+    } catch (cause) {
+      if (signal?.aborted) {
+        const error = new Error("MCP tool invocation was cancelled.");
+        error.name = "AbortError";
+        error.code = "MCP_HTTP_CANCELLED";
+        throw error;
+      }
+      throw cause;
+    }
   }
 
   async health(channel) {
