@@ -119,7 +119,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = LinearLayout.LayoutDirection.LTR
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
         val iconId = resources.getIdentifier("ic_launcher_foreground", "drawable", packageName)
         row.addView(ImageView(this).apply {
@@ -146,7 +146,7 @@ class MainActivity : Activity() {
         val status = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = LinearLayout.LayoutDirection.LTR
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             setPadding(dp(16), 0, dp(16), 0)
             background = rounded(Color.WHITE, 18, border)
         }
@@ -215,7 +215,7 @@ class MainActivity : Activity() {
         val searchBox = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = LinearLayout.LayoutDirection.LTR
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             background = rounded(Color.WHITE, 15, border)
             setPadding(dp(15), 0, dp(15), 0)
         }
@@ -272,7 +272,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = LinearLayout.LayoutDirection.LTR
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             background = rounded(Color.WHITE, 18, border)
             setPadding(dp(16), 0, dp(14), 0)
             isClickable = true
@@ -300,7 +300,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = LinearLayout.LayoutDirection.LTR
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             background = rounded(Color.WHITE, 18, border)
             setPadding(dp(16), dp(10), dp(16), dp(10))
         }
@@ -345,7 +345,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = LinearLayout.LayoutDirection.LTR
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             background = rounded(Color.WHITE, 17, border)
             setPadding(dp(16), 0, dp(16), 0)
             isClickable = true
@@ -375,7 +375,7 @@ class MainActivity : Activity() {
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            layoutDirection = LinearLayout.LayoutDirection.LTR
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             background = rounded(Color.WHITE, 20, border)
             setPadding(dp(4), dp(8), dp(4), dp(8))
         }
