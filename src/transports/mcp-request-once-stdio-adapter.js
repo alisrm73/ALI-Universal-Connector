@@ -16,6 +16,26 @@ function throwIfAborted(signal) {
   if (signal?.aborted) throw cancellationError();
 }
 
+function waitForAbort(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(cancellationError());
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(cancellationError());
+    const cleanup = () => signal.removeEventListener("abort", onAbort);
+    signal.addEventListener("abort", onAbort, { once: true });
+    Promise.resolve(promise).then(
+      value => {
+        cleanup();
+        resolve(value);
+      },
+      error => {
+        cleanup();
+        reject(error);
+      }
+    );
+  });
+}
+
 function isPlainObject(value) {
   return value !== null && typeof value === "object" &&
     !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
@@ -93,17 +113,22 @@ export class McpRequestOnceStdioTransportAdapter {
       stderr: "inherit",
       maxBufferSize: MAX_MESSAGE_BYTES
     });
-    const onAbort = () => { void client.close().catch(() => {}); };
+    let closePromise;
+    const closeClient = () => {
+      closePromise ??= client.close().catch(() => {});
+      return closePromise;
+    };
+    const onAbort = () => { void closeClient(); };
     if (signal) signal.addEventListener("abort", onAbort, { once: true });
     const dispose = () => signal?.removeEventListener("abort", onAbort);
     try {
       throwIfAborted(signal);
-      await client.connect(transport);
+      await waitForAbort(client.connect(transport), signal);
       throwIfAborted(signal);
-      return { client, transport, dispose };
+      return { client, transport, dispose, close: closeClient };
     } catch (error) {
       dispose();
-      await client.close().catch(() => {});
+      await closeClient();
       if (signal?.aborted) throw cancellationError();
       throw error;
     }
@@ -198,7 +223,7 @@ export class McpRequestOnceStdioTransportAdapter {
       throw error;
     } finally {
       session.dispose();
-      await session.client.close();
+      await session.close();
     }
   }
 
