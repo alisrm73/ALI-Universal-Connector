@@ -264,3 +264,29 @@ test("rejects cyclic, accessor-backed, and non-JSON request body values", async 
     method: "POST", path: "/items", body: { value: 1n }
   }), /unsupported value/);
 });
+
+
+test("aborts an in-flight HTTP JSON request when its caller cancels", async () => {
+  let receivedSignal;
+  const adapter = createAdapter((_url, options) => new Promise((_resolve, reject) => {
+    receivedSignal = options.signal;
+    options.signal.addEventListener("abort", () => {
+      const error = new Error("aborted");
+      error.name = "AbortError";
+      reject(error);
+    }, { once: true });
+  }));
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  const controller = new AbortController();
+  const pending = adapter.invoke(channel, { method: "GET", path: "/slow" }, {
+    signal: controller.signal
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(receivedSignal);
+  assert.equal(receivedSignal.aborted, false);
+  controller.abort();
+  await assert.rejects(pending, error =>
+    error.name === "AbortError" && error.code === "HTTP_CANCELLED"
+  );
+  assert.equal(receivedSignal.aborted, true);
+});
