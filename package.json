@@ -10,8 +10,9 @@
   "scripts": {
     "test": "node --test",
     "test:integration": "node --test integration-tests/*.integration.js",
-    "android": "react-native run-android",
-    "start": "react-native start --config metro.config.cjs"
+    "android": "gradle -p android-host :app:assembleDebug",
+    "start": "react-native start --config metro.config.cjs",
+    "android:install": "gradle -p android-host :app:installDebug"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
