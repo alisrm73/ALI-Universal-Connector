@@ -1,7 +1,8 @@
 # ALI Universal Connector — Android Discovery Host
 
-This directory contains a standalone Android **library** project. It is not an
-Android application and does not create an APK.
+This directory contains the Android host libraries and the new standalone `:app`
+application module. The app module is an initial native Android shell; it is not
+yet a complete or release-ready connector application.
 
 ## What it provides
 
@@ -91,3 +92,17 @@ gradle :host:connectedDebugAndroidTest
 ```
 
 The build produces an Android library artifact (AAR), not an APK.
+
+
+## Standalone application shell
+
+The `:app` module uses application ID `io.ali.connector`, launcher label
+`Ali Connector`, Java/Kotlin 17, compile/target SDK 35, and min SDK 23. It
+currently depends only on the existing `:host` library. The initial Arabic RTL
+screens are intentionally honest placeholders: discovery, runtime startup,
+integration approval, and credential operations are not active until their
+existing engine and bridge contracts are wired and tested.
+
+The approved logo artwork, adaptive launcher icon, and branded splash resources
+are not yet included as binary assets. Do not treat the current text-only shell
+as the final visual implementation or claim that an APK has been built.
