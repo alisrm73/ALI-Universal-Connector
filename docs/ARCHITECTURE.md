@@ -30,7 +30,7 @@ MCP exposes operations declared by application connectors. The universal connect
 4. Credential storage requires a configured OS-backed or encrypted provider; no plaintext fallback exists.
 5. Never log secrets or include them in errors.
 6. No arbitrary shell execution or unrestricted code execution in the core.
-7. Network access belongs in individual adapters and must use narrowly scoped endpoints and permissions. The default HTTPS JSON transport resolves every DNS answer, rejects non-public IPv4/IPv6 destinations, and pins the socket lookup to a validated address while retaining TLS hostname verification; redirects remain disabled. An explicitly injected custom fetch implementation is a trusted host override and must enforce equivalent network controls.
+7. Network access belongs in individual adapters and must use narrowly scoped endpoints and permissions. The default HTTPS JSON transport resolves every DNS answer, rejects non-public IPv4/IPv6 destinations, and pins the socket lookup to a validated address while retaining TLS hostname verification; redirects remain disabled. Every DNS answer must be public; mixed public/private answer sets fail closed. An explicitly injected custom fetch implementation is a trusted host override and must enforce equivalent network controls.
 8. Revoking a grant must immediately prevent subsequent calls through the manager.
 9. Remote MCP exposure requires a trusted HTTPS front end or supported secure tunnel, strict host/origin validation, and real request authentication.
 
