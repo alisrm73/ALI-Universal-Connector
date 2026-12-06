@@ -141,18 +141,17 @@ Do not assume that changing version numbers alone is sufficient. If the selected
 
 ## 10. Ordered implementation sequence
 
-Proceed one reviewed step at a time:
+نفّذ الخطوات التالية بالترتيب، خطوة واحدة في كل مرة، ولا تنتقل قبل نجاح فحص الخطوة الحالية:
 
-1. Keep the application and bridge documentation synchronized with the checked-in branch state.
-2. Audit the Android JavaScript dependency graph and verify the smallest Hermes-compatible composition.
-3. Complete and test direct NativeModule access; only then remove the obsolete Node.js Mobile bridge files and their Node-bridge-only test in the same reviewed change.
-4. Verify the coordinated React Native 0.88.1 Android toolchain and bridge API compatibility.
-5. Complete the three-area application by adding real tool discovery and permission/result handling; the current branch now has the discovery/trust UI and injected Messenger session host, but tool execution remains intentionally disabled.
-6. Run focused tests and a real cross-app Messenger test manually.
-7. Build, install, launch, and inspect the debug APK.
+1. **تثبيت القرارات والتوثيق:** مطابقة وثائق التطبيق والجسر مع الملفات الموجودة فعلياً في هذا الفرع.
+2. **تجهيز Android وHermes:** فحص اعتماديات JavaScript والتأكد من أن مدخل Android لا يسحب مكتبات Node.js غير المدعومة.
+3. **تشغيل الجسر الأصلي:** إكمال اتصال React Native المباشر مع Kotlin NativeModule واختباره؛ لا تحذف مساراً قديماً قبل إثبات البديل.
+4. **تأكيد أدوات البناء:** التحقق من توافق React Native 0.88.1 وGradle وKotlin وAndroid SDK والجسر، ثم إجراء البناء الفعلي.
+5. **إكمال وظائف التطبيق الأساسية فقط:** اكتشاف التكاملات المعلنة، عرض هويتها، الموافقة والإلغاء، فتح جلسة Messenger، اكتشاف الأدوات الحقيقية، تطبيق الصلاحيات، وتنفيذ الأدوات وعرض نتائجها وحالاتها.
+6. **اختبار الوظائف:** تشغيل الاختبارات المركزة واختبار Messenger الحقيقي بين تطبيقين، والتحقق من النجاح والرفض والفشل وانقطاع الاتصال.
+7. **التحقق من APK:** بناء نسخة Debug، تثبيتها وتشغيلها وفحصها على Android، ثم تسجيل النتيجة والأخطاء.
 
-A failed compatibility or security check stops the sequence. Do not work around it by adding unreviewed dependencies, permissions, services, runtimes, or fallback mechanisms.
-
+لا نضيف وظائف خارج هذا النطاق، ولا نثبت اعتماديات أو أدوات جديدة دون مراجعة وموافقة، ولا نعتبر أي خطوة منجزة قبل وجود نتيجة اختبار فعلية.
 ## 11. Explicit constraints
 
 - No changes to `main`, no merge, and no pull request.
