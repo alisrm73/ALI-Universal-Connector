@@ -158,3 +158,55 @@ test("Streamable HTTP client can discover and invoke a permission-gated connecto
   assert.deepEqual(result.structuredContent, { status: "ready", detail: true });
   assert.notEqual(result.isError, true);
 });
+
+
+test("bearer token authentication binds an unexpired token to its principal", async () => {
+  const { createBearerToken, createBearerTokenAuthenticator } = await import("../src/mcp/http-server.js");
+  const tokenRecord = createBearerToken({
+    principalId: "user:owner",
+    expiresAt: Math.floor(Date.now() / 1000) + 300
+  });
+  const authenticate = createBearerTokenAuthenticator({ tokens: [tokenRecord] });
+  const identity = await authenticate({
+    headers: { authorization: `Bearer ${tokenRecord.token}` }
+  });
+  assert.deepEqual(identity, { principalId: "user:owner" });
+});
+
+test("bearer token authentication rejects missing, malformed, wrong and expired tokens", async () => {
+  const { createBearerToken, createBearerTokenAuthenticator } = await import("../src/mcp/http-server.js");
+  const tokenRecord = createBearerToken({
+    principalId: "user:owner",
+    expiresAt: Math.floor(Date.now() / 1000) + 300
+  });
+  const authenticate = createBearerTokenAuthenticator({ tokens: [tokenRecord] });
+  assert.equal(await authenticate({ headers: {} }), null);
+  assert.equal(await authenticate({ headers: { authorization: "Basic abc" } }), null);
+  assert.equal(await authenticate({ headers: { authorization: "Bearer not-a-token" } }), null);
+  assert.equal(await authenticate({ headers: { authorization: `Bearer ${"A".repeat(43)}` } }), null);
+
+  const expired = createBearerToken({
+    principalId: "user:expired",
+    expiresAt: Math.floor(Date.now() / 1000) + 1
+  });
+  const expiredAuthenticator = createBearerTokenAuthenticator({ tokens: [expired] });
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  assert.equal(await expiredAuthenticator({
+    headers: { authorization: `Bearer ${expired.token}` }
+  }), null);
+});
+
+test("bearer token configuration rejects weak, duplicate and invalid records", async () => {
+  const { createBearerToken, createBearerTokenAuthenticator } = await import("../src/mcp/http-server.js");
+  assert.throws(() => createBearerTokenAuthenticator({ tokens: [] }), /token records/);
+  assert.throws(() => createBearerTokenAuthenticator({ tokens: [{ token: "weak", principalId: "user:owner", expiresAt: 9999999999 }] }), /generated token/);
+  const record = createBearerToken({
+    principalId: "user:owner",
+    expiresAt: Math.floor(Date.now() / 1000) + 300
+  });
+  assert.throws(() => createBearerTokenAuthenticator({ tokens: [record, record] }), /Duplicate/);
+  assert.throws(() => createBearerToken({
+    principalId: "user:owner",
+    expiresAt: Math.floor(Date.now() / 1000) + 31 * 24 * 60 * 60
+  }), /30 days/);
+});

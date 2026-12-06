@@ -1,7 +1,96 @@
 import { createServer } from "node:http";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/server";
 import { NodeStreamableHTTPServerTransport, hostHeaderValidation, originValidation } from "@modelcontextprotocol/node";
 import { registerConnectorTools } from "./register-connector-tools.js";
+
+
+const BEARER_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43,512}$/;
+const MAX_BEARER_TOKEN_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
+
+function validatePrincipalId(principalId) {
+  if (typeof principalId !== "string" || !principalId.trim() ||
+      principalId.length > 128 || principalId !== principalId.trim()) {
+    throw new TypeError("A valid principal id is required.");
+  }
+  return principalId;
+}
+
+/**
+ * Generates a cryptographically random opaque bearer token.
+ * The caller is responsible for storing the returned token securely and
+ * supplying the record to createBearerTokenAuthenticator.
+ */
+export function createBearerToken({ principalId, expiresAt } = {}) {
+  validatePrincipalId(principalId);
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= now ||
+      expiresAt > now + MAX_BEARER_TOKEN_LIFETIME_SECONDS) {
+    throw new TypeError("Bearer token expiry must be within the next 30 days.");
+  }
+  return Object.freeze({
+    token: randomBytes(32).toString("base64url"),
+    principalId,
+    expiresAt
+  });
+}
+
+/**
+ * Creates a fail-closed authenticator for explicitly provisioned bearer
+ * tokens. Tokens are compared by fixed-length SHA-256 digests using
+ * timingSafeEqual; expired tokens never authenticate.
+ */
+export function createBearerTokenAuthenticator({ tokens } = {}) {
+  if (!Array.isArray(tokens) || tokens.length === 0 || tokens.length > 1000) {
+    throw new TypeError("Between 1 and 1000 bearer token records are required.");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const records = [];
+  const seen = new Set();
+
+  for (const entry of tokens) {
+    if (!entry || typeof entry !== "object" ||
+        typeof entry.token !== "string" ||
+        !BEARER_TOKEN_PATTERN.test(entry.token)) {
+      throw new TypeError("Each bearer token must be a valid generated token.");
+    }
+    const principalId = validatePrincipalId(entry.principalId);
+    if (!Number.isSafeInteger(entry.expiresAt)) {
+      throw new TypeError("Each bearer token must have a Unix expiry timestamp.");
+    }
+    const digest = createHash("sha256").update(entry.token, "utf8").digest();
+    const fingerprint = digest.toString("hex");
+    if (seen.has(fingerprint)) throw new TypeError("Duplicate bearer tokens are not allowed.");
+    seen.add(fingerprint);
+    records.push(Object.freeze({
+      digest,
+      principalId,
+      expiresAt: entry.expiresAt
+    }));
+  }
+
+  return async request => {
+    const distinct = request?.headersDistinct?.authorization;
+    if (Array.isArray(distinct) && distinct.length !== 1) return null;
+    const authorization = Array.isArray(distinct)
+      ? distinct[0]
+      : request?.headers?.authorization;
+    if (typeof authorization !== "string") return null;
+    const match = /^Bearer ([A-Za-z0-9_-]{43,512})$/i.exec(authorization);
+    if (!match) return null;
+
+    const candidate = createHash("sha256").update(match[1], "utf8").digest();
+    const currentTime = Math.floor(Date.now() / 1000);
+    let identity = null;
+    for (const record of records) {
+      const equal = timingSafeEqual(candidate, record.digest);
+      if (equal && record.expiresAt > currentTime) {
+        identity = { principalId: record.principalId };
+      }
+    }
+    return identity;
+  };
+}
 
 function sendJson(res, statusCode, message) {
   res.writeHead(statusCode, { "content-type": "application/json" });

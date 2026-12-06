@@ -13,7 +13,7 @@ export { TransportRegistry } from "./transports/transport-registry.js";
 export { TransportManager } from "./transports/transport-manager.js";
 export { jsonSchemaToZod } from "./mcp/json-schema-to-zod.js";
 export { registerConnectorTools } from "./mcp/register-connector-tools.js";
-export { startHttpMcpServer } from "./mcp/http-server.js";
+export { startHttpMcpServer, createBearerToken, createBearerTokenAuthenticator } from "./mcp/http-server.js";
 export { McpStdioTransportAdapter } from "./transports/mcp-stdio-adapter.js";
 export { AndroidHostMcpTransportAdapter } from "./transports/android-host-mcp-transport-adapter.js";
 export { AliQxStdioTransportAdapter, ALI_QX_PROTOCOL_VERSION } from "./transports/ali-qx-stdio-adapter.js";
