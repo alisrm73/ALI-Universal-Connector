@@ -79,6 +79,9 @@ export function registerConnectorTools({ server, registry, connectorManager, pri
           }
           return response;
         } catch (error) {
+          // Let the MCP SDK observe request cancellation instead of converting
+          // an aborted request into an ordinary tool-error response.
+          if (extra.signal?.aborted || error?.name === "AbortError") throw error;
           return {
             content: [{ type: "text", text: error instanceof Error ? error.message : "Connector operation failed." }],
             isError: true
