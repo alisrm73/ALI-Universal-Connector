@@ -182,7 +182,10 @@ export class HttpJsonTransportAdapter {
 
     let response;
     try {
-      const headers = { accept: "application/json" };
+      const headers = {
+        accept: "application/json",
+        "user-agent": "ALI-Universal-Connector/0.1.0"
+      };
       if (serializedBody !== undefined) headers["content-type"] = "application/json";
       response = await this.fetchImpl(target, {
         method,
