@@ -87,6 +87,7 @@ export class ConnectorManager {
 
     throwIfAborted();
     const result = await handler(input, { requestId, principalId, resourceScope, signal, invokeTransport });
+    throwIfAborted();
     validateValue(result, definition.outputSchema, `output from ${connectorId}.${operation}`);
     return result;
   }
