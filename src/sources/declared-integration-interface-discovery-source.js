@@ -75,11 +75,12 @@ export class DeclaredIntegrationInterfaceDiscoverySource {
           || Array.isArray(integrationInterface)) {
           throw new TypeError("Each integration interface must be an object.");
         }
-        const allowedInterfaceKeys = new Set(["id", "protocol", "verified", "detail", "serviceClass"]);
+        const allowedInterfaceKeys = new Set(["id", "serverId", "protocol", "verified", "detail", "serviceClass"]);
         if (Object.keys(integrationInterface).some(key => !allowedInterfaceKeys.has(key))) {
           throw new TypeError("Integration interface contains an unsupported field.");
         }
         requireText(integrationInterface.id, "Integration interface id", 128);
+        if (integrationInterface.serverId !== undefined) requireText(integrationInterface.serverId, "Integration server id", 128);
         if (seenInterfaces.has(integrationInterface.id)) {
           throw new Error(`Duplicate integration interface "${integrationInterface.id}".`);
         }
@@ -103,6 +104,7 @@ export class DeclaredIntegrationInterfaceDiscoverySource {
         evidence.push({
           kind: "host-inspected-integration-interface",
           observed: integrationInterface.verified,
+          ...(integrationInterface.serverId === undefined ? {} : { serverId: integrationInterface.serverId }),
           ...(integrationInterface.serviceClass === undefined
             ? {}
             : { serviceClass: integrationInterface.serviceClass }),
