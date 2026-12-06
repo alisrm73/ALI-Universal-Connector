@@ -9,24 +9,44 @@ function isPlainObject(value) {
 }
 
 function combineSignals(first, second) {
-  if (!first) return second;
-  if (typeof AbortSignal.any === "function") return AbortSignal.any([first, second]);
+  if (!first) return { signal: second, dispose() {} };
+  if (typeof AbortSignal.any === "function") {
+    return { signal: AbortSignal.any([first, second]), dispose() {} };
+  }
   const controller = new AbortController();
   const abort = signal => controller.abort(signal.reason);
+  const onFirstAbort = () => abort(first);
+  const onSecondAbort = () => abort(second);
   if (first.aborted) abort(first);
   else if (second.aborted) abort(second);
   else {
-    first.addEventListener("abort", () => abort(first), { once: true });
-    second.addEventListener("abort", () => abort(second), { once: true });
+    first.addEventListener("abort", onFirstAbort, { once: true });
+    second.addEventListener("abort", onSecondAbort, { once: true });
   }
-  return controller.signal;
+  return {
+    signal: controller.signal,
+    dispose() {
+      first.removeEventListener("abort", onFirstAbort);
+      second.removeEventListener("abort", onSecondAbort);
+    }
+  };
 }
 
-function boundedResponse(response, maxBytes) {
-  if (!response.body || [204, 205, 304].includes(response.status)) return response;
+function boundedResponse(response, maxBytes, onDone = () => {}) {
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    onDone();
+  };
+  if (!response.body || [204, 205, 304].includes(response.status)) {
+    finish();
+    return response;
+  }
   const declaredLength = Number(response.headers.get("content-length"));
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
     void response.body.cancel().catch(() => {});
+    finish();
     const error = new Error("MCP HTTP response exceeded the configured message-size limit.");
     error.code = "MCP_HTTP_RESPONSE_TOO_LARGE";
     throw error;
@@ -41,6 +61,7 @@ function boundedResponse(response, maxBytes) {
         if (done) {
           controller.close();
           reader.releaseLock();
+          finish();
           return;
         }
         total += value.byteLength;
@@ -50,15 +71,21 @@ function boundedResponse(response, maxBytes) {
           const error = new Error("MCP HTTP response exceeded the configured message-size limit.");
           error.code = "MCP_HTTP_RESPONSE_TOO_LARGE";
           controller.error(error);
+          finish();
           return;
         }
         controller.enqueue(value);
       } catch (error) {
         controller.error(error);
+        finish();
       }
     },
     async cancel(reason) {
-      await reader.cancel(reason).catch(() => {});
+      try {
+        await reader.cancel(reason).catch(() => {});
+      } finally {
+        finish();
+      }
     }
   });
   return new Response(body, {
@@ -154,15 +181,16 @@ export class McpStreamableHttpTransportAdapter {
       }
 
       const timeoutSignal = AbortSignal.timeout(this.timeoutMs);
-      const signal = combineSignals(init.signal, timeoutSignal);
+      const combined = combineSignals(init.signal, timeoutSignal);
       let response;
       try {
         response = await this.fetchImpl(target, {
           ...init,
           redirect: "error",
-          signal
+          signal: combined.signal
         });
       } catch (cause) {
+        combined.dispose();
         const error = new Error(cause?.name === "TimeoutError" || cause?.name === "AbortError"
           ? "MCP HTTP request timed out."
           : "MCP HTTP request failed.");
@@ -171,7 +199,12 @@ export class McpStreamableHttpTransportAdapter {
           : "MCP_HTTP_TRANSPORT_ERROR";
         throw error;
       }
-      return boundedResponse(response, this.maxMessageBytes);
+      try {
+        return boundedResponse(response, this.maxMessageBytes, combined.dispose);
+      } catch (error) {
+        combined.dispose();
+        throw error;
+      }
     };
 
     const client = new Client(
