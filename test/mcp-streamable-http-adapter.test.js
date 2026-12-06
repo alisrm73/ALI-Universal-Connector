@@ -266,3 +266,38 @@ test("runtime keeps remote write tools behind explicit grants and per-call appro
     await runtime.close();
   }
 });
+
+
+test("MCP Streamable HTTP tool calls propagate caller cancellation to fetch", async () => {
+  let receivedSignal;
+  const adapter = new McpStreamableHttpTransportAdapter({
+    allowedHosts: ["mcp.example.test"],
+    fetchImpl: async (url, init = {}) => {
+      const method = JSON.parse(init.body).method;
+      if (method === "tools/call") {
+        receivedSignal = init.signal;
+        return new Promise((_resolve, reject) => {
+          init.signal.addEventListener("abort", () => {
+            const error = new Error("aborted");
+            error.name = "AbortError";
+            reject(error);
+          }, { once: true });
+        });
+      }
+      return fakeMcpFetch()(url, init);
+    }
+  });
+  const channel = await adapter.connect({ url: endpoint });
+  const controller = new AbortController();
+  const pending = adapter.invoke(channel, {
+    toolName: "echo",
+    arguments: { value: "cancel-me" }
+  }, { signal: controller.signal });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(receivedSignal);
+  controller.abort();
+  await assert.rejects(pending, error =>
+    error.name === "AbortError" && error.code === "MCP_HTTP_CANCELLED"
+  );
+  await adapter.close(channel);
+});
