@@ -9,14 +9,19 @@ import com.facebook.react.ReactNativeHost
 import com.facebook.react.ReactPackage
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.facebook.react.defaults.DefaultReactNativeHost
+import io.ali.universalconnector.androidhost.AndroidMcpServiceTrustStore
+import io.ali.universalconnector.androidhost.AndroidMessengerMcpSessionHost
 import io.ali.universalconnector.reactnative.AliUniversalConnectorAndroidHostPackage
 
 class MainApplication : Application(), ReactApplication {
+    private val trustStore by lazy { AndroidMcpServiceTrustStore(this) }
+    private val sessionHost by lazy { AndroidMessengerMcpSessionHost(this, trustStore) }
+
     override val reactNativeHost: ReactNativeHost =
         object : DefaultReactNativeHost(this) {
             override fun getPackages(): List<ReactPackage> =
                 PackageList(this).packages.apply {
-                    add(AliUniversalConnectorAndroidHostPackage())
+                    add(AliUniversalConnectorAndroidHostPackage(sessionHost, trustStore))
                 }
 
             override fun getJSMainModuleName(): String = "index"
