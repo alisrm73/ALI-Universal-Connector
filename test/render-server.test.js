@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { startHttpMcpServer } from "../src/mcp/http-server.js";
 import { startRenderMcpServer } from "../src/host/render-server.js";
 
 function testEnvironment() {
@@ -50,4 +51,79 @@ test("Render MCP host exposes only the granted read-only GitHub tool behind bear
     ["github.public-api.getRepository"]
   );
   assert.equal(listed.tools[0].annotations?.readOnlyHint, true);
+});
+
+test("HTTP MCP server rejects oversized request bodies before authentication", async t => {
+  const app = await startRenderMcpServer({
+    env: testEnvironment(),
+    listenHost: "127.0.0.1"
+  });
+  t.after(() => app.close());
+
+  const response = await fetch(`http://127.0.0.1:${app.address.port}/mcp`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "x".repeat(1024 * 1024 + 1)
+  });
+  assert.equal(response.status, 413);
+});
+
+test("HTTP MCP server enforces the global per-minute request limit", async t => {
+  const app = await startRenderMcpServer({
+    env: testEnvironment(),
+    listenHost: "127.0.0.1"
+  });
+  t.after(() => app.close());
+
+  const endpoint = `http://127.0.0.1:${app.address.port}/mcp`;
+  let lastStatus;
+  for (let index = 0; index < 121; index += 1) {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}"
+    });
+    lastStatus = response.status;
+    await response.arrayBuffer();
+  }
+  assert.equal(lastStatus, 429);
+});
+
+test("HTTP MCP server bounds concurrent requests and configures HTTP timeouts", async t => {
+  const pendingAuthentication = [];
+  const app = await startHttpMcpServer({
+    registry: { list: () => [] },
+    connectorManager: {},
+    authenticateRequest: () => new Promise(resolve => pendingAuthentication.push(resolve)),
+    host: "127.0.0.1",
+    port: 0,
+    allowedHostnames: ["127.0.0.1"]
+  });
+  t.after(() => app.close());
+
+  assert.equal(app.server.requestTimeout, 30_000);
+  assert.equal(app.server.headersTimeout, 10_000);
+  assert.equal(app.server.keepAliveTimeout, 5_000);
+
+  const endpoint = `http://127.0.0.1:${app.address.port}/mcp`;
+  const requests = Array.from({ length: 32 }, () => fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}"
+  }));
+
+  while (pendingAuthentication.length < 32) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+
+  const overflow = await fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}"
+  });
+  assert.equal(overflow.status, 503);
+
+  for (const resolve of pendingAuthentication) resolve(null);
+  const responses = await Promise.all(requests);
+  assert.ok(responses.every(response => response.status === 401));
 });

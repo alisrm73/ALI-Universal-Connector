@@ -7,6 +7,13 @@ import { registerConnectorTools } from "./register-connector-tools.js";
 
 const BEARER_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43,512}$/;
 const MAX_BEARER_TOKEN_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
+const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
+const MAX_REQUESTS_PER_MINUTE = 120;
+const MAX_CONCURRENT_REQUESTS = 32;
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const HTTP_REQUEST_TIMEOUT_MS = 30 * 1000;
+const HTTP_HEADERS_TIMEOUT_MS = 10 * 1000;
+const HTTP_KEEP_ALIVE_TIMEOUT_MS = 5 * 1000;
 
 function validatePrincipalId(principalId) {
   if (typeof principalId !== "string" || !principalId.trim() ||
@@ -93,8 +100,11 @@ export function createBearerTokenAuthenticator({ tokens } = {}) {
   };
 }
 
-function sendJson(res, statusCode, message) {
-  res.writeHead(statusCode, { "content-type": "application/json" });
+function sendJson(res, statusCode, message, headers = {}) {
+  res.writeHead(statusCode, {
+    "content-type": "application/json",
+    ...headers
+  });
   res.end(JSON.stringify({ error: message }));
 }
 
@@ -126,8 +136,11 @@ export async function startHttpMcpServer({
 
   const validateHost = hostHeaderValidation(allowedHostnames);
   const validateOrigin = originValidation(allowedOriginHostnames);
+  let activeRequests = 0;
+  let rateWindowStartedAt = Date.now();
+  let requestsInWindow = 0;
 
-  const httpServer = createServer(async (req, res) => {
+  const httpServer = createServer({ maxHeaderSize: 16 * 1024 }, async (req, res) => {
     let requestPath;
     try {
       requestPath = new URL(req.url || "/", "http://localhost").pathname;
@@ -147,41 +160,90 @@ export async function startHttpMcpServer({
       return;
     }
 
-    let identity;
-    try {
-      identity = await authenticateRequest(req);
-    } catch {
-      sendJson(res, 401, "Authentication failed.");
+    const now = Date.now();
+    if (now - rateWindowStartedAt >= RATE_LIMIT_WINDOW_MS) {
+      rateWindowStartedAt = now;
+      requestsInWindow = 0;
+    }
+    if (requestsInWindow >= MAX_REQUESTS_PER_MINUTE) {
+      const retryAfter = Math.max(1, Math.ceil(
+        (RATE_LIMIT_WINDOW_MS - (now - rateWindowStartedAt)) / 1000
+      ));
+      sendJson(res, 429, "Request rate limit exceeded.", { "retry-after": String(retryAfter) });
       return;
     }
-    if (!identity || typeof identity.principalId !== "string" || !identity.principalId.trim()) {
-      sendJson(res, 401, "Authentication required.");
+    requestsInWindow += 1;
+
+    if (activeRequests >= MAX_CONCURRENT_REQUESTS) {
+      sendJson(res, 503, "Server is busy. Try again shortly.", {
+        "retry-after": "1"
+      });
       return;
     }
-
-    const mcpServer = new McpServer({ name: "ali-universal-connector", version: "0.1.0" });
-    registerConnectorTools({
-      server: mcpServer,
-      registry,
-      connectorManager,
-      principalId: identity.principalId
-    });
-
-    const transport = new NodeStreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      enableJsonResponse: true
-    });
+    activeRequests += 1;
 
     try {
-      await mcpServer.connect(transport);
-      await transport.handleRequest(req, res);
-    } catch {
-      if (!res.headersSent) sendJson(res, 500, "MCP request failed.");
-      else if (!res.writableEnded) res.end();
+      // Require a known, bounded body length. Chunked/unknown-length bodies are
+      // rejected so the MCP parser never receives an unbounded request stream.
+      const transferEncoding = req.headers["transfer-encoding"];
+      const contentLength = req.headers["content-length"];
+      if (transferEncoding || typeof contentLength !== "string" || !/^\d+$/.test(contentLength)) {
+        sendJson(res, 411, "A valid Content-Length header is required.", {
+          connection: "close"
+        });
+        return;
+      }
+      if (Number(contentLength) > MAX_REQUEST_BODY_BYTES) {
+        sendJson(res, 413, "Request body is too large.", {
+          connection: "close"
+        });
+        return;
+      }
+
+      let identity;
+      try {
+        identity = await authenticateRequest(req);
+      } catch {
+        sendJson(res, 401, "Authentication failed.");
+        return;
+      }
+      if (!identity || typeof identity.principalId !== "string" || !identity.principalId.trim()) {
+        sendJson(res, 401, "Authentication required.");
+        return;
+      }
+
+      const mcpServer = new McpServer({ name: "ali-universal-connector", version: "0.1.0" });
+      registerConnectorTools({
+        server: mcpServer,
+        registry,
+        connectorManager,
+        principalId: identity.principalId
+      });
+
+      const transport = new NodeStreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true
+      });
+
+      try {
+        await mcpServer.connect(transport);
+        await transport.handleRequest(req, res);
+      } catch {
+        if (!res.headersSent) sendJson(res, 500, "MCP request failed.");
+        else if (!res.writableEnded) res.end();
+      } finally {
+        await mcpServer.close().catch(() => {});
+      }
     } finally {
-      await mcpServer.close().catch(() => {});
+      activeRequests -= 1;
     }
   });
+
+  httpServer.requestTimeout = HTTP_REQUEST_TIMEOUT_MS;
+  httpServer.headersTimeout = HTTP_HEADERS_TIMEOUT_MS;
+  httpServer.keepAliveTimeout = HTTP_KEEP_ALIVE_TIMEOUT_MS;
+  httpServer.timeout = HTTP_REQUEST_TIMEOUT_MS;
+  httpServer.maxHeadersCount = 100;
 
   await new Promise((resolve, reject) => {
     httpServer.once("error", reject);
@@ -193,6 +255,7 @@ export async function startHttpMcpServer({
     address: httpServer.address(),
     close: () => new Promise((resolve, reject) => {
       httpServer.close(error => error ? reject(error) : resolve());
+      httpServer.closeIdleConnections?.();
     })
   };
 }
