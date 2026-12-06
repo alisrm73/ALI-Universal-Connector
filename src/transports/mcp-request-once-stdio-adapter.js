@@ -5,6 +5,17 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 const MAX_MESSAGE_BYTES = 2 * 1024 * 1024;
 const TOOL_NAME = /^[a-z][a-zA-Z0-9._-]{0,119}$/;
 
+function cancellationError() {
+  const error = new Error("MCP request-once invocation was cancelled.");
+  error.name = "AbortError";
+  error.code = "MCP_REQUEST_ONCE_CANCELLED";
+  return error;
+}
+
+function throwIfAborted(signal) {
+  if (signal?.aborted) throw cancellationError();
+}
+
 function isPlainObject(value) {
   return value !== null && typeof value === "object" &&
     !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
@@ -68,7 +79,8 @@ export class McpRequestOnceStdioTransportAdapter {
     return true;
   }
 
-  async #open(config) {
+  async #open(config, { signal } = {}) {
+    throwIfAborted(signal);
     const client = new Client(
       { name: "ali-universal-connector-request-once", version: "0.1.0" },
       { versionNegotiation: { mode: "auto" } }
@@ -81,17 +93,26 @@ export class McpRequestOnceStdioTransportAdapter {
       stderr: "inherit",
       maxBufferSize: MAX_MESSAGE_BYTES
     });
+    const onAbort = () => { void client.close().catch(() => {}); };
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+    const dispose = () => signal?.removeEventListener("abort", onAbort);
     try {
+      throwIfAborted(signal);
       await client.connect(transport);
-      return { client, transport };
+      throwIfAborted(signal);
+      return { client, transport, dispose };
     } catch (error) {
+      dispose();
       await client.close().catch(() => {});
+      if (signal?.aborted) throw cancellationError();
       throw error;
     }
   }
 
-  async #listTools(client) {
+  async #listTools(client, { signal } = {}) {
+    throwIfAborted(signal);
     const { tools } = await client.listTools();
+    throwIfAborted(signal);
     if (!Array.isArray(tools) || tools.length === 0 || tools.length > this.maxTools) {
       throw new Error("MCP server returned an invalid, empty, or oversized tool list.");
     }
@@ -130,6 +151,7 @@ export class McpRequestOnceStdioTransportAdapter {
         serverInfo
       });
     } finally {
+      session.dispose();
       await session.client.close();
     }
   }
@@ -156,15 +178,14 @@ export class McpRequestOnceStdioTransportAdapter {
       throw new Error(`MCP tool is not declared by the discovered server: ${request.toolName}`);
     }
 
-    if (signal?.aborted) {
-      const error = new Error("MCP request-once invocation was cancelled.");
-      error.name = "AbortError";
-      error.code = "MCP_REQUEST_ONCE_CANCELLED";
-      throw error;
+    if (signal !== undefined && !(signal instanceof AbortSignal)) {
+      throw new TypeError("signal must be an AbortSignal.");
     }
-    const session = await this.#open(channel.config);
+    throwIfAborted(signal);
+    const session = await this.#open(channel.config, { signal });
     try {
-      const { toolMap } = await this.#listTools(session.client);
+      const { toolMap } = await this.#listTools(session.client, { signal });
+      throwIfAborted(signal);
       if (!toolMap.has(request.toolName)) {
         throw new Error(`MCP tool is no longer available: ${request.toolName}`);
       }
@@ -172,7 +193,11 @@ export class McpRequestOnceStdioTransportAdapter {
         name: request.toolName,
         arguments: request.arguments ?? {}
       }, { signal });
+    } catch (error) {
+      if (signal?.aborted) throw cancellationError();
+      throw error;
     } finally {
+      session.dispose();
       await session.client.close();
     }
   }
@@ -186,6 +211,7 @@ export class McpRequestOnceStdioTransportAdapter {
       const { toolMap } = await this.#listTools(session.client);
       return { connected: true, toolCount: toolMap.size };
     } finally {
+      session.dispose();
       await session.client.close();
     }
   }
