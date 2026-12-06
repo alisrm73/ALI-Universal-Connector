@@ -170,6 +170,9 @@ export async function startRenderMcpServer({
   if ((loginEmail === undefined) !== (loginPasswordHash === undefined)) {
     throw new TypeError("MCP_LOGIN_EMAIL and MCP_LOGIN_PASSWORD_HASH must be configured together.");
   }
+  if (loginEmail !== undefined && loginEmail !== "alisrm73@gmail.com") {
+    throw new TypeError("MCP_LOGIN_EMAIL must match the configured single owner account.");
+  }
   const passwordAuth = loginEmail === undefined
     ? null
     : createSingleUserPasswordAuth({
