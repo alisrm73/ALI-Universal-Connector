@@ -213,7 +213,7 @@ export async function startHttpMcpServer({
       }
 
       if (isLoginRequest) {
-        if (!/^application\\/json(?:\\s*;|$)/i.test(req.headers["content-type"] ?? "")) {
+        if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] ?? "")) {
           sendJson(res, 415, "Content-Type must be application/json.");
           return;
         }
