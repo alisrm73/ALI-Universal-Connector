@@ -67,6 +67,7 @@ internal object IntegrationInterfaceDeclarationParser {
             val verifiedByHostPolicy = isTrusted(packageName, id, protocol)
             buildMap<String, Any?> {
                 put("id", id)
+                put("serverId", AndroidIntegrationIdentity.serverIdFor(packageName, id))
                 put("protocol", protocol)
                 put("verified", verifiedByHostPolicy)
                 if (serviceClass.isNotEmpty()) put("serviceClass", serviceClass)
