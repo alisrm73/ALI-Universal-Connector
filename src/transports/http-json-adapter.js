@@ -222,7 +222,6 @@ export class HttpJsonTransportAdapter {
     try {
       let response;
       try {
-      try {
         const headers = {
         accept: "application/json",
         "user-agent": "ALI-Universal-Connector/0.1.0"
