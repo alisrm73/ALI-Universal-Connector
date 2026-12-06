@@ -28,6 +28,7 @@ globalIpv6.addSubnet("2000::", 3, "ipv6");
 const blockedIpv6 = new BlockList();
 for (const [subnet, prefix] of [
   ["2001::", 23],
+  ["2001:db8::", 32],
   ["2002::", 16],
   ["3fff::", 20]
 ]) blockedIpv6.addSubnet(subnet, prefix, "ipv6");
