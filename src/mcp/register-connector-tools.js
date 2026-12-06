@@ -53,13 +53,13 @@ export function registerConnectorTools({ server, registry, connectorManager, pri
           idempotentHint: definition.idempotent === true,
           openWorldHint: true
         }
-      }, async input => {
+      }, async (input, extra = {}) => {
         try {
           const result = await connectorManager.invoke(
             manifest.id,
             operation,
             input,
-            { principalId }
+            { principalId, signal: extra.signal }
           );
 
           const hasMcpContent = isObject(result) && Array.isArray(result.content);
