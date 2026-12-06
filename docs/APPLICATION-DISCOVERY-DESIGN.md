@@ -15,7 +15,7 @@
 
 The focused tests are in `test/android-package-discovery-source.test.js`.
 
-**Important device boundary:** this source is an adapter contract and metadata normalizer, not a native Android implementation. The native library implementation is now available under `android-host/`. It implements the callback using `PackageManager` and declares restricted package visibility in its manifest. The library still needs to be embedded in a host Android application and connected to the Node.js callbacks; until that bridge is added and the behavior is exercised on-device, end-to-end automatic scanning is not considered operational.
+**Current device boundary:** the native `PackageManager` implementation is exposed by the React Native NativeModule in `android-host/react-native-bridge/`, and the Android app module exists under `android-host/app/`. The current app screen has not yet been connected to these discovery methods or verified on-device; end-to-end scanning is therefore not yet operational.
 
 
 ## Step 5 implementation — approved local MCP auto-connection
@@ -51,7 +51,7 @@ boundary described in Step 4 remains required for on-device package discovery.
 `src/sources/declared-integration-interface-discovery-source.js`.
 
 - It accepts an explicit trusted host callback, `inspectIntegrationInterfaces({ signal })`.
-- The host returns application metadata and interface declarations. Each interface is limited to the currently implemented protocol identifiers: `mcp-stdio`, `mcp-streamable-http`, or `https-json`.
+- The host returns application metadata and interface declarations. Supported identifiers include `mcp-stdio`, `mcp-streamable-http`, `https-json`, and the Android-specific `android-messenger-mcp` transport declaration. The Android-specific declaration also carries its exact `serviceClass` identity.
 - A protocol capability is emitted only when the host marks that specific interface as verified. Unverified declarations remain evidence with `observed: false` and never become capabilities.
 - Application and interface identifiers must be unique; records and interface counts are bounded; unknown fields and unsupported protocols are rejected.
 - The source does not probe arbitrary network ports, launch applications, execute commands, connect to endpoints, register connectors, or grant permissions.
@@ -60,7 +60,7 @@ boundary described in Step 4 remains required for on-device package discovery.
 The focused tests are in
 `test/declared-integration-interface-discovery-source.test.js`.
 
-**Host boundary:** this source is a protocol-evidence adapter, not an Android implementation. The native library under `android-host/` reads application-declared interface metadata. Its trust policy defaults to denying every declaration; only an explicit host policy can mark an interface verified. The library must still be embedded in a host Android application and bridged to the Node.js callback, then exercised on-device, before end-to-end protocol discovery is considered operational.
+**Host boundary:** the native library under `android-host/` reads application-declared interface metadata and exposes it through the React Native NativeModule. Its trust policy defaults to denying every declaration; only an explicit host policy can mark an interface verified. The app UI still needs to call the native methods and the flow must be exercised on-device before end-to-end protocol discovery is considered operational.
 
 
 ## Step 7 implementation — native Android discovery host library
@@ -72,6 +72,6 @@ A standalone Android library project is now provided under `android-host/`.
 - Package visibility is deliberately limited to launcher applications and packages declaring `io.ali.universalconnector.action.DISCOVER_INTEGRATION`. The library does not request `QUERY_ALL_PACKAGES`; Android may hide other installed packages.
 - The library does not launch or bind to applications/services, execute commands, probe arbitrary endpoints, connect, register connectors, or grant permissions.
 - App-provided interface metadata is untrusted. The trust policy defaults to false and must explicitly approve a package/interface/protocol tuple before `verified=true` is emitted.
-- A separate Android CI workflow runs the Kotlin unit tests and compiles the library AAR. It does not build an APK.
+- The repository workflow files were removed from this app branch to prevent automatic GitHub Actions runs; verification must be performed locally without Actions.
 
-**Remaining host integration boundary:** the repository still has no Android application/bootstrap or JavaScript bridge. A future host app must embed this library and pass its two methods into the existing Node.js discovery callbacks. The library implementation is present, but live scanning on the user's device is not yet activated or verified.
+**Remaining host integration boundary:** the Android app and direct NativeModule bridge now exist, but `App.js` still uses placeholder discovery states and does not call `listInstalledApplications()` or `inspectIntegrationInterfaces()`. Live scanning, trust approval, Messenger connection, and on-device behavior remain unimplemented or unverified.
