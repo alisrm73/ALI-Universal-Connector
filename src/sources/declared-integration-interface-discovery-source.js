@@ -1,7 +1,8 @@
 const SUPPORTED_PROTOCOLS = new Set([
   "mcp-stdio",
   "mcp-streamable-http",
-  "https-json"
+  "https-json",
+  "android-messenger-mcp"
 ]);
 const MAX_APPLICATIONS = 500;
 const MAX_INTERFACES_PER_APPLICATION = 20;
@@ -74,7 +75,7 @@ export class DeclaredIntegrationInterfaceDiscoverySource {
           || Array.isArray(integrationInterface)) {
           throw new TypeError("Each integration interface must be an object.");
         }
-        const allowedInterfaceKeys = new Set(["id", "protocol", "verified", "detail"]);
+        const allowedInterfaceKeys = new Set(["id", "protocol", "verified", "detail", "serviceClass"]);
         if (Object.keys(integrationInterface).some(key => !allowedInterfaceKeys.has(key))) {
           throw new TypeError("Integration interface contains an unsupported field.");
         }
@@ -92,11 +93,19 @@ export class DeclaredIntegrationInterfaceDiscoverySource {
         if (integrationInterface.detail !== undefined) {
           requireText(integrationInterface.detail, "Integration interface detail");
         }
+        if (integrationInterface.protocol === "android-messenger-mcp") {
+          requireText(integrationInterface.serviceClass, "Android Messenger service class", 256);
+        } else if (integrationInterface.serviceClass !== undefined) {
+          throw new TypeError("serviceClass is only valid for android-messenger-mcp.");
+        }
 
         const evidenceIndex = evidence.length;
         evidence.push({
           kind: "host-inspected-integration-interface",
           observed: integrationInterface.verified,
+          ...(integrationInterface.serviceClass === undefined
+            ? {}
+            : { serviceClass: integrationInterface.serviceClass }),
           detail: integrationInterface.detail
             ?? `Trusted host inspected interface "${integrationInterface.id}" for ${integrationInterface.protocol}.`
         });
