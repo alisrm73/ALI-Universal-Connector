@@ -67,6 +67,7 @@ test("accepts Android Messenger declarations with service identity but keeps unv
     inspectIntegrationInterfaces: async () => [application({
       interfaces: [{
         id: "messenger",
+        serverId: "android-0123456789abcdef",
         protocol: "android-messenger-mcp",
         serviceClass: "com.example.notes.McpService",
         verified: false
@@ -77,6 +78,7 @@ test("accepts Android Messenger declarations with service identity but keeps unv
   assert.deepEqual(candidate.capabilities, []);
   assert.equal(candidate.evidence[0].observed, false);
   assert.equal(candidate.evidence[0].serviceClass, "com.example.notes.McpService");
+  assert.equal(candidate.evidence[0].serverId, "android-0123456789abcdef");
 });
 
 test("rejects unsupported protocols, malformed interfaces, and duplicate identifiers", async () => {
