@@ -10,7 +10,7 @@
 
 ## 1. Verified starting point
 
-The current repository contains the connector engine and Android host libraries, but it does not yet contain a standalone Android application module.
+The current repository contains the connector engine, Android host libraries, the optional React Native bridge library, and a standalone native Kotlin Android application module at `android-host/app`. The application shell exists, but it is not yet wired to the Node.js Mobile runtime or the React Native bridge and has not yet produced a verified APK.
 
 Verified repository facts:
 - `android-host/host` is an Android library module (`com.android.library`), not an application module.
@@ -192,3 +192,33 @@ Owner requested a no-cost Android APK build provider other than GitHub Actions. 
 - Appcircle is the preferred candidate for the first APK build because its public Starter tier explicitly includes Android builds and a fixed free monthly build allowance.
 - Before connecting, inspect the account's plan and billing state. Do not enter payment details, enable billing, upgrade, start a build, create automatic triggers, or publish anything without separate owner approval.
 - First build remains blocked until the app module has been built and checked with a compatible Gradle 8.9/JDK 17/SDK 35 environment, the approved binary brand assets are added, and the required app/runtime checks pass. No Gradle wrapper is currently present.
+
+
+## 11. Verified current application and design status — 2026-12-07
+
+This section supersedes any earlier snapshot wording in this document that says the standalone application module does not exist. Earlier entries remain as historical work-log records.
+
+### Current Android structure
+
+- `:app`: standalone native Kotlin Android application shell; application ID `io.ali.connector`; launcher label `Ali Connector`; compile/target SDK 35; min SDK 23; Java/Kotlin 17; depends on `:host`.
+- `:host`: existing Android host library.
+- `:react-native-bridge`: existing optional bridge library. It is not currently connected to `:app`.
+- The app currently has four navigation destinations and placeholder actions. Discovery, integration execution, approvals, and runtime lifecycle are not yet wired end-to-end.
+- The app manifest, adaptive launcher icon resources, fallback icon, and Android 12+ system splash theme resources exist. The launcher foreground is a raster crop of the AC mark, not the original vector master.
+- The separate final full wordmark artwork and fully branded splash asset are not yet committed as repository assets.
+- No Gradle wrapper is present. The previously inspected execution environment had Java 21 but no Gradle executable and no configured Android SDK. No APK build, install, emulator run, or physical-device test has been completed.
+
+### Figma design artifact
+
+- Editable Figma file: `Ali Connector — Approved Android UI`.
+- Account: `alisrm73@gmail.com`.
+- File: `https://www.figma.com/design/f4eyGugP45VfkZ21oRSKDC/Ali-Connector-Approved-Android-UI`.
+- Five editable frames were created: Splash, Home, Applications, Integrations, and Settings (390 × 844 each).
+- Approved palette variables and reusable interface components were added.
+- The Figma file is a design artifact only; it is not a native application build and does not prove runtime integration or APK readiness.
+- Visual review identified remaining refinement: the placed logo image contains extra small wording beneath the AC mark, and some icon tiles need refinement. Therefore the Figma artifact is saved and editable, but its visual polish is not marked complete.
+- The Figma MCP Starter-plan call limit was reached during review. No paid upgrade, paid AI generation, or quota-consuming external build was authorized or used.
+
+### Completion rule
+
+The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BASELINE.md`. This build plan records implementation status only. Do not ask the owner to reselect the app name, logo wording, palette, splash composition, or four destinations. Continue from the recorded state and distinguish design completion from code integration, build, install, and device verification.
