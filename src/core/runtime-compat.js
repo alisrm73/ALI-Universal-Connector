@@ -3,21 +3,15 @@
  * IDs are correlation/reference identifiers, never authorization secrets.
  */
 
-let fallbackIdCounter = 0;
-
 export function createRuntimeId() {
   const cryptoApi = globalThis.crypto;
   if (cryptoApi && typeof cryptoApi.randomUUID === "function") {
     return cryptoApi.randomUUID();
   }
 
-  // Hermes may not expose Web Crypto. Keep IDs unique within this JS runtime;
-  // Android authorization and credential protection never rely on ID secrecy.
-  fallbackIdCounter = (fallbackIdCounter + 1) % Number.MAX_SAFE_INTEGER;
-  const time = Date.now().toString(36);
-  const counter = fallbackIdCounter.toString(36);
-  const random = Math.random().toString(36).slice(2, 14);
-  return `runtime-${time}-${counter}-${random}`;
+  throw new Error(
+    "Secure random UUID generation is unavailable; inject a platform-secure ID provider."
+  );
 }
 
 export function cloneJsonValue(value) {
