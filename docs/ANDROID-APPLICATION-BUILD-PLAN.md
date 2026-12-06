@@ -164,7 +164,9 @@ Not included:
 - 2026-12-07 — Owner approved and froze the visual design, brand, palette, splash, launcher-icon direction, and screen composition. See `docs/APPROVED-ANDROID-DESIGN-BASELINE.md`.
 - 2026-12-07 — Added the initial `:app` Android application module with application ID `io.ali.connector`, launcher label, RTL native Activity shell, four navigation destinations, and a dependency on the existing `:host` library. Existing library modules were retained.
 - 2026-12-07 — No new external dependencies were added. The app shell is not yet connected to the Node runtime or React Native bridge; discovery and approval actions remain inactive placeholders.
-- 2026-12-07 — The approved logo/launcher/splash binary assets are still not committed. No Gradle build, APK, emulator install, or device test has been performed.
+- 2026-12-07 — Added the first launcher-icon resources under `android-host/app/src/main/res`: an AC-monogram crop taken from the owner-approved UI mockup, a legacy density fallback, adaptive-icon XML, and the approved light background color. The app manifest now references the launcher icon. The original logo reference was preserved.
+- 2026-12-07 — The standalone full wordmark artwork and branded splash artwork are still not committed as separate assets. The launcher icon is an extracted raster crop, not an original vector master.
+- 2026-12-07 — Build-environment inspection in the available execution container found Java 21 but no `gradle` executable and no configured Android SDK path. No Gradle build, APK, emulator install, or device test was performed.
 
 
 ## Work log addendum
