@@ -1,3 +1,5 @@
+import { createPinnedHttpsResponse } from "./secure-https-fetch.js";
+
 function isPlainObject(value) {
   return value !== null && typeof value === "object" &&
     !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
@@ -74,7 +76,7 @@ export class HttpJsonTransportAdapter {
     timeoutMs = 10000,
     maxResponseBytes = 1024 * 1024,
     maxRequestBytes = 1024 * 1024,
-    fetchImpl = globalThis.fetch
+    fetchImpl
   } = {}) {
     if (!Array.isArray(allowedHosts) || allowedHosts.length === 0 ||
         allowedHosts.some(host => typeof host !== "string" ||
@@ -97,8 +99,8 @@ export class HttpJsonTransportAdapter {
         maxRequestBytes > 10 * 1024 * 1024) {
       throw new TypeError("maxRequestBytes must be an integer from 1 to 10485760.");
     }
-    if (typeof fetchImpl !== "function") {
-      throw new TypeError("A Fetch-compatible implementation is required.");
+    if (fetchImpl !== undefined && typeof fetchImpl !== "function") {
+      throw new TypeError("fetchImpl must be a function when explicitly provided.");
     }
 
     this.allowedHosts = new Set(allowedHosts);
@@ -187,13 +189,16 @@ export class HttpJsonTransportAdapter {
         "user-agent": "ALI-Universal-Connector/0.1.0"
       };
       if (serializedBody !== undefined) headers["content-type"] = "application/json";
-      response = await this.fetchImpl(target, {
+      const fetchOptions = {
         method,
         headers,
         ...(serializedBody !== undefined ? { body: serializedBody } : {}),
         redirect: "manual",
         signal: AbortSignal.timeout(this.timeoutMs)
-      });
+      };
+      response = this.fetchImpl
+        ? await this.fetchImpl(target, fetchOptions)
+        : await createPinnedHttpsResponse(target, fetchOptions);
     } catch (cause) {
       const error = new Error(cause?.name === "TimeoutError" || cause?.name === "AbortError"
         ? "HTTP request timed out."
