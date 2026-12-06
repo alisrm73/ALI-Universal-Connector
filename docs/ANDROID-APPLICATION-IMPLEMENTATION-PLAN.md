@@ -56,7 +56,7 @@ Reuse these existing components; do not duplicate or replace them without a demo
 - `src/providers/mcp-stdio-connector-provider.js`: reusable provider orchestration when configured with the Android transport. Its historical name does not enable STDIO.
 - `src/providers/android-keystore-provider.js`: existing JavaScript credential-provider contract, after its Android binding is adapted to direct React Native NativeModule calls.
 
-The repository currently has Android library modules `:host` and `:react-native-bridge`, but **does not yet have an Android application module `:app`**. The libraries alone do not produce an installable APK.
+The current branch contains the Android application module `:app` under `android-host/app/`, alongside the reusable `:host` and `:react-native-bridge` library modules. The app module exists, but its complete build, installation, launch, native trust flow, and end-to-end operation are not yet verified.
 
 ## 4. Remove the obsolete Android runtime path
 
@@ -127,15 +127,15 @@ The existing Messenger service contract and Keystore contract remain authoritati
 
 ## 9. Build migration gate
 
-The current repository build files still use the older baseline (AGP 8.7.3, Gradle 8.9, Kotlin 2.0.21, and compileSdk 35), and the bridge currently pins React Native 0.76.5. These are legacy settings, not the selected application baseline.
+The current branch has already moved its Android build files to AGP 9.2.1, Kotlin 2.2.0, compileSdk 37, targetSdk 36, and minSdk 24; the app enables Hermes and the New Architecture. The bridge compile-time dependency is React Native 0.88.1. The root package manifest must pin React 19.3.0 to match React Native 0.88.1. No Gradle wrapper files are currently checked in, so Gradle 9.4.1 availability and the complete toolchain still require verification. These facts describe checked-in configuration only, not a successful build.
 
-Before adding the application module:
+For the existing application module:
 
-1. Update the Android build toolchain as one coordinated migration to the selected React Native 0.88.1 baseline.
-2. Update the bridge's React Native compile-time API pin to the matching release.
-3. Verify that the existing `ReactPackage` and `ReactContextBaseJavaModule` implementation is compatible with that release and its architecture.
-4. Keep `:host` and `:react-native-bridge` as libraries; add only one `:app` module.
-5. Confirm the library unit/instrumentation tests and the application build manually.
+1. Keep the React, React Native, Gradle plugin, Kotlin, SDK, Hermes, and bridge versions aligned with the official React Native 0.88.1 template.
+2. Verify the actual Gradle 9.4.1 wrapper/tool availability and add only the standard wrapper files if needed.
+3. Verify that the existing `ReactPackage` and `ReactContextBaseJavaModule` implementation compiles against React Native 0.88.1 and the enabled architecture.
+4. Keep `:host` and `:react-native-bridge` as libraries and retain exactly one `:app` module.
+5. Confirm library unit/instrumentation tests and the application build manually.
 
 Do not assume that changing version numbers alone is sufficient. If the selected upstream template requires a build-script or native-module compatibility change, make that change explicitly and test it.
 
@@ -143,14 +143,13 @@ Do not assume that changing version numbers alone is sufficient. If the selected
 
 Proceed one reviewed step at a time:
 
-1. Reconcile the Android application and bridge documentation with this decision.
-2. Audit the Android JavaScript dependency graph and identify the smallest Hermes-compatible composition.
-3. Replace the Node.js Mobile bridge with direct NativeModule access and replacement tests; then remove the obsolete bridge files and their obsolete test.
-4. Migrate the Android build toolchain and bridge API pin together.
-5. Add the single `:app` module and register the existing libraries.
-6. Add the minimal three-area application and connect it to the trust-store-backed Messenger session host.
-7. Run focused tests and a real cross-app Messenger test manually.
-8. Build and inspect the debug APK.
+1. Keep the application and bridge documentation synchronized with the checked-in branch state.
+2. Audit the Android JavaScript dependency graph and verify the smallest Hermes-compatible composition.
+3. Complete and test direct NativeModule access; only then remove the obsolete Node.js Mobile bridge files and their Node-bridge-only test in the same reviewed change.
+4. Verify the coordinated React Native 0.88.1 Android toolchain and bridge API compatibility.
+5. Complete the three-area application and inject the real trust-store-backed Messenger session host with explicit approval and revocation.
+6. Run focused tests and a real cross-app Messenger test manually.
+7. Build, install, launch, and inspect the debug APK.
 
 A failed compatibility or security check stops the sequence. Do not work around it by adding unreviewed dependencies, permissions, services, runtimes, or fallback mechanisms.
 
