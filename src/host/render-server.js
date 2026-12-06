@@ -122,7 +122,7 @@ function parseAllowedMethods(env) {
 export async function startRenderMcpServer({
   env = process.env,
   listenHost = "0.0.0.0",
-  fetchImpl = globalThis.fetch
+  fetchImpl
 } = {}) {
   const hostname = validateExternalHostname(
     requiredString(env, "RENDER_EXTERNAL_HOSTNAME")

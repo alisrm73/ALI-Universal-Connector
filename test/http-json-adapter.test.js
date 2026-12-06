@@ -24,6 +24,7 @@ test("accepts only HTTPS configurations for explicitly allowlisted hosts", async
   assert.equal(await adapter.validateConfig({ baseUrl: "https://example.com" }), false);
   assert.equal(await adapter.validateConfig({ baseUrl: "https://user:pass@api.github.com" }), false);
   assert.equal(await adapter.validateConfig({ baseUrl: "https://api.github.com/path" }), false);
+  assert.equal(await adapter.validateConfig({ baseUrl: "https://api.github.com:8443" }), false);
 });
 
 test("performs an allowlisted JSON GET and returns parsed data", async () => {
@@ -172,6 +173,8 @@ test("rejects unsafe paths without making a network request", async () => {
   for (const path of ["relative", "//evil.example/path", "/bad\\path", "/bad\0path", "/path#fragment"]) {
     await assert.rejects(adapter.invoke(channel, { method: "GET", path }));
   }
+  await assert.rejects(adapter.invoke({ baseUrl: "https://example.com/" }, { method: "GET", path: "/" }), /allowlist/);
+  await assert.rejects(adapter.invoke({ baseUrl: "https://api.github.com:8443/" }, { method: "GET", path: "/" }), /allowlist/);
   assert.equal(requests, 0);
 });
 

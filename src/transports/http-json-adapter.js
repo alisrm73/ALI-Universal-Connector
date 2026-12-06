@@ -1,3 +1,5 @@
+import { createPinnedHttpsResponse } from "./secure-https-fetch.js";
+
 function isPlainObject(value) {
   return value !== null && typeof value === "object" &&
     !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
@@ -74,7 +76,7 @@ export class HttpJsonTransportAdapter {
     timeoutMs = 10000,
     maxResponseBytes = 1024 * 1024,
     maxRequestBytes = 1024 * 1024,
-    fetchImpl = globalThis.fetch
+    fetchImpl
   } = {}) {
     if (!Array.isArray(allowedHosts) || allowedHosts.length === 0 ||
         allowedHosts.some(host => typeof host !== "string" ||
@@ -97,8 +99,8 @@ export class HttpJsonTransportAdapter {
         maxRequestBytes > 10 * 1024 * 1024) {
       throw new TypeError("maxRequestBytes must be an integer from 1 to 10485760.");
     }
-    if (typeof fetchImpl !== "function") {
-      throw new TypeError("A Fetch-compatible implementation is required.");
+    if (fetchImpl !== undefined && typeof fetchImpl !== "function") {
+      throw new TypeError("A Fetch-compatible implementation must be provided when fetchImpl is explicitly set.");
     }
 
     this.allowedHosts = new Set(allowedHosts);
@@ -119,6 +121,7 @@ export class HttpJsonTransportAdapter {
       const url = new URL(config.baseUrl);
       return url.protocol === "https:" &&
         this.allowedHosts.has(url.hostname) &&
+        !url.port &&
         !url.username && !url.password &&
         !url.search && !url.hash &&
         (url.pathname === "/" || url.pathname === "");
@@ -142,6 +145,18 @@ export class HttpJsonTransportAdapter {
         typeof request.method !== "string" ||
         typeof request.path !== "string") {
       throw new TypeError("A connected HTTP channel and normalized request are required.");
+    }
+
+    let baseUrl;
+    try {
+      baseUrl = new URL(channel.baseUrl);
+    } catch {
+      throw new TypeError("Connected HTTP channel URL is invalid.");
+    }
+    if (baseUrl.protocol !== "https:" || !this.allowedHosts.has(baseUrl.hostname) ||
+        baseUrl.port || baseUrl.username || baseUrl.password || baseUrl.search ||
+        baseUrl.hash || (baseUrl.pathname !== "/" && baseUrl.pathname !== "")) {
+      throw new TypeError("Connected HTTP channel is outside the configured HTTPS host allowlist.");
     }
 
     const method = request.method.toUpperCase();
@@ -174,7 +189,6 @@ export class HttpJsonTransportAdapter {
       }
     }
 
-    const baseUrl = new URL(channel.baseUrl);
     const target = new URL(request.path, baseUrl);
     if (target.origin !== baseUrl.origin || target.username || target.password) {
       throw new Error("HTTP request target escaped the configured origin.");
@@ -187,13 +201,16 @@ export class HttpJsonTransportAdapter {
         "user-agent": "ALI-Universal-Connector/0.1.0"
       };
       if (serializedBody !== undefined) headers["content-type"] = "application/json";
-      response = await this.fetchImpl(target, {
+      const fetchOptions = {
         method,
         headers,
         ...(serializedBody !== undefined ? { body: serializedBody } : {}),
         redirect: "manual",
         signal: AbortSignal.timeout(this.timeoutMs)
-      });
+      };
+      response = this.fetchImpl
+        ? await this.fetchImpl(target, fetchOptions)
+        : await createPinnedHttpsResponse(target, fetchOptions);
     } catch (cause) {
       const error = new Error(cause?.name === "TimeoutError" || cause?.name === "AbortError"
         ? "HTTP request timed out."
