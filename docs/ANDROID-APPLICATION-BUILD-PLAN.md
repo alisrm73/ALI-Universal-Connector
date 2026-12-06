@@ -163,3 +163,24 @@ Not included:
 - 2026-12-07 — Prepared this build plan only. No application source code, Android build configuration, logo binary, dependencies, or CI workflows have been changed by this plan.
 - 2026-12-07 — Owner approved and froze the visual design, brand, palette, splash, launcher-icon direction, and screen composition. See `docs/APPROVED-ANDROID-DESIGN-BASELINE.md`.
 - 2026-12-07 — The edited logo preview and full UI mockup remain conversation artifacts; binary assets have not yet been committed. No APK or standalone app has been built.
+
+
+## 10. External Android APK build provider — free-tier assessment
+
+Owner requested a no-cost Android APK build provider other than GitHub Actions. Current public-provider research checked on 2026-12-07:
+
+### Preferred candidate: Appcircle Starter (Always Free)
+- Public pricing lists 20 builds per month, one concurrent build, and a maximum of 30 minutes per build.
+- Official Appcircle documentation explicitly supports Android projects and describes APK/AAB build output and manual artifact download.
+- This is a published plan allowance, not a verified balance on the owner's individual account. The actual account entitlement, remaining build count, and any onboarding restrictions must be checked in the account before the first build.
+- No account has been connected, no repository access granted, and no build has been started. No quota has been consumed.
+- Use manual build triggering only; do not enable push/automatic triggers. Do not configure publishing or store distribution.
+
+### Codemagic assessment
+- Its personal Free plan advertises 500 monthly minutes on macOS M2 only.
+- Official pricing states Linux and Windows build minutes have no free allowance. Since Android builds are normally run on Linux, this does not establish a free Android build allowance; do not choose it for this task without a separately verified zero-cost runner.
+
+### Cost and safety gate
+- Appcircle is the preferred candidate for the first APK build because its public Starter tier explicitly includes Android builds and a fixed free monthly build allowance.
+- Before connecting, inspect the account's plan and billing state. Do not enter payment details, enable billing, upgrade, start a build, create automatic triggers, or publish anything without separate owner approval.
+- First build is blocked until the standalone Android application module and required Gradle wrapper/configuration actually exist and pass repository checks. The current repository baseline is still an Android library, not a standalone APK project.
