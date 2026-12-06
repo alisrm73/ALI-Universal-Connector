@@ -347,3 +347,95 @@ test("rejects malformed union types and additionalProperties schemas", () => {
     ));
   }
 });
+
+
+test("rejects an already-aborted invocation before calling the connector handler", async () => {
+  const { registry, policy } = setup();
+  let calls = 0;
+  registry.register(
+    { id: "cancel.app", name: "Cancel App", version: "1", operations: { run: { access: "read" } } },
+    { run: async () => { calls += 1; return "unexpected"; } }
+  );
+  policy.grant("cancel.app", ["run"]);
+  const manager = new ConnectorManager({ registry, policy });
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(manager.invoke("cancel.app", "run", {}, { signal: controller.signal }), error =>
+    error.name === "AbortError" && error.code === "CONNECTOR_CANCELLED"
+  );
+  assert.equal(calls, 0);
+});
+
+test("cancels while awaiting approval and never starts the write handler", async () => {
+  const registry = new ConnectorRegistry();
+  const policy = new PermissionPolicy();
+  let calls = 0;
+  let approvalStarted;
+  registry.register(
+    { id: "cancel.write", name: "Cancel Write", version: "1", operations: { publish: { access: "write" } } },
+    { publish: async () => { calls += 1; return true; } }
+  );
+  policy.grant("cancel.write", ["publish"]);
+  const manager = new ConnectorManager({
+    registry,
+    policy,
+    requestApproval: () => new Promise(resolve => { approvalStarted = resolve; })
+  });
+  const controller = new AbortController();
+  const pending = manager.invoke("cancel.write", "publish", {}, { signal: controller.signal });
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(pending, error =>
+    error.name === "AbortError" && error.code === "CONNECTOR_CANCELLED"
+  );
+  approvalStarted(true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 0);
+});
+
+test("passes the cancellation signal to connector handlers and transport invocation", async () => {
+  const registry = new ConnectorRegistry();
+  const policy = new PermissionPolicy();
+  const controller = new AbortController();
+  let receivedSignal;
+  let transportSignal;
+  const transportManager = {
+    invoke: async (_channelId, _request, _capability, options) => {
+      transportSignal = options.signal;
+      return "transport-ok";
+    }
+  };
+  registry.register(
+    { id: "cancel.transport", name: "Cancel Transport", version: "1", operations: { run: { access: "read" } } },
+    { run: async (_input, context) => {
+      receivedSignal = context.signal;
+      return context.invokeTransport("channel-1", {});
+    } }
+  );
+  policy.grant("cancel.transport", ["run"]);
+  const manager = new ConnectorManager({ registry, policy, transportManager });
+  assert.equal(await manager.invoke("cancel.transport", "run", {}, { signal: controller.signal }), "transport-ok");
+  assert.equal(receivedSignal, controller.signal);
+  assert.equal(transportSignal, controller.signal);
+});
+
+
+test("does not return a connector result when cancellation occurs during handler execution", async () => {
+  const registry = new ConnectorRegistry();
+  const policy = new PermissionPolicy();
+  let finishHandler;
+  registry.register(
+    { id: "cancel.running", name: "Cancel Running", version: "1", operations: { run: { access: "read" } } },
+    { run: async () => new Promise(resolve => { finishHandler = resolve; }) }
+  );
+  policy.grant("cancel.running", ["run"]);
+  const manager = new ConnectorManager({ registry, policy });
+  const controller = new AbortController();
+  const pending = manager.invoke("cancel.running", "run", {}, { signal: controller.signal });
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  finishHandler("late-result");
+  await assert.rejects(pending, error =>
+    error.name === "AbortError" && error.code === "CONNECTOR_CANCELLED"
+  );
+});

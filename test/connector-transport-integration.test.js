@@ -132,3 +132,64 @@ test("granted read and approved write operations reach transport through the cor
   assert.equal(state.getApprovalRequests(), 1);
   assert.equal(state.transportCalls.length, 2);
 });
+
+
+test("ConnectorManager propagates cancellation through TransportManager to the adapter", async () => {
+  const calls = [];
+  const transportRegistry = new TransportRegistry();
+  transportRegistry.register("cancel.transport", {
+    validateConfig: async () => true,
+    connect: async () => ({ connected: true }),
+    invoke: async (_channel, request, options) => {
+      calls.push({ request, signal: options.signal });
+      return { ok: true };
+    },
+    health: async () => ({ status: "ok" }),
+    close: async () => {}
+  });
+  const transportManager = new TransportManager({ registry: transportRegistry });
+  const { channelId } = await transportManager.connect("cancel.transport");
+  const connectorRegistry = new ConnectorRegistry();
+  const policy = new PermissionPolicy();
+  connectorRegistry.register(
+    { id: "cancel.integration", name: "Cancel Integration", version: "1", operations: { run: { access: "read" } } },
+    { run: (_input, context) => context.invokeTransport(channelId, { operation: "run" }) }
+  );
+  policy.grant("cancel.integration", ["run"]);
+  const manager = new ConnectorManager({ registry: connectorRegistry, policy, transportManager });
+  const controller = new AbortController();
+  await manager.invoke("cancel.integration", "run", {}, { signal: controller.signal });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].signal, controller.signal);
+  await transportManager.close(channelId);
+});
+
+test("TransportManager rejects an already-aborted invocation before adapter dispatch", async () => {
+  let calls = 0;
+  const transportRegistry = new TransportRegistry();
+  transportRegistry.register("cancel.transport", {
+    validateConfig: async () => true,
+    connect: async () => ({ connected: true }),
+    invoke: async () => { calls += 1; return { ok: true }; },
+    health: async () => ({ status: "ok" }),
+    close: async () => {}
+  });
+  const transportManager = new TransportManager({ registry: transportRegistry });
+  const { channelId } = await transportManager.connect("cancel.transport");
+  const connectorRegistry = new ConnectorRegistry();
+  const policy = new PermissionPolicy();
+  connectorRegistry.register(
+    { id: "cancel.integration", name: "Cancel Integration", version: "1", operations: { run: { access: "read" } } },
+    { run: (_input, context) => context.invokeTransport(channelId, { operation: "run" }) }
+  );
+  policy.grant("cancel.integration", ["run"]);
+  const manager = new ConnectorManager({ registry: connectorRegistry, policy, transportManager });
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(manager.invoke("cancel.integration", "run", {}, { signal: controller.signal }), {
+    name: "AbortError",
+    code: "CONNECTOR_CANCELLED"
+  });
+  assert.equal(calls, 0);
+  await transportManager.close(channelId);
+});

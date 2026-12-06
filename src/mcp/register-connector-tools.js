@@ -53,13 +53,13 @@ export function registerConnectorTools({ server, registry, connectorManager, pri
           idempotentHint: definition.idempotent === true,
           openWorldHint: true
         }
-      }, async input => {
+      }, async (input, extra = {}) => {
         try {
           const result = await connectorManager.invoke(
             manifest.id,
             operation,
             input,
-            { principalId }
+            { principalId, signal: extra.signal }
           );
 
           const hasMcpContent = isObject(result) && Array.isArray(result.content);
@@ -79,6 +79,9 @@ export function registerConnectorTools({ server, registry, connectorManager, pri
           }
           return response;
         } catch (error) {
+          // Let the MCP SDK observe request cancellation instead of converting
+          // an aborted request into an ordinary tool-error response.
+          if (extra.signal?.aborted || error?.name === "AbortError") throw error;
           return {
             content: [{ type: "text", text: error instanceof Error ? error.message : "Connector operation failed." }],
             isError: true

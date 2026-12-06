@@ -47,7 +47,7 @@ export class TransportManager {
     return structuredClone(metadata);
   }
 
-  async invoke(channelId, request, capability) {
+  async invoke(channelId, request, capability, { signal } = {}) {
     if (capability !== INTERNAL_TRANSPORT_CAPABILITY) {
       throw new Error("Direct transport invocation is forbidden; use ConnectorManager.");
     }
@@ -56,7 +56,16 @@ export class TransportManager {
     if (!request || typeof request !== "object" || Array.isArray(request)) {
       throw new TypeError("A normalized transport request is required.");
     }
-    return entry.adapter.invoke(entry.channel, request);
+    if (signal !== undefined && !(signal instanceof AbortSignal)) {
+      throw new TypeError("signal must be an AbortSignal.");
+    }
+    if (signal?.aborted) {
+      const error = new Error("Transport invocation was cancelled.");
+      error.name = "AbortError";
+      error.code = "TRANSPORT_CANCELLED";
+      throw error;
+    }
+    return entry.adapter.invoke(entry.channel, request, { signal });
   }
 
   async health(channelId) {

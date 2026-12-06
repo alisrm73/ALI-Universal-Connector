@@ -9,6 +9,30 @@ const HOST_PATTERN = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 const JSON_CONTENT_TYPE = /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i;
 
 
+function combineSignals(first, second) {
+  if (!first) return { signal: second, dispose() {} };
+  if (typeof AbortSignal.any === "function") {
+    return { signal: AbortSignal.any([first, second]), dispose() {} };
+  }
+  const controller = new AbortController();
+  const abort = signal => controller.abort(signal.reason);
+  const onFirstAbort = () => abort(first);
+  const onSecondAbort = () => abort(second);
+  if (first.aborted) abort(first);
+  else if (second.aborted) abort(second);
+  else {
+    first.addEventListener("abort", onFirstAbort, { once: true });
+    second.addEventListener("abort", onSecondAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    dispose() {
+      first.removeEventListener("abort", onFirstAbort);
+      second.removeEventListener("abort", onSecondAbort);
+    }
+  };
+}
+
 function assertJsonBody(value, path = "$body", seen = new WeakSet()) {
   if (value === null || typeof value === "string" || typeof value === "boolean") return;
   if (typeof value === "number" && Number.isFinite(value)) return;
@@ -139,7 +163,7 @@ export class HttpJsonTransportAdapter {
     return Object.freeze({ baseUrl: baseUrl.toString() });
   }
 
-  async invoke(channel, request) {
+  async invoke(channel, request, { signal } = {}) {
     if (!channel || typeof channel.baseUrl !== "string" ||
         !isPlainObject(request) ||
         typeof request.method !== "string" ||
@@ -194,32 +218,40 @@ export class HttpJsonTransportAdapter {
       throw new Error("HTTP request target escaped the configured origin.");
     }
 
-    let response;
+    const combined = combineSignals(signal, AbortSignal.timeout(this.timeoutMs));
     try {
-      const headers = {
-        accept: "application/json",
-        "user-agent": "ALI-Universal-Connector/0.1.0"
-      };
-      if (serializedBody !== undefined) headers["content-type"] = "application/json";
-      const fetchOptions = {
-        method,
-        headers,
-        ...(serializedBody !== undefined ? { body: serializedBody } : {}),
-        redirect: "manual",
-        signal: AbortSignal.timeout(this.timeoutMs)
-      };
-      response = this.fetchImpl
-        ? await this.fetchImpl(target, fetchOptions)
-        : await createPinnedHttpsResponse(target, fetchOptions);
-    } catch (cause) {
-      const error = new Error(cause?.name === "TimeoutError" || cause?.name === "AbortError"
-        ? "HTTP request timed out."
-        : "HTTP request failed.");
-      error.code = cause?.name === "TimeoutError" || cause?.name === "AbortError"
-        ? "HTTP_TIMEOUT"
-        : "HTTP_TRANSPORT_ERROR";
-      throw error;
-    }
+      let response;
+      try {
+        const headers = {
+          accept: "application/json",
+          "user-agent": "ALI-Universal-Connector/0.1.0"
+        };
+        if (serializedBody !== undefined) headers["content-type"] = "application/json";
+        const fetchOptions = {
+          method,
+          headers,
+          ...(serializedBody !== undefined ? { body: serializedBody } : {}),
+          redirect: "manual",
+          signal: combined.signal
+        };
+        response = this.fetchImpl
+          ? await this.fetchImpl(target, fetchOptions)
+          : await createPinnedHttpsResponse(target, fetchOptions);
+      } catch (cause) {
+        if (signal?.aborted) {
+          const error = new Error("HTTP request was cancelled.");
+          error.name = "AbortError";
+          error.code = "HTTP_CANCELLED";
+          throw error;
+        }
+        const error = new Error(cause?.name === "TimeoutError" || cause?.name === "AbortError"
+          ? "HTTP request timed out."
+          : "HTTP request failed.");
+        error.code = cause?.name === "TimeoutError" || cause?.name === "AbortError"
+          ? "HTTP_TIMEOUT"
+          : "HTTP_TRANSPORT_ERROR";
+        throw error;
+      }
 
     if (response.status >= 300 && response.status < 400) {
       const error = new Error("HTTP redirects are not followed.");
@@ -265,6 +297,9 @@ export class HttpJsonTransportAdapter {
       const error = new Error("HTTP response contains invalid JSON.");
       error.code = "HTTP_JSON_INVALID";
       throw error;
+    }
+    } finally {
+      combined.dispose();
     }
   }
 

@@ -111,3 +111,36 @@ test("request-once runtime discovers then launches a fresh process for each tool
   }
   assert.equal(runtime.transportManager.openChannelCount, 0);
 });
+
+
+test("request-once invocation cancels the child process during startup", { timeout: 5000 }, async () => {
+  const adapter = new McpRequestOnceStdioTransportAdapter({
+    allowedCommands: [process.execPath]
+  });
+  const channel = await adapter.connect(serverConfig().config);
+  channel.config.env = { FIXTURE_STARTUP_DELAY_MS: "4000" };
+  const controller = new AbortController();
+  const pending = adapter.invoke(channel, { toolName: "readStatus", arguments: {} }, {
+    signal: controller.signal
+  });
+  setTimeout(() => controller.abort(), 50);
+  await assert.rejects(pending, error =>
+    error.name === "AbortError" && error.code === "MCP_REQUEST_ONCE_CANCELLED"
+  );
+});
+
+test("request-once invocation cancels the child process during tool discovery", { timeout: 5000 }, async () => {
+  const adapter = new McpRequestOnceStdioTransportAdapter({
+    allowedCommands: [process.execPath]
+  });
+  const channel = await adapter.connect(serverConfig().config);
+  channel.config.env = { FIXTURE_TOOLS_LIST_DELAY_MS: "4000" };
+  const controller = new AbortController();
+  const pending = adapter.invoke(channel, { toolName: "readStatus", arguments: {} }, {
+    signal: controller.signal
+  });
+  setTimeout(() => controller.abort(), 100);
+  await assert.rejects(pending, error =>
+    error.name === "AbortError" && error.code === "MCP_REQUEST_ONCE_CANCELLED"
+  );
+});

@@ -264,3 +264,90 @@ test("rejects cyclic, accessor-backed, and non-JSON request body values", async 
     method: "POST", path: "/items", body: { value: 1n }
   }), /unsupported value/);
 });
+
+
+test("supports caller cancellation when AbortSignal.any is unavailable", async () => {
+  const originalAny = AbortSignal.any;
+  let receivedSignal;
+  try {
+    AbortSignal.any = undefined;
+    const adapter = createAdapter((_url, options) => new Promise((_resolve, reject) => {
+      receivedSignal = options.signal;
+      options.signal.addEventListener("abort", () => {
+        const error = new Error("aborted");
+        error.name = "AbortError";
+        reject(error);
+      }, { once: true });
+    }));
+    const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+    const controller = new AbortController();
+    const pending = adapter.invoke(channel, { method: "GET", path: "/slow" }, {
+      signal: controller.signal
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    controller.abort();
+    await assert.rejects(pending, error =>
+      error.name === "AbortError" && error.code === "HTTP_CANCELLED"
+    );
+    assert.equal(receivedSignal.aborted, true);
+  } finally {
+    AbortSignal.any = originalAny;
+  }
+});
+
+test("aborts an in-flight HTTP JSON request when its caller cancels", async () => {
+  let receivedSignal;
+  const adapter = createAdapter((_url, options) => new Promise((_resolve, reject) => {
+    receivedSignal = options.signal;
+    options.signal.addEventListener("abort", () => {
+      const error = new Error("aborted");
+      error.name = "AbortError";
+      reject(error);
+    }, { once: true });
+  }));
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  const controller = new AbortController();
+  const pending = adapter.invoke(channel, { method: "GET", path: "/slow" }, {
+    signal: controller.signal
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(receivedSignal);
+  assert.equal(receivedSignal.aborted, false);
+  controller.abort();
+  await assert.rejects(pending, error =>
+    error.name === "AbortError" && error.code === "HTTP_CANCELLED"
+  );
+  assert.equal(receivedSignal.aborted, true);
+});
+
+
+test("removes caller abort listeners after a successful HTTP request without AbortSignal.any", async () => {
+  const originalAny = AbortSignal.any;
+  const originalAdd = AbortSignal.prototype.addEventListener;
+  const originalRemove = AbortSignal.prototype.removeEventListener;
+  const controller = new AbortController();
+  let added = 0;
+  let removed = 0;
+  try {
+    AbortSignal.any = undefined;
+    AbortSignal.prototype.addEventListener = function(type, listener, options) {
+      if (this === controller.signal && type === "abort") added += 1;
+      return originalAdd.call(this, type, listener, options);
+    };
+    AbortSignal.prototype.removeEventListener = function(type, listener, options) {
+      if (this === controller.signal && type === "abort") removed += 1;
+      return originalRemove.call(this, type, listener, options);
+    };
+    const adapter = createAdapter(async () => jsonResponse({ ok: true }));
+    const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+    assert.deepEqual(await adapter.invoke(channel, { method: "GET", path: "/" }, {
+      signal: controller.signal
+    }), { ok: true });
+    assert.equal(added, 1);
+    assert.equal(removed, 1);
+  } finally {
+    AbortSignal.any = originalAny;
+    AbortSignal.prototype.addEventListener = originalAdd;
+    AbortSignal.prototype.removeEventListener = originalRemove;
+  }
+});
