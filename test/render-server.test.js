@@ -267,6 +267,16 @@ test("Render MCP host issues a bearer session after single-user email/password l
   assert.equal(session.token_type, "Bearer");
   assert.match(session.access_token, /^[A-Za-z0-9_-]{43}$/);
 
+  const legacyTokenResponse = await fetch(`${baseUrl}/mcp`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${env.MCP_BEARER_TOKEN}`
+    },
+    body: "{}"
+  });
+  assert.equal(legacyTokenResponse.status, 401);
+
   const client = new Client({ name: "password-login-test", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
     requestInit: {
