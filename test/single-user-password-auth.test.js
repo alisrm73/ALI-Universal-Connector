@@ -58,3 +58,35 @@ test("single-user password login validates email, hash and password format", asy
   }), /unsupported format/);
   await assert.rejects(createPasswordHash("short"), /exactly 8/);
 });
+
+test("single-user password login rate-limits by Render edge client IP, not the shared proxy socket", async () => {
+  const passwordHash = await createPasswordHash(password);
+  const auth = createSingleUserPasswordAuth({ email, passwordHash, principalId });
+  const sharedSocket = { remoteAddress: "10.0.0.8" };
+
+  for (let index = 0; index < 5; index += 1) {
+    const failed = await auth.login({
+      socket: sharedSocket,
+      headers: {
+        "cf-connecting-ip": "198.51.100.10",
+        "x-forwarded-for": `192.0.2.${index + 1}`
+      }
+    }, { email, password: "Wrong000" });
+    assert.equal(failed.statusCode, 401);
+  }
+
+  const sameClient = await auth.login({
+    socket: sharedSocket,
+    headers: {
+      "cf-connecting-ip": "198.51.100.10",
+      "x-forwarded-for": "203.0.113.99"
+    }
+  }, { email, password });
+  assert.equal(sameClient.statusCode, 429);
+
+  const differentClient = await auth.login({
+    socket: sharedSocket,
+    headers: { "cf-connecting-ip": "198.51.100.11" }
+  }, { email, password });
+  assert.equal(differentClient.statusCode, 200);
+});
