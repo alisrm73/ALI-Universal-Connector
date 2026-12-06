@@ -4,6 +4,7 @@ import {
   createBearerTokenAuthenticator,
   startHttpMcpServer
 } from "../mcp/http-server.js";
+import { createSingleUserPasswordAuth } from "../auth/single-user-password-auth.js";
 
 const DEFAULT_HTTP_APIS = [{
   id: "github.public-api",
@@ -161,9 +162,27 @@ export async function startRenderMcpServer({
     }
   }
 
-  const authenticateRequest = createBearerTokenAuthenticator({
+  const legacyAuthenticator = createBearerTokenAuthenticator({
     tokens: [{ token, principalId, expiresAt }]
   });
+  const loginEmail = env.MCP_LOGIN_EMAIL;
+  const loginPasswordHash = env.MCP_LOGIN_PASSWORD_HASH;
+  if ((loginEmail === undefined) !== (loginPasswordHash === undefined)) {
+    throw new TypeError("MCP_LOGIN_EMAIL and MCP_LOGIN_PASSWORD_HASH must be configured together.");
+  }
+  if (loginEmail !== undefined && loginEmail !== "alisrm73@gmail.com") {
+    throw new TypeError("MCP_LOGIN_EMAIL must match the configured single owner account.");
+  }
+  const passwordAuth = loginEmail === undefined
+    ? null
+    : createSingleUserPasswordAuth({
+      email: loginEmail,
+      passwordHash: loginPasswordHash,
+      principalId
+    });
+  const authenticateRequest = passwordAuth
+    ? request => passwordAuth.authenticateRequest(request)
+    : legacyAuthenticator;
 
   const runtime = createUniversalConnectorRuntime({
     httpJson: {
@@ -201,7 +220,11 @@ export async function startRenderMcpServer({
       port,
       path: "/mcp",
       allowedHostnames: [hostname],
-      allowedOriginHostnames: [hostname]
+      allowedOriginHostnames: [hostname],
+      ...(passwordAuth ? {
+        loginHandler: (request, credentials) => passwordAuth.login(request, credentials),
+        loginPath: "/auth/login"
+      } : {})
     });
   } catch (error) {
     await runtime.close().catch(() => {});

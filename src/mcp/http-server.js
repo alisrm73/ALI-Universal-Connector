@@ -103,6 +103,7 @@ export function createBearerTokenAuthenticator({ tokens } = {}) {
 function sendJson(res, statusCode, message, headers = {}) {
   res.writeHead(statusCode, {
     "content-type": "application/json",
+    "cache-control": "no-store",
     ...headers
   });
   res.end(JSON.stringify({ error: message }));
@@ -116,7 +117,9 @@ export async function startHttpMcpServer({
   port = 0,
   path = "/mcp",
   allowedHostnames = ["localhost", "127.0.0.1", "[::1]"],
-  allowedOriginHostnames = allowedHostnames
+  allowedOriginHostnames = allowedHostnames,
+  loginHandler,
+  loginPath = "/auth/login"
 } = {}) {
   if (!registry || !connectorManager) {
     throw new TypeError("A connector registry and manager are required.");
@@ -132,6 +135,13 @@ export async function startHttpMcpServer({
   }
   if (!Array.isArray(allowedOriginHostnames)) {
     throw new TypeError("Allowed origin host names must be an array.");
+  }
+  if (loginHandler !== undefined && typeof loginHandler !== "function") {
+    throw new TypeError("The optional login handler must be a function.");
+  }
+  if (typeof loginPath !== "string" || !loginPath.startsWith("/") ||
+      loginPath.includes("?") || loginPath.includes("#") || loginPath === path) {
+    throw new TypeError("The login endpoint path must be a distinct absolute URL path.");
   }
 
   const validateHost = hostHeaderValidation(allowedHostnames);
@@ -149,7 +159,8 @@ export async function startHttpMcpServer({
       return;
     }
 
-    if (requestPath !== path) {
+    const isLoginRequest = Boolean(loginHandler) && requestPath === loginPath;
+    if (requestPath !== path && !isLoginRequest) {
       sendJson(res, 404, "Not found.");
       return;
     }
@@ -193,10 +204,59 @@ export async function startHttpMcpServer({
         });
         return;
       }
-      if (Number(contentLength) > MAX_REQUEST_BODY_BYTES) {
+      const maximumBodyBytes = isLoginRequest ? 4096 : MAX_REQUEST_BODY_BYTES;
+      if (Number(contentLength) > maximumBodyBytes) {
         sendJson(res, 413, "Request body is too large.", {
           connection: "close"
         });
+        return;
+      }
+
+      if (isLoginRequest) {
+        if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] ?? "")) {
+          sendJson(res, 415, "Content-Type must be application/json.");
+          return;
+        }
+        let rawBody = "";
+        try {
+          const chunks = [];
+          let receivedBytes = 0;
+          for await (const chunk of req) {
+            receivedBytes += chunk.length;
+            if (receivedBytes > maximumBodyBytes) {
+              sendJson(res, 413, "Request body is too large.", { connection: "close" });
+              return;
+            }
+            chunks.push(chunk);
+          }
+          rawBody = Buffer.concat(chunks).toString("utf8");
+          const credentials = JSON.parse(rawBody);
+          const result = await loginHandler(req, credentials);
+          if (!result || !Number.isInteger(result.statusCode)) {
+            sendJson(res, 500, "Login failed.");
+          } else if (result.statusCode === 200) {
+            res.writeHead(200, {
+              "content-type": "application/json",
+              "cache-control": "no-store",
+              pragma: "no-cache"
+            });
+            res.end(JSON.stringify({
+              access_token: result.token,
+              token_type: result.tokenType,
+              expires_at: result.expiresAt
+            }));
+          } else if (result.statusCode === 429) {
+            sendJson(res, 429, "Too many login attempts.", {
+              "retry-after": String(Math.max(1, result.retryAfter || 60))
+            });
+          } else if (result.statusCode === 503) {
+            sendJson(res, 503, "Login service is temporarily unavailable.");
+          } else {
+            sendJson(res, 401, "Invalid email or password.");
+          }
+        } catch {
+          sendJson(res, 400, "Invalid login request.");
+        }
         return;
       }
 
