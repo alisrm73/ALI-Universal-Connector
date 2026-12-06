@@ -3,7 +3,7 @@
 - Date: 2026-12-07
 - Repository: `alisrm73/ALI-Universal-Connector`
 - Target branch: `main`
-- Plan status: **Prepared for owner review; implementation not started**
+- Plan status: **Technical implementation plan; visual design decisions are frozen by docs/APPROVED-ANDROID-DESIGN-BASELINE.md**
 - Product display name: **Ali Connector**
 - Logo wordmark: **ALI CONNECTOR**
 - Tagline (optional, not part of the launcher icon): **Connect • Control • Secure**
@@ -32,7 +32,7 @@ The existing engine, APIs, security boundaries, libraries, and tests must be reu
 - The source reference image currently in the repository is `assets/brand/ali-universal-connector-icon-reference.webp`. Its visible wordmark reads **AC Access Center**. The image file has not yet been changed.
 - The launcher label is Android application metadata and must also read **Ali Connector**; changing the logo image alone is insufficient.
 
-### Proposed visual palette — pending owner visual sign-off
+### Approved visual palette — see canonical frozen baseline
 - Background: `#F7F9FC`
 - Surface/cards: `#FFFFFF`
 - Primary text: `#172B4D`
@@ -161,4 +161,5 @@ Not included:
 - 2026-12-07 — Confirmed the current Android modules are libraries and the existing workflow produces AARs, not an APK.
 - 2026-12-07 — Confirmed the source logo reference path and observed wordmark “AC Access Center”.
 - 2026-12-07 — Prepared this build plan only. No application source code, Android build configuration, logo binary, dependencies, or CI workflows have been changed by this plan.
-- Next: complete the exact logo image edit and present it for visual review; then proceed phase-by-phase under the owner-approved scope.
+- 2026-12-07 — Owner approved and froze the visual design, brand, palette, splash, launcher-icon direction, and screen composition. See `docs/APPROVED-ANDROID-DESIGN-BASELINE.md`.
+- 2026-12-07 — The edited logo preview and full UI mockup remain conversation artifacts; binary assets have not yet been committed. No APK or standalone app has been built.
