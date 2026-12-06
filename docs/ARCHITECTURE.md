@@ -55,6 +55,6 @@ The core and its tests do not require a paid API or subscription. Protocol suppo
 ## Multi-protocol provider layer
 - `ConnectorDiscovery` accepts trusted provider objects, including class instances, while preserving their method receiver.
 - `McpStdioConnectorProvider` discovers tools from explicitly configured local MCP STDIO servers. Only tools marked `readOnlyHint: true` are classified as read; other tools default to write, and destructive tools are classified as admin.
-- `HttpApiConnectorProvider` converts explicit HTTPS JSON API descriptions into read-only connector operations. It supports GET/HEAD, encoded path parameters, and selected query parameters.
+- `HttpApiConnectorProvider` converts explicitly described HTTPS JSON API operations into ordinary connector operations. GET/HEAD are classified as `read`, POST/PUT/PATCH as `write`, and DELETE as `admin`. Mutating methods must be deliberately enabled in the HTTP transport's `allowedMethods`; write/admin calls still require an explicit principal grant and per-invocation approval. The provider does not itself implement OAuth, credential acquisition, or arbitrary per-request authorization headers.
 - Both providers produce ordinary connector definitions. Registration remains atomic, new connectors receive no grants, and calls continue through `ConnectorManager` and the registered transport.
 - HTTP API provider support is intentionally limited to read-only requests. Authenticated account APIs, arbitrary headers, request bodies, and mutating HTTP methods are not claimed.
