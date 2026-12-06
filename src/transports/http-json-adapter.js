@@ -223,16 +223,16 @@ export class HttpJsonTransportAdapter {
       let response;
       try {
         const headers = {
-        accept: "application/json",
-        "user-agent": "ALI-Universal-Connector/0.1.0"
-      };
-      if (serializedBody !== undefined) headers["content-type"] = "application/json";
-      const fetchOptions = {
-        method,
-        headers,
-        ...(serializedBody !== undefined ? { body: serializedBody } : {}),
-        redirect: "manual",
-        signal: combined.signal
+          accept: "application/json",
+          "user-agent": "ALI-Universal-Connector/0.1.0"
+        };
+        if (serializedBody !== undefined) headers["content-type"] = "application/json";
+        const fetchOptions = {
+          method,
+          headers,
+          ...(serializedBody !== undefined ? { body: serializedBody } : {}),
+          redirect: "manual",
+          signal: combined.signal
         };
         response = this.fetchImpl
           ? await this.fetchImpl(target, fetchOptions)
