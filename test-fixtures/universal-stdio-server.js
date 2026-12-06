@@ -19,6 +19,10 @@ function send(message) {
 }
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+if (process.env.FIXTURE_STARTUP_DELAY_MS) {
+  rl.pause();
+  setTimeout(() => rl.resume(), Number(process.env.FIXTURE_STARTUP_DELAY_MS));
+}
 rl.on("line", line => {
   let request;
   try {
@@ -58,7 +62,7 @@ rl.on("line", line => {
   }
 
   if (request.method === "tools/list") {
-    send({
+    const respond = () => send({
       jsonrpc: "2.0",
       id: request.id,
       result: {
@@ -69,6 +73,9 @@ rl.on("line", line => {
         cacheScope: "private"
       }
     });
+    const delay = Number(process.env.FIXTURE_TOOLS_LIST_DELAY_MS ?? 0);
+    if (delay > 0) setTimeout(respond, delay);
+    else respond();
     return;
   }
 
