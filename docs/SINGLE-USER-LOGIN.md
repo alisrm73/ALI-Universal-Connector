@@ -16,7 +16,7 @@ The Render host can optionally expose `POST /auth/login` for the one configured 
    - `MCP_LOGIN_EMAIL=alisrm73@gmail.com`
    - `MCP_LOGIN_PASSWORD_HASH` to the generated hash.
 
-3. Keep the existing `MCP_PRINCIPAL_ID`, `MCP_BEARER_TOKEN`, and `MCP_TOKEN_EXPIRES_AT` values during the initial migration. The legacy bearer credential remains accepted until a separate, verified retirement step.
+3. Keep the existing `MCP_PRINCIPAL_ID`, `MCP_BEARER_TOKEN`, and `MCP_TOKEN_EXPIRES_AT` values because the current host bootstrap still validates them. When password login is enabled, however, the static legacy bearer is **not accepted** by the public `/mcp` endpoint. It remains a compatibility fallback only when password login is not configured.
 
 4. Deploy the reviewed code, then test login over the public HTTPS service. Do not send the password or returned bearer token to support/chat.
 
@@ -38,5 +38,5 @@ Sessions expire after 12 hours and are held in memory as SHA-256 digests. A serv
 - The eight-character alphanumeric password has limited entropy. The login endpoint applies a temporary lockout after five failures from one client address; on Render this is keyed by the edge-provided `CF-Connecting-IP`, avoiding a shared reverse-proxy socket address. The app deliberately does not trust caller-controlled `X-Forwarded-For`. Keep the service behind Render's ingress; do not expose the app listener directly or assume this edge header is trustworthy on another hosting platform. The existing host request limit also applies.
 - The host does not send email, implement OAuth, or create additional accounts.
 - Login is intended for the Render HTTPS endpoint. Do not expose it over plain public HTTP.
-- The existing long-lived static bearer token is intentionally retained for compatibility during initial rollout. Remove/rotate it only after successful login and MCP verification, as a separate approved operation.
+- With password login configured, `/mcp` accepts only an in-memory session bearer issued by `/auth/login`; the static `MCP_BEARER_TOKEN` cannot bypass the login. If password login is disabled, the legacy static bearer remains the authenticator. The session bearer is the bearer credential used for MCP access after successful email/password login.
 - No Render environment variables were changed and no deployment was triggered as part of this code change.
