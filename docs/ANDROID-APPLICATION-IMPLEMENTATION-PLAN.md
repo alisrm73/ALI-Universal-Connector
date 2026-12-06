@@ -147,7 +147,7 @@ Proceed one reviewed step at a time:
 2. Audit the Android JavaScript dependency graph and verify the smallest Hermes-compatible composition.
 3. Complete and test direct NativeModule access; only then remove the obsolete Node.js Mobile bridge files and their Node-bridge-only test in the same reviewed change.
 4. Verify the coordinated React Native 0.88.1 Android toolchain and bridge API compatibility.
-5. Complete the three-area application and inject the real trust-store-backed Messenger session host with explicit approval and revocation.
+5. Complete the three-area application by adding real tool discovery and permission/result handling; the current branch now has the discovery/trust UI and injected Messenger session host, but tool execution remains intentionally disabled.
 6. Run focused tests and a real cross-app Messenger test manually.
 7. Build, install, launch, and inspect the debug APK.
 
