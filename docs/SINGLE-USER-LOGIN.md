@@ -40,3 +40,16 @@ Sessions expire after 12 hours and are held in memory as SHA-256 digests. A serv
 - Login is intended for the Render HTTPS endpoint. Do not expose it over plain public HTTP.
 - With password login configured, `/mcp` accepts only an in-memory session bearer issued by `/auth/login`; the static `MCP_BEARER_TOKEN` cannot bypass the login. If password login is disabled, the legacy static bearer remains the authenticator. The session bearer is the bearer credential used for MCP access after successful email/password login.
 - No Render environment variables were changed and no deployment was triggered as part of this code change.
+
+## Production activation and verification (2026-12-06)
+
+The single-owner password login was enabled on the production Render service after the login implementation was merged to `main`.
+
+- Production service: `ALI-Universal-Connector` (`https://ali-universal-connector.onrender.com`).
+- Deployed application commit: `9ae49b445891339ae895c740587911c9e463abba`.
+- Successful production deployment: `dep-dcaser0jo6nc73cgop40` (Render status: `live`).
+- Render environment key audit confirmed both `MCP_LOGIN_EMAIL` and `MCP_LOGIN_PASSWORD_HASH` are configured. Secret values are intentionally not recorded here.
+- Owner-run production smoke test returned `LOGIN_HTTP: 200`, `LOGIN: SUCCESS`, `MCP_HTTP: 200`, and `MCP_RESULT: INITIALIZED` using the session token returned by the login endpoint.
+- The separate free login-test service had previously passed the same login and MCP initialization flow. It remains separate from production.
+
+This records a successful production login and MCP initialization check; it does not claim a full external security audit or continuous-availability guarantee. Passwords, password hashes, bearer tokens, and other secret values must not be committed to this repository.
