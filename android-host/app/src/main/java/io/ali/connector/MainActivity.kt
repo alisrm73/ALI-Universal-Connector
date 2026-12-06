@@ -225,7 +225,7 @@ class MainActivity : Activity() {
             setTextColor(navy)
             setHintTextColor(muted)
             background = null
-            singleLine = true
+            isSingleLine = true
             gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
             textDirection = View.TEXT_DIRECTION_RTL
             setPadding(0, 0, 0, 0)
@@ -283,7 +283,7 @@ class MainActivity : Activity() {
         val text = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
-            layoutDirection = LinearLayout.LayoutDirection.RTL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
             setPadding(dp(12), 0, dp(12), 0)
         }
         text.addView(label(title, 15f, navy, true, Gravity.RIGHT))
@@ -307,7 +307,7 @@ class MainActivity : Activity() {
         val text = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
-            layoutDirection = LinearLayout.LayoutDirection.RTL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         text.addView(label(title, 14f, navy, true, Gravity.RIGHT))
         text.addView(label(subtitle, 11f, muted, false, Gravity.RIGHT).apply {
@@ -359,7 +359,7 @@ class MainActivity : Activity() {
         val text = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
-            layoutDirection = LinearLayout.LayoutDirection.RTL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
             setPadding(dp(16), 0, dp(12), 0)
         }
         text.addView(label(title, 14f, navy, true, Gravity.RIGHT))
@@ -407,7 +407,7 @@ class MainActivity : Activity() {
 
     private fun cardContainer(height: Int): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        layoutDirection = LinearLayout.LayoutDirection.RTL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
         setPadding(dp(16), dp(12), dp(16), dp(12))
         background = rounded(Color.WHITE, 20, border)
         elevation = dp(1).toFloat()
