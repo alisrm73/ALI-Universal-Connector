@@ -129,3 +129,19 @@ The owner reaffirmed on 2026-12-07 that the approved design is final and must no
 - Continue implementation directly against this baseline. Raise a design question only if an actual technical blocker makes a specified element impossible, and explain the blocker with evidence before requesting a decision.
 - Never silently substitute a different design. No design change without the owner's explicit request.
 - This lock does not mean the assets or APK are already implemented; it freezes the approved specification, not unperformed build work.
+
+
+## 11. Figma implementation record — 2026-12-07
+
+The approved baseline was transferred into an editable Figma design file on the owner's connected account `alisrm73@gmail.com`.
+
+- Figma file name: `Ali Connector — Approved Android UI`.
+- Figma file key: `f4eyGugP45VfkZ21oRSKDC`.
+- File URL: `https://www.figma.com/design/f4eyGugP45VfkZ21oRSKDC/Ali-Connector-Approved-Android-UI`.
+- Created editable screen frames: Splash, Home, Applications, Integrations, and Settings; each screen frame is 390 × 844.
+- Added editable color variables for the approved palette and reusable UI components (brand header, primary discover action, feature rows, navigation, and supporting cards).
+- The Arabic-first RTL layout and the four approved navigation destinations were used.
+- This Figma file is a design artifact, not Android source code and not an APK. It does not replace this canonical baseline or authorize a visual redesign.
+- Visual inspection found that the current brand image instance includes extra small wording beneath the AC mark and some icon tiles need refinement. The splash and five screen frames exist, but the Figma work is **not yet declared final or fully polished**.
+- The Figma MCP Starter-plan tool-call limit was reached during review. No plan upgrade or paid AI generation was used. Further edits are pending available free tool capacity.
+- The frozen brand, palette, composition, and security rules in Sections 2–6 remain authoritative. Do not reopen them or ask the owner to approve them again.
