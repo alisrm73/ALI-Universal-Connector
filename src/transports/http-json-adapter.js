@@ -100,7 +100,7 @@ export class HttpJsonTransportAdapter {
       throw new TypeError("maxRequestBytes must be an integer from 1 to 10485760.");
     }
     if (fetchImpl !== undefined && typeof fetchImpl !== "function") {
-      throw new TypeError("fetchImpl must be a function when explicitly provided.");
+      throw new TypeError("A Fetch-compatible implementation must be provided when fetchImpl is explicitly set.");
     }
 
     this.allowedHosts = new Set(allowedHosts);
