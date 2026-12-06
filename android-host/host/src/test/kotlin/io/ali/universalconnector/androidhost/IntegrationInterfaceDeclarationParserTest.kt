@@ -43,6 +43,7 @@ class IntegrationInterfaceDeclarationParserTest {
             isTrusted = { _, _, _ -> false }
         )
 
+        assertEquals(AndroidIntegrationIdentity.serverIdFor("example.reader", "reader-mcp"), result.single()["serverId"])
         assertEquals("example.reader.connector.McpService", result.single()["serviceClass"])
         assertFalse(result.single()["verified"] as Boolean)
     }
