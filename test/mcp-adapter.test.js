@@ -185,12 +185,12 @@ test("bearer token authentication rejects missing, malformed, wrong and expired 
   assert.equal(await authenticate({ headers: { authorization: "Bearer not-a-token" } }), null);
   assert.equal(await authenticate({ headers: { authorization: `Bearer ${"A".repeat(43)}` } }), null);
 
-  const expired = createBearerToken({
+  const expired = {
+    ...tokenRecord,
     principalId: "user:expired",
-    expiresAt: Math.floor(Date.now() / 1000) + 1
-  });
+    expiresAt: Math.floor(Date.now() / 1000) - 1
+  };
   const expiredAuthenticator = createBearerTokenAuthenticator({ tokens: [expired] });
-  await new Promise(resolve => setTimeout(resolve, 1100));
   assert.equal(await expiredAuthenticator({
     headers: { authorization: `Bearer ${expired.token}` }
   }), null);

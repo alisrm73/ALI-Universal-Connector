@@ -55,8 +55,9 @@ export function createBearerTokenAuthenticator({ tokens } = {}) {
       throw new TypeError("Each bearer token must be a valid generated token.");
     }
     const principalId = validatePrincipalId(entry.principalId);
-    if (!Number.isSafeInteger(entry.expiresAt)) {
-      throw new TypeError("Each bearer token must have a Unix expiry timestamp.");
+    if (!Number.isSafeInteger(entry.expiresAt) ||
+        entry.expiresAt > now + MAX_BEARER_TOKEN_LIFETIME_SECONDS) {
+      throw new TypeError("Each bearer token must have a Unix expiry timestamp within the next 30 days.");
     }
     const digest = createHash("sha256").update(entry.token, "utf8").digest();
     const fingerprint = digest.toString("hex");
