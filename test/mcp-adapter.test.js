@@ -66,7 +66,7 @@ test("only declared connector operations are registered as MCP tools", async () 
   const tool = tools.get("sample-app.read_status");
   assert.equal(tool.definition.annotations.readOnlyHint, true);
   const result = await tool.handler({ detail: true });
-  assert.deepEqual(calls, [["sample-app", "read_status", { detail: true }, { principalId: "user:ali" }]]);
+  assert.deepEqual(calls, [["sample-app", "read_status", { detail: true }, { principalId: "user:ali", signal: undefined }]]);
   assert.deepEqual(result.structuredContent, { status: "ready" });
 });
 
@@ -209,4 +209,25 @@ test("bearer token configuration rejects weak, duplicate and invalid records", a
     principalId: "user:owner",
     expiresAt: Math.floor(Date.now() / 1000) + 31 * 24 * 60 * 60
   }), /30 days/);
+});
+
+
+test("MCP tool handler forwards the SDK cancellation signal to ConnectorManager", async () => {
+  const tools = new Map();
+  const controller = new AbortController();
+  let receivedContext;
+  registerConnectorTools({
+    server: { registerTool: (name, definition, handler) => tools.set(name, handler) },
+    registry: { list: () => [manifest] },
+    connectorManager: {
+      invoke: async (_connectorId, _operation, _input, context) => {
+        receivedContext = context;
+        return { status: "ready" };
+      }
+    },
+    principalId: "user:signal"
+  });
+  await tools.get("sample-app.read_status")({ detail: true }, { signal: controller.signal });
+  assert.equal(receivedContext.principalId, "user:signal");
+  assert.equal(receivedContext.signal, controller.signal);
 });
