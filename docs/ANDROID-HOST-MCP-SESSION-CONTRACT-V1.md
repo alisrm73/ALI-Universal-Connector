@@ -2,7 +2,7 @@
 
 ## Scope
 
-This change defines and wires the first session-based contract between the universal connector runtime and a future Android native host. It is an injected-host prototype, not a live Android application connection.
+This document records the original injected-host runtime contract. The current Android app branch now contains a real Kotlin Messenger session host, a trust-store-backed NativeModule, and UI actions to approve, open, and close a session. Device-to-device behavior remains unverified.
 
 ## Contract
 
@@ -20,9 +20,9 @@ The Android provider reuses the existing MCP provider and ConnectorManager permi
 
 ## Limits
 
-- Host callbacks are injected by the future Android application; this change does not implement Android service binding or app-to-app IPC.
-- The existing Kotlin/React Native module still performs discovery metadata only.
-- No APK, host app, device scan, or real Android integration session is created.
+- The Node.js runtime contract is exercised with deterministic in-memory test doubles; the Android app separately calls the NativeModule directly.
+- Android service binding and explicit trust are implemented in `android-host/host/` and injected by `MainApplication`, but have not yet been verified on a physical device.
+- The Android app module exists, but no APK has been built, installed, or launched in this phase.
 - No child process or shell command is used by this transport.
 - No changes are made to ALI-QX.
 - The callback contract is exercised with deterministic in-memory test doubles only.
