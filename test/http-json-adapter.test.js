@@ -319,3 +319,35 @@ test("aborts an in-flight HTTP JSON request when its caller cancels", async () =
   );
   assert.equal(receivedSignal.aborted, true);
 });
+
+
+test("removes caller abort listeners after a successful HTTP request without AbortSignal.any", async () => {
+  const originalAny = AbortSignal.any;
+  const originalAdd = AbortSignal.prototype.addEventListener;
+  const originalRemove = AbortSignal.prototype.removeEventListener;
+  const controller = new AbortController();
+  let added = 0;
+  let removed = 0;
+  try {
+    AbortSignal.any = undefined;
+    AbortSignal.prototype.addEventListener = function(type, listener, options) {
+      if (this === controller.signal && type === "abort") added += 1;
+      return originalAdd.call(this, type, listener, options);
+    };
+    AbortSignal.prototype.removeEventListener = function(type, listener, options) {
+      if (this === controller.signal && type === "abort") removed += 1;
+      return originalRemove.call(this, type, listener, options);
+    };
+    const adapter = createAdapter(async () => jsonResponse({ ok: true }));
+    const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+    assert.deepEqual(await adapter.invoke(channel, { method: "GET", path: "/" }, {
+      signal: controller.signal
+    }), { ok: true });
+    assert.equal(added, 1);
+    assert.equal(removed, 1);
+  } finally {
+    AbortSignal.any = originalAny;
+    AbortSignal.prototype.addEventListener = originalAdd;
+    AbortSignal.prototype.removeEventListener = originalRemove;
+  }
+});
