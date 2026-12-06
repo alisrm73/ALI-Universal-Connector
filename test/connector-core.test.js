@@ -418,3 +418,24 @@ test("passes the cancellation signal to connector handlers and transport invocat
   assert.equal(receivedSignal, controller.signal);
   assert.equal(transportSignal, controller.signal);
 });
+
+
+test("does not return a connector result when cancellation occurs during handler execution", async () => {
+  const registry = new ConnectorRegistry();
+  const policy = new PermissionPolicy();
+  let finishHandler;
+  registry.register(
+    { id: "cancel.running", name: "Cancel Running", version: "1", operations: { run: { access: "read" } } },
+    { run: async () => new Promise(resolve => { finishHandler = resolve; }) }
+  );
+  policy.grant("cancel.running", ["run"]);
+  const manager = new ConnectorManager({ registry, policy });
+  const controller = new AbortController();
+  const pending = manager.invoke("cancel.running", "run", {}, { signal: controller.signal });
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  finishHandler("late-result");
+  await assert.rejects(pending, error =>
+    error.name === "AbortError" && error.code === "CONNECTOR_CANCELLED"
+  );
+});
