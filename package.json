@@ -6,6 +6,7 @@
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
+    "start": "node src/host/render-server.js",
     "test": "node --test",
     "test:integration": "node --test integration-tests/*.integration.js"
   },
