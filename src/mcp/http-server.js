@@ -103,6 +103,7 @@ export function createBearerTokenAuthenticator({ tokens } = {}) {
 function sendJson(res, statusCode, message, headers = {}) {
   res.writeHead(statusCode, {
     "content-type": "application/json",
+    "cache-control": "no-store",
     ...headers
   });
   res.end(JSON.stringify({ error: message }));
