@@ -54,6 +54,81 @@ test("Render MCP host exposes only the granted read-only GitHub tool behind bear
   assert.equal(listed.tools[0].annotations?.readOnlyHint, true);
 });
 
+
+test("Render MCP host discovers multiple explicitly configured HTTPS JSON APIs", async t => {
+  const env = {
+    ...testEnvironment(),
+    MCP_HTTP_APIS: JSON.stringify([
+      {
+        id: "service-one",
+        name: "Service One",
+        version: "1.0.0",
+        config: { baseUrl: "https://api.one.example" },
+        operations: [{
+          name: "listItems",
+          method: "GET",
+          path: "/v1/items",
+          inputSchema: { type: "object", additionalProperties: false }
+        }]
+      },
+      {
+        id: "service-two",
+        name: "Service Two",
+        version: "1.0.0",
+        config: { baseUrl: "https://api.two.example" },
+        operations: [{
+          name: "getStatus",
+          method: "GET",
+          path: "/v1/status",
+          inputSchema: { type: "object", additionalProperties: false }
+        }]
+      }
+    ]),
+    MCP_HTTP_ALLOWED_HOSTS: "api.one.example,api.two.example"
+  };
+  const app = await startRenderMcpServer({ env, listenHost: "127.0.0.1" });
+  t.after(() => app.close());
+
+  const endpoint = `http://127.0.0.1:${app.address.port}/mcp`;
+  const client = new Client({ name: "generic-render-host-test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
+    requestInit: {
+      headers: { authorization: `Bearer ${env.MCP_BEARER_TOKEN}` }
+    }
+  });
+  t.after(() => client.close());
+
+  await client.connect(transport);
+  const listed = await client.listTools();
+  assert.deepEqual(
+    listed.tools.map(tool => tool.name).sort(),
+    ["service-one.listItems", "service-two.getStatus"]
+  );
+  assert.ok(listed.tools.every(tool => tool.annotations?.readOnlyHint === true));
+});
+
+test("Render MCP host requires an explicit hostname allowlist for custom APIs", async () => {
+  const env = {
+    ...testEnvironment(),
+    MCP_HTTP_APIS: JSON.stringify([{
+      id: "service-one",
+      name: "Service One",
+      version: "1.0.0",
+      config: { baseUrl: "https://api.one.example" },
+      operations: [{
+        name: "listItems",
+        method: "GET",
+        path: "/v1/items",
+        inputSchema: { type: "object", additionalProperties: false }
+      }]
+    }])
+  };
+  await assert.rejects(
+    startRenderMcpServer({ env, listenHost: "127.0.0.1" }),
+    /MCP_HTTP_ALLOWED_HOSTS/
+  );
+});
+
 test("HTTP MCP server rejects oversized request bodies before authentication", async t => {
   const app = await startRenderMcpServer({
     env: testEnvironment(),

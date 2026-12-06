@@ -5,7 +5,30 @@ import {
   startHttpMcpServer
 } from "../mcp/http-server.js";
 
-const GITHUB_API_HOST = "api.github.com";
+const DEFAULT_HTTP_APIS = [{
+  id: "github.public-api",
+  name: "GitHub Public API",
+  version: "1.0.0",
+  config: { baseUrl: "https://api.github.com" },
+  operations: [{
+    name: "getRepository",
+    method: "GET",
+    path: "/repos/{owner}/{repo}",
+    pathParams: ["owner", "repo"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        owner: { type: "string", minLength: 1, maxLength: 39 },
+        repo: { type: "string", minLength: 1, maxLength: 100 }
+      },
+      required: ["owner", "repo"],
+      additionalProperties: false
+    }
+  }]
+}];
+
+const DEFAULT_HTTP_HOSTS = ["api.github.com"];
+const SUPPORTED_HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 
 function requiredString(env, name) {
   const value = env[name];
@@ -39,9 +62,62 @@ function validateExternalHostname(value) {
   return value;
 }
 
+function parseHttpApis(env) {
+  const configured = env.MCP_HTTP_APIS;
+  if (configured === undefined || configured === "") return DEFAULT_HTTP_APIS;
+  if (typeof configured !== "string" || configured.length > 64 * 1024) {
+    throw new TypeError("MCP_HTTP_APIS must be JSON no larger than 65536 characters.");
+  }
+  let apis;
+  try {
+    apis = JSON.parse(configured);
+  } catch {
+    throw new TypeError("MCP_HTTP_APIS must contain valid JSON.");
+  }
+  if (!Array.isArray(apis) || apis.length === 0 || apis.length > 100) {
+    throw new TypeError("MCP_HTTP_APIS must define between 1 and 100 API connectors.");
+  }
+  return apis;
+}
+
+function parseAllowedHosts(env, usesCustomApis) {
+  const configured = env.MCP_HTTP_ALLOWED_HOSTS;
+  if (configured === undefined || configured === "") {
+    if (usesCustomApis) {
+      throw new TypeError("MCP_HTTP_ALLOWED_HOSTS is required when MCP_HTTP_APIS is configured.");
+    }
+    return DEFAULT_HTTP_HOSTS;
+  }
+  if (typeof configured !== "string") {
+    throw new TypeError("MCP_HTTP_ALLOWED_HOSTS must be a comma-separated hostname list.");
+  }
+  const hosts = configured.split(",").map(host => host.trim());
+  if (hosts.length === 0 || hosts.length > 100 ||
+      hosts.some(host => !/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(host)) ||
+      new Set(hosts).size !== hosts.length) {
+    throw new TypeError("MCP_HTTP_ALLOWED_HOSTS contains an invalid or duplicate hostname.");
+  }
+  return hosts;
+}
+
+function parseAllowedMethods(env) {
+  const configured = env.MCP_HTTP_ALLOWED_METHODS;
+  if (configured === undefined || configured === "") return ["GET", "HEAD"];
+  if (typeof configured !== "string") {
+    throw new TypeError("MCP_HTTP_ALLOWED_METHODS must be a comma-separated method list.");
+  }
+  const methods = configured.split(",").map(method => method.trim());
+  if (methods.length === 0 || methods.some(method => !SUPPORTED_HTTP_METHODS.has(method)) ||
+      new Set(methods).size !== methods.length) {
+    throw new TypeError("MCP_HTTP_ALLOWED_METHODS contains an unsupported or duplicate method.");
+  }
+  return methods;
+}
+
 /**
- * Starts the Render-hosted, read-only GitHub public API MCP endpoint.
- * The bearer token is provisioned out-of-band and is never generated or logged here.
+ * Starts a configurable, authenticated MCP host for explicitly trusted HTTPS
+ * JSON APIs. GitHub remains the backwards-compatible default only; operators
+ * can supply multiple API definitions and an explicit hostname allowlist.
  */
 export async function startRenderMcpServer({
   env = process.env,
@@ -62,56 +138,60 @@ export async function startRenderMcpServer({
     throw new TypeError("MCP_TOKEN_EXPIRES_AT must be a safe Unix timestamp in seconds.");
   }
   const port = parsePort(requiredString(env, "PORT"));
+  const apis = parseHttpApis(env);
+  const usesCustomApis = env.MCP_HTTP_APIS !== undefined && env.MCP_HTTP_APIS !== "";
+  const allowedHosts = parseAllowedHosts(env, usesCustomApis);
+  const allowedMethods = parseAllowedMethods(env);
+
+  for (const api of apis) {
+    if (!api || typeof api !== "object" || !api.config ||
+        typeof api.config.baseUrl !== "string") {
+      throw new TypeError("Each MCP_HTTP_APIS entry must define config.baseUrl.");
+    }
+    let apiUrl;
+    try {
+      apiUrl = new URL(api.config.baseUrl);
+    } catch {
+      throw new TypeError("Each configured API must use a valid HTTPS base URL.");
+    }
+    if (apiUrl.protocol !== "https:" || !allowedHosts.includes(apiUrl.hostname) ||
+        apiUrl.username || apiUrl.password || apiUrl.search || apiUrl.hash ||
+        (apiUrl.pathname !== "/" && apiUrl.pathname !== "")) {
+      throw new TypeError("Each configured API must use an HTTPS base URL on MCP_HTTP_ALLOWED_HOSTS.");
+    }
+  }
+
   const authenticateRequest = createBearerTokenAuthenticator({
     tokens: [{ token, principalId, expiresAt }]
   });
 
   const runtime = createUniversalConnectorRuntime({
     httpJson: {
-      allowedHosts: [GITHUB_API_HOST],
-      allowedMethods: ["GET"],
+      allowedHosts,
+      allowedMethods,
       timeoutMs: 15000,
       maxResponseBytes: 1024 * 1024,
+      maxRequestBytes: 1024 * 1024,
       fetchImpl,
-      apis: [{
-        id: "github.public-api",
-        name: "GitHub Public API",
-        version: "1.0.0",
-        config: { baseUrl: `https://${GITHUB_API_HOST}` },
-        operations: [{
-          name: "getRepository",
-          method: "GET",
-          path: "/repos/{owner}/{repo}",
-          pathParams: ["owner", "repo"],
-          inputSchema: {
-            type: "object",
-            properties: {
-              owner: { type: "string", minLength: 1, maxLength: 39 },
-              repo: { type: "string", minLength: 1, maxLength: 100 }
-            },
-            required: ["owner", "repo"],
-            additionalProperties: false
-          }
-        }]
-      }]
+      apis
     }
   });
 
   let http;
   try {
     await runtime.discover();
-    const manifest = runtime.connectorRegistry.list().find(
-      connector => connector.id === "github.public-api"
-    );
-    if (!manifest || !Object.hasOwn(manifest.operations, "getRepository") ||
-        manifest.operations.getRepository.access !== "read") {
-      throw new Error("The read-only GitHub connector was not discovered as expected.");
+    for (const connector of runtime.connectorRegistry.list()) {
+      const readOperations = Object.entries(connector.operations)
+        .filter(([, operation]) => operation.access === "read")
+        .map(([name]) => name);
+      if (readOperations.length > 0) {
+        runtime.policy.grant({
+          principalId,
+          connectorId: connector.id,
+          operations: readOperations
+        });
+      }
     }
-    runtime.policy.grant({
-      principalId,
-      connectorId: "github.public-api",
-      operations: ["getRepository"]
-    });
 
     http = await startHttpMcpServer({
       registry: runtime.connectorRegistry,
