@@ -5,6 +5,7 @@ import {
   timingSafeEqual
 } from "node:crypto";
 import { promisify } from "node:util";
+import { isIP } from "node:net";
 
 const scrypt = promisify(scryptCallback);
 const SCRYPT_N = 32768;
@@ -46,6 +47,20 @@ function tokenDigest(token) {
   return createHash("sha256").update(token, "utf8").digest();
 }
 
+function loginAddress(request) {
+  const distinct = request?.headersDistinct?.["cf-connecting-ip"];
+  const edgeAddress = Array.isArray(distinct)
+    ? distinct.length === 1 ? distinct[0] : null
+    : request?.headers?.["cf-connecting-ip"];
+  if (typeof edgeAddress === "string" && isIP(edgeAddress) !== 0) {
+    return `edge:${edgeAddress}`;
+  }
+  const socketAddress = request?.socket?.remoteAddress;
+  return typeof socketAddress === "string" && socketAddress
+    ? `socket:${socketAddress}`
+    : "unknown";
+}
+
 /**
  * One-account password login. Password hashes are provisioned out of band;
  * only short-lived token digests are retained in memory.
@@ -84,9 +99,7 @@ export function createSingleUserPasswordAuth({
   async function login(request, credentials) {
     const currentSeconds = Math.floor(now() / 1000);
     prune(currentSeconds);
-    const address = typeof request?.socket?.remoteAddress === "string"
-      ? request.socket.remoteAddress
-      : "unknown";
+    const address = loginAddress(request);
     const state = attempts.get(address) ?? {
       failures: 0,
       resetAt: currentSeconds + LOGIN_COOLDOWN_SECONDS,
