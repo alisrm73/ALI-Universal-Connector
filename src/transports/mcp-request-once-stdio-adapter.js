@@ -117,20 +117,31 @@ export class McpRequestOnceStdioTransportAdapter {
       maxBufferSize: MAX_MESSAGE_BYTES
     });
     let closePromise;
+    let connectPromise;
     const closeClient = () => {
       closePromise ??= client.close().catch(() => {});
       return closePromise;
     };
-    const onAbort = () => { void closeClient(); };
+    // During negotiated connect the SDK probes on a disposable sibling before
+    // the session transport is attached to Client. Closing only the Client at
+    // this point is a no-op, so close the session transport to abort the probe.
+    const onAbort = () => { void transport.close().catch(() => {}); };
     if (signal) signal.addEventListener("abort", onAbort, { once: true });
     const dispose = () => signal?.removeEventListener("abort", onAbort);
     try {
       throwIfAborted(signal);
-      await waitForAbort(client.connect(transport), signal);
+      connectPromise = client.connect(transport);
+      await waitForAbort(connectPromise, signal);
       throwIfAborted(signal);
       return { client, transport, dispose, close: closeClient };
     } catch (error) {
       dispose();
+      if (signal?.aborted) {
+        // Let the SDK's connect/negotiation finally block reap its probe sibling
+        // before this request-once invocation returns.
+        await transport.close().catch(() => {});
+        await connectPromise?.catch(() => {});
+      }
       await closeClient();
       if (signal?.aborted) throw cancellationError();
       throw error;
