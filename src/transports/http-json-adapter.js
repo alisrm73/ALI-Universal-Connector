@@ -139,7 +139,7 @@ export class HttpJsonTransportAdapter {
     return Object.freeze({ baseUrl: baseUrl.toString() });
   }
 
-  async invoke(channel, request) {
+  async invoke(channel, request, { signal } = {}) {
     if (!channel || typeof channel.baseUrl !== "string" ||
         !isPlainObject(request) ||
         typeof request.method !== "string" ||
@@ -206,12 +206,18 @@ export class HttpJsonTransportAdapter {
         headers,
         ...(serializedBody !== undefined ? { body: serializedBody } : {}),
         redirect: "manual",
-        signal: AbortSignal.timeout(this.timeoutMs)
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs)
       };
       response = this.fetchImpl
         ? await this.fetchImpl(target, fetchOptions)
         : await createPinnedHttpsResponse(target, fetchOptions);
     } catch (cause) {
+      if (signal?.aborted) {
+        const error = new Error("HTTP request was cancelled.");
+        error.name = "AbortError";
+        error.code = "HTTP_CANCELLED";
+        throw error;
+      }
       const error = new Error(cause?.name === "TimeoutError" || cause?.name === "AbortError"
         ? "HTTP request timed out."
         : "HTTP request failed.");
