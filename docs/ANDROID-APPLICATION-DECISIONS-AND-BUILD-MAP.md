@@ -36,10 +36,10 @@ These are the target template versions, not a statement that the repository has 
 
 - Existing Android library modules: `:host` and `:react-native-bridge`.
 - The Android application module `:app` has been created in `android-host/app/` (commit `442ead5c8f1c40ef58876b69b886d9b06e59095f`); its Android build and device launch are not yet verified.
-- The checked-in Gradle configuration was previously observed as older: AGP 8.7.3, Kotlin 2.0.21, compileSdk 35, minSdk 23, and the bridge has a compileOnly React Native 0.76.5 pin. Re-check the current branch before changing these values.
+- The current branch configures AGP 9.2.1, Kotlin 2.2.0, compileSdk 37, targetSdk 36, minSdk 24, and a React Native 0.88.1 bridge compile-time pin. React is pinned to 19.3.0 to match React Native 0.88.1. Gradle 9.4.1 wrapper files are not checked in, and no successful build has yet verified the configured toolchain.
 - Focused JavaScript runtime tests passed: 7/7. This validates the tested JavaScript composition and helpers only; it is not an Android build, React Native bridge test, Hermes test, or APK verification.
 - JDK 17.0.21.1 and Gradle 9.4.1 were installed and their versions were verified in the Colab environment. This verifies tool availability only, not project build compatibility.
-- A local, uncommitted Kotlin edit changes package registration toward `BaseReactPackage`. Preserve this work; review and compile it against the actual React Native 0.88.1 dependencies before considering it complete.
+- The checked-in Kotlin bridge currently uses `ReactPackage` and `ReactContextBaseJavaModule`. Verify this implementation by compiling it against the actual React Native 0.88.1 Android artifacts and the enabled New Architecture; do not assume source-level compatibility proves compilation.
 - The NativeModule package currently has a fail-closed unavailable session-host default. The real Messenger session host and trust store must be injected by the application.
 - A user-facing trust/approval flow and its binding to the trust store still need implementation and verification.
 - The Android runtime ID provider must satisfy the implementation plan's platform-secure ID requirement; the current non-cryptographic fallback must not be treated as a security identifier.
