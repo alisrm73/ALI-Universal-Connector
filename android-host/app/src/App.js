@@ -110,15 +110,15 @@ function ToolsScreen() {
       <View style={styles.securityCard}>
         <Text style={styles.securityTitle}>سياسة الصلاحيات</Text>
         <View style={styles.permissionRow}>
-          <View style={[styles.permissionDot, { backgroundColor: colors.primary }]} />
+          <View style={styles.permissionDot} />
           <Text style={styles.permissionText}>قراءة: حسب المنح الصريح</Text>
         </View>
         <View style={styles.permissionRow}>
-          <View style={[styles.permissionDot, { backgroundColor: colors.warning }]} />
+          <View style={styles.permissionDot} />
           <Text style={styles.permissionText}>كتابة: موافقة لكل عملية</Text>
         </View>
         <View style={styles.permissionRow}>
-          <View style={[styles.permissionDot, { backgroundColor: colors.danger }]} />
+          <View style={styles.permissionDot} />
           <Text style={styles.permissionText}>إدارة أو إجراء هدّام: موافقة صريحة</Text>
         </View>
       </View>
