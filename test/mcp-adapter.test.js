@@ -231,3 +231,26 @@ test("MCP tool handler forwards the SDK cancellation signal to ConnectorManager"
   assert.equal(receivedContext.principalId, "user:signal");
   assert.equal(receivedContext.signal, controller.signal);
 });
+
+test("MCP tool handler propagates request cancellation instead of returning a tool error", async () => {
+  const tools = new Map();
+  const controller = new AbortController();
+  controller.abort();
+  registerConnectorTools({
+    server: { registerTool: (name, definition, handler) => tools.set(name, handler) },
+    registry: { list: () => [manifest] },
+    connectorManager: {
+      invoke: async (_connectorId, _operation, _input, context) => {
+        assert.equal(context.signal, controller.signal);
+        const error = new Error("cancelled");
+        error.name = "AbortError";
+        throw error;
+      }
+    }
+  });
+
+  await assert.rejects(
+    tools.get("sample-app.read_status")({ detail: true }, { signal: controller.signal }),
+    error => error.name === "AbortError"
+  );
+});
