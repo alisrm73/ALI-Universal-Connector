@@ -29,7 +29,7 @@ The application registers the package in its React Native package list and calls
 | `retrieveCredential(reference, principalId, connectorId)` | Retrieve a scoped secret |
 | `deleteCredential(reference, principalId, connectorId)` | Delete a scoped secret |
 
-The JavaScript Android adapter should call these methods directly and map their results to the existing host callback/provider contracts. It must not import Node-specific runtime modules or reintroduce a message-channel abstraction.
+The current `App.js` calls discovery and trust methods directly through `NativeModules`. The general Android runtime adapter must continue using direct NativeModule calls and must not import Node-specific runtime modules or reintroduce a message-channel abstraction.
 
 ## Application host integration
 
@@ -58,7 +58,7 @@ The UI and native calls are committed but not yet compiled or exercised on-devic
 
 Inspection is not approval. Discovery metadata must never call `approve` automatically. If the package is updated with a different signing identity, the stored approval stops resolving and the user must inspect and approve the new identity again.
 
-The trust store does not implement a visual approval screen or decide which MCP operations are allowed inside the remote application. The remote service must continue enforcing its own caller-certificate trust, user consent, and per-operation authorization. The future host application should disable Android backup for trust state so approvals are not silently restored onto another installation.
+The trust store itself does not decide which MCP operations are allowed inside the remote application. The remote service must continue enforcing its own caller-certificate trust, user consent, and per-operation authorization. The current Android app disables backup so trust approvals are not silently restored onto another installation.
 
 ## Messenger wire contract
 
