@@ -134,7 +134,7 @@ export class McpStdioTransportAdapter {
     };
   }
 
-  async invoke(channel, request) {
+  async invoke(channel, request, { signal } = {}) {
     if (!channel || !channel.client || !(channel.tools instanceof Map)) {
       throw new TypeError("A connected MCP stdio channel is required.");
     }
@@ -147,10 +147,16 @@ export class McpStdioTransportAdapter {
       throw new Error(`MCP tool is not declared by the connected server: ${request.toolName}`);
     }
 
+    if (signal?.aborted) {
+      const error = new Error("MCP stdio invocation was cancelled.");
+      error.name = "AbortError";
+      error.code = "MCP_STDIO_CANCELLED";
+      throw error;
+    }
     return channel.client.callTool({
       name: request.toolName,
       arguments: request.arguments ?? {}
-    });
+    }, { signal });
   }
 
   async health(channel) {
