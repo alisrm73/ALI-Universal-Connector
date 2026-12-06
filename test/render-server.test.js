@@ -1,4 +1,5 @@
 import test from "node:test";
+import { request as httpRequest } from "node:http";
 import assert from "node:assert/strict";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { startHttpMcpServer } from "../src/mcp/http-server.js";
@@ -66,6 +67,31 @@ test("HTTP MCP server rejects oversized request bodies before authentication", a
     body: "x".repeat(1024 * 1024 + 1)
   });
   assert.equal(response.status, 413);
+});
+
+test("HTTP MCP server rejects chunked request bodies", async t => {
+  const app = await startRenderMcpServer({
+    env: testEnvironment(),
+    listenHost: "127.0.0.1"
+  });
+  t.after(() => app.close());
+
+  const response = await new Promise((resolve, reject) => {
+    const req = httpRequest({
+      hostname: "127.0.0.1",
+      port: app.address.port,
+      path: "/mcp",
+      method: "POST",
+      headers: { "content-type": "application/json" }
+    }, res => {
+      res.resume();
+      res.once("end", () => resolve(res.statusCode));
+    });
+    req.once("error", reject);
+    req.write("{}");
+    req.end();
+  });
+  assert.equal(response, 411);
 });
 
 test("HTTP MCP server enforces the global per-minute request limit", async t => {
