@@ -103,7 +103,14 @@ test("HTTP MCP server bounds concurrent requests and configures HTTP timeouts", 
 
   assert.equal(app.server.requestTimeout, 30_000);
   assert.equal(app.server.headersTimeout, 10_000);
+  assert.equal(app.server.timeout, 30_000);
   assert.equal(app.server.keepAliveTimeout, 5_000);
+
+  const timeoutHandler = app.server.listeners("timeout")[0];
+  assert.equal(typeof timeoutHandler, "function");
+  let socketDestroyed = false;
+  timeoutHandler({ destroy: () => { socketDestroyed = true; } });
+  assert.equal(socketDestroyed, true);
 
   const endpoint = `http://127.0.0.1:${app.address.port}/mcp`;
   const requests = Array.from({ length: 32 }, () => fetch(endpoint, {

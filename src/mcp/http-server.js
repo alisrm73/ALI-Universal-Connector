@@ -242,7 +242,7 @@ export async function startHttpMcpServer({
   httpServer.requestTimeout = HTTP_REQUEST_TIMEOUT_MS;
   httpServer.headersTimeout = HTTP_HEADERS_TIMEOUT_MS;
   httpServer.keepAliveTimeout = HTTP_KEEP_ALIVE_TIMEOUT_MS;
-  httpServer.timeout = HTTP_REQUEST_TIMEOUT_MS;
+  httpServer.setTimeout(HTTP_REQUEST_TIMEOUT_MS, socket => socket.destroy());
   httpServer.maxHeadersCount = 100;
 
   await new Promise((resolve, reject) => {
