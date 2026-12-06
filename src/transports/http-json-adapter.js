@@ -9,6 +9,20 @@ const HOST_PATTERN = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 const JSON_CONTENT_TYPE = /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i;
 
 
+function combineSignals(first, second) {
+  if (!first) return second;
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([first, second]);
+  const controller = new AbortController();
+  const abort = signal => controller.abort(signal.reason);
+  if (first.aborted) abort(first);
+  else if (second.aborted) abort(second);
+  else {
+    first.addEventListener("abort", () => abort(first), { once: true });
+    second.addEventListener("abort", () => abort(second), { once: true });
+  }
+  return controller.signal;
+}
+
 function assertJsonBody(value, path = "$body", seen = new WeakSet()) {
   if (value === null || typeof value === "string" || typeof value === "boolean") return;
   if (typeof value === "number" && Number.isFinite(value)) return;
@@ -206,7 +220,7 @@ export class HttpJsonTransportAdapter {
         headers,
         ...(serializedBody !== undefined ? { body: serializedBody } : {}),
         redirect: "manual",
-        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs)
+        signal: combineSignals(signal, AbortSignal.timeout(this.timeoutMs))
       };
       response = this.fetchImpl
         ? await this.fetchImpl(target, fetchOptions)
