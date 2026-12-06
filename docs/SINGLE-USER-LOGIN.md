@@ -30,12 +30,12 @@ Send JSON to `POST /auth/login`:
 
 A successful response contains `access_token`, `token_type` (`Bearer`), and `expires_at`. Send the returned token as `Authorization: Bearer <token>` to `POST /mcp`.
 
-Sessions expire after 12 hours and are held in memory as SHA-256 digests. A service restart invalidates all password-login sessions; sign in again. Login responses are marked `Cache-Control: no-store`. Invalid credentials receive a generic response. Repeated failures from the same observed socket address are temporarily rate-limited for 60 seconds.
+Sessions expire after 12 hours and are held in memory as SHA-256 digests. A service restart invalidates all password-login sessions; sign in again. Login responses are marked `Cache-Control: no-store`. Invalid credentials receive a generic response. Repeated failures from the same client address are temporarily rate-limited for 60 seconds. On Render, the limiter uses the single valid `CF-Connecting-IP` value supplied by Render's edge; it ignores `X-Forwarded-For`. If that edge header is absent or invalid (such as in local tests), it falls back to the socket address.
 
 ## Security and migration notes
 
 - The password hash uses Node.js built-in scrypt (N=32768, r=8, p=1, 16-byte random salt); no new package or paid service is required.
-- The eight-character alphanumeric password has limited entropy. The login endpoint applies a temporary lockout after five failures from one observed address; the existing host request limit also applies.
+- The eight-character alphanumeric password has limited entropy. The login endpoint applies a temporary lockout after five failures from one client address; on Render this is keyed by the edge-provided `CF-Connecting-IP`, avoiding a shared reverse-proxy socket address. The app deliberately does not trust caller-controlled `X-Forwarded-For`. Keep the service behind Render's ingress; do not expose the app listener directly or assume this edge header is trustworthy on another hosting platform. The existing host request limit also applies.
 - The host does not send email, implement OAuth, or create additional accounts.
 - Login is intended for the Render HTTPS endpoint. Do not expose it over plain public HTTP.
 - The existing long-lived static bearer token is intentionally retained for compatibility during initial rollout. Remove/rotate it only after successful login and MCP verification, as a separate approved operation.
