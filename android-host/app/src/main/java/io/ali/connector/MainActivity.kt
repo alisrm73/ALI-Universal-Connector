@@ -1,51 +1,106 @@
 package io.ali.connector
 
 import android.app.Activity
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 
 class MainActivity : Activity() {
     private val blue = Color.rgb(36, 87, 214)
     private val navy = Color.rgb(23, 43, 77)
     private val muted = Color.rgb(101, 116, 139)
-    private val backgroundColor = Color.rgb(247, 249, 252)
+    private val teal = Color.rgb(19, 168, 138)
+    private val amber = Color.rgb(242, 181, 68)
+    private val red = Color.rgb(217, 67, 67)
+    private val page = Color.rgb(247, 249, 252)
     private val border = Color.rgb(229, 234, 242)
-    private lateinit var content: LinearLayout
     private var selectedTab = 0
+    private lateinit var content: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = backgroundColor
+        window.statusBarColor = page
         window.navigationBarColor = Color.WHITE
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-        showScreen(0)
+        showSplash()
+    }
+
+    private fun showSplash() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundColor(page)
+        }
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
+        brand.addView(ImageView(this).apply {
+            val iconId = resources.getIdentifier("ic_launcher_foreground", "drawable", packageName)
+            if (iconId != 0) setImageResource(iconId)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }, LinearLayout.LayoutParams(dp(190), dp(150)))
+        brand.addView(label("ALI CONNECTOR", 26f, navy, true, Gravity.CENTER).apply {
+            letterSpacing = 0.02f
+            setPadding(0, dp(18), 0, 0)
+        })
+        brand.addView(label("Connect • Control • Secure", 15f, muted, false, Gravity.CENTER).apply {
+            setPadding(0, dp(24), 0, 0)
+        })
+        root.addView(brand)
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(24), 0, dp(24), dp(132))
+        }
+        val track = LinearLayout(this).apply {
+            background = rounded(border, 8)
+            clipToOutline = true
+        }
+        track.addView(View(this).apply { setBackgroundColor(blue) },
+            LinearLayout.LayoutParams(dp(112), dp(6)))
+        track.addView(View(this), LinearLayout.LayoutParams(0, dp(6), 1f))
+        footer.addView(track, LinearLayout.LayoutParams(dp(190), dp(6)))
+        footer.addView(label("جاري التحميل...", 14f, blue, true, Gravity.CENTER).apply {
+            setPadding(0, dp(18), 0, 0)
+        })
+        root.addView(footer)
+        root.addView(RibbonView(), LinearLayout.LayoutParams(-1, dp(92)))
+        setContentView(root)
+        Handler(Looper.getMainLooper()).postDelayed({ showScreen(selectedTab) }, 850)
     }
 
     private fun showScreen(tab: Int) {
         selectedTab = tab
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setBackgroundColor(backgroundColor)
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setBackgroundColor(page)
         }
-
         val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_NEVER
         }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(20), dp(18), dp(20), dp(20))
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setPadding(dp(20), dp(28), dp(20), dp(24))
         }
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -54,150 +109,328 @@ class MainActivity : Activity() {
 
         when (tab) {
             0 -> home()
-            1 -> simplePage("التطبيقات", "ستظهر هنا التطبيقات التي يكتشفها النظام بعد تفعيل محرك الاكتشاف.")
-            2 -> simplePage("التكاملات", "ستظهر هنا واجهات التكامل وحالات التحقق والموافقة.")
-            else -> simplePage("الإعدادات", "إعدادات اللغة والمظهر والأمان ومعلومات التطبيق.")
+            1 -> applications()
+            2 -> integrations()
+            else -> settings()
         }
+    }
+
+    private fun header() {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = LinearLayout.LayoutDirection.LTR
+        }
+        val iconId = resources.getIdentifier("ic_launcher_foreground", "drawable", packageName)
+        row.addView(ImageView(this).apply {
+            if (iconId != 0) setImageResource(iconId)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }, LinearLayout.LayoutParams(dp(52), dp(46)))
+        val names = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, 0, 0)
+        }
+        names.addView(label("Ali Connector", 18f, navy, true, Gravity.START))
+        names.addView(label("إدارة الاتصالات", 11f, muted, false, Gravity.START).apply {
+            setPadding(0, dp(3), 0, 0)
+        })
+        row.addView(names, LinearLayout.LayoutParams(0, dp(52), 1f))
+        row.addView(IconView("settings", navy), LinearLayout.LayoutParams(dp(24), dp(24)))
+        row.setOnClickListener { showScreen(3) }
+        content.addView(row, marginBottom(22))
     }
 
     private fun home() {
-        val header = LinearLayout(this).apply {
+        header()
+        val status = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = LinearLayout.LayoutDirection.LTR
+            setPadding(dp(16), 0, dp(16), 0)
+            background = rounded(Color.WHITE, 18, border)
         }
-        val brand = TextView(this).apply {
-            text = "ALI CONNECTOR\nإدارة الاتصالات"
-            setTextColor(navy)
-            textSize = 19f
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.END
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(232, 248, 244), 20)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
         }
-        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        content.addView(header, marginBottom(22))
+        pill.addView(dot(amber), LinearLayout.LayoutParams(dp(8), dp(8)))
+        pill.addView(label("قيد التجهيز", 11f, teal, true, Gravity.CENTER).apply {
+            setPadding(dp(6), 0, 0, 0)
+        })
+        status.addView(pill)
+        val spacer = View(this)
+        status.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+        status.addView(dot(amber), LinearLayout.LayoutParams(dp(8), dp(8)))
+        status.addView(label("حالة النظام", 14f, navy, true, Gravity.END).apply {
+            setPadding(dp(8), 0, 0, 0)
+        })
+        content.addView(status, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(20) })
 
-        card {
-            addText("حالة النظام", 18f, navy, true)
-            addText("التطبيق الأساسي قيد التجهيز", 14f, muted)
-            addText("لم يتم تشغيل المحرك أو ربط الجسر بعد", 13f, muted)
-        }
+        addText("مرحباً بك", 26f, navy, true, marginBottom(4))
+        addText("كل أدوات الربط والإدارة في مكان واحد.", 12f, muted, false, marginBottom(18))
 
-        val discover = Button(this).apply {
-            text = "اكتشاف التطبيقات"
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            isAllCaps = false
-            background = rounded(blue, 18)
+        val discover = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = rounded(blue, 16)
+            setPadding(dp(12), 0, dp(12), 0)
+            isClickable = true
+            isFocusable = true
             setOnClickListener {
-                Toast.makeText(
-                    this@MainActivity,
-                    "سيُفعّل الاكتشاف بعد ربط المحرك واختباره.",
-                    Toast.LENGTH_LONG
-                ).show()
+                android.widget.Toast.makeText(this@MainActivity,
+                    "سيُفعّل الاكتشاف بعد ربط المحرك واختباره.", android.widget.Toast.LENGTH_LONG).show()
             }
         }
-        content.addView(discover, marginBottom(16).apply { height = dp(54) })
+        discover.addView(IconView("search", Color.WHITE), LinearLayout.LayoutParams(dp(22), dp(22)))
+        discover.addView(label("اكتشاف التطبيقات", 16f, Color.WHITE, true, Gravity.CENTER).apply {
+            setPadding(dp(10), 0, 0, 0)
+        })
+        content.addView(discover, LinearLayout.LayoutParams(-1, dp(58)).apply { bottomMargin = dp(12) })
 
-        card {
-            addText("التطبيقات", 17f, navy, true)
-            addText("لم يبدأ الاكتشاف بعد", 13f, muted)
+        featureRow("التطبيقات", "عرض التطبيقات المكتشفة", blue, "grid", 1)
+        featureRow("التكاملات", "إدارة الاتصالات", teal, "plug", 2)
+        featureRow("الموافقات", "التحكم بالصلاحيات", amber, "shield", 2)
+        val activity = cardContainer(76)
+        val activityHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        card {
-            addText("التكاملات", 17f, navy, true)
-            addText("لا توجد تكاملات معتمدة بعد", 13f, muted)
-        }
-        card {
-            addText("الموافقات", 17f, navy, true)
-            addText("لا توجد موافقات مسجلة", 13f, muted)
-        }
-        card {
-            addText("آخر النشاطات", 17f, navy, true)
-            addText("لا توجد نشاطات بعد", 13f, muted)
-        }
+        activityHeader.addView(label("آخر النشاطات", 14f, navy, true, Gravity.END))
+        activityHeader.addView(IconView("clock", blue), LinearLayout.LayoutParams(dp(20), dp(20)).apply {
+            leftMargin = dp(4)
+        })
+        activity.addView(activityHeader)
+        activity.addView(label("لا توجد نشاطات بعد.", 11f, muted, false, Gravity.END).apply {
+            setPadding(0, dp(12), 0, 0)
+        })
+        content.addView(activity, marginBottom(14))
     }
 
-    private fun simplePage(title: String, description: String) {
-        addText(title, 24f, navy, true, marginBottom(12))
-        card {
-            addText(description, 15f, muted)
+    private fun applications() {
+        header()
+        pageHeading("التطبيقات", "التطبيقات المتوافقة التي تم اكتشافها.")
+        val searchBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = LinearLayout.LayoutDirection.LTR
+            background = rounded(Color.WHITE, 15, border)
+            setPadding(dp(15), 0, dp(15), 0)
         }
-    }
-
-    private fun card(block: CardBuilder.() -> Unit) {
-        val builder = CardBuilder()
-        builder.block()
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = rounded(Color.WHITE, 20, border)
-            elevation = dp(1).toFloat()
-        }
-        builder.items.forEach { (text, size, color, bold) ->
-            val view = TextView(this).apply {
-                this.text = text
-                textSize = size
-                setTextColor(color)
-                if (bold) setTypeface(typeface, Typeface.BOLD)
-                gravity = Gravity.RIGHT
-                textDirection = View.TEXT_DIRECTION_RTL
-                setPadding(0, dp(3), 0, dp(3))
-            }
-            card.addView(view)
-        }
-        content.addView(card, marginBottom(14))
-    }
-
-    private inner class CardBuilder {
-        val items = mutableListOf<Quad>()
-        fun addText(text: String, size: Float, color: Int, bold: Boolean = false) {
-            items.add(Quad(text, size, color, bold))
-        }
-    }
-
-    private data class Quad(val text: String, val size: Float, val color: Int, val bold: Boolean)
-
-    private fun addText(
-        text: String,
-        size: Float,
-        color: Int,
-        bold: Boolean = false,
-        params: LinearLayout.LayoutParams = marginBottom(8)
-    ) {
-        val view = TextView(this).apply {
-            this.text = text
-            textSize = size
-            setTextColor(color)
-            if (bold) setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.RIGHT
+        val search = EditText(this).apply {
+            hint = "ابحث عن تطبيق..."
+            textSize = 13f
+            setTextColor(navy)
+            setHintTextColor(muted)
+            background = null
+            singleLine = true
+            gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
             textDirection = View.TEXT_DIRECTION_RTL
+            setPadding(0, 0, 0, 0)
         }
-        content.addView(view, params)
+        searchBox.addView(search, LinearLayout.LayoutParams(0, dp(48), 1f))
+        searchBox.addView(IconView("search", blue), LinearLayout.LayoutParams(dp(22), dp(22)))
+        content.addView(searchBox, marginBottom(16))
+        infoCard("اكتشاف آمن", "الاكتشاف لا يمنح أي صلاحيات تلقائياً.", amber, "shield")
+        val empty = emptyState("grid", blue, "لا توجد تطبيقات مكتشفة بعد",
+            "ابدأ بالاكتشاف لعرض التطبيقات التي تعلن واجهة تكامل مدعومة.")
+        content.addView(empty, marginTop(16))
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                // No discovered-app data source is connected yet; keep the truthful empty state.
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+    }
+
+    private fun integrations() {
+        header()
+        pageHeading("التكاملات", "إدارة الاتصالات والواجهات المعلنة.")
+        infoCard("حالة التكاملات", "لا يتم الاتصال قبل التحقق والموافقة.", amber, "shield")
+        content.addView(emptyState("plug", blue, "لا توجد تكاملات متاحة حالياً",
+            "ستظهر هنا التكاملات المتوافقة بعد اكتشافها والتحقق من هويتها."), marginTop(16))
+    }
+
+    private fun settings() {
+        header()
+        pageHeading("الإعدادات", "إعدادات التطبيق والأمان.")
+        settingRow("اللغة", "العربية • RTL", "grid", blue)
+        settingRow("المظهر", "فاتح", "clock", blue)
+        settingRow("الأمان", "التخزين الآمن والصلاحيات", "shield", amber)
+        settingRow("حول التطبيق", "الإصدار ومعلومات الترخيص", "settings", navy)
+    }
+
+    private fun pageHeading(title: String, subtitle: String) {
+        addText(title, 24f, navy, true, marginBottom(4))
+        addText(subtitle, 12f, muted, false, marginBottom(20))
+    }
+
+    private fun featureRow(title: String, subtitle: String, color: Int, icon: String, destination: Int) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = LinearLayout.LayoutDirection.LTR
+            background = rounded(Color.WHITE, 18, border)
+            setPadding(dp(16), 0, dp(14), 0)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showScreen(destination) }
+        }
+        row.addView(IconView("chevron", muted), LinearLayout.LayoutParams(dp(18), dp(18)))
+        val text = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
+            layoutDirection = LinearLayout.LayoutDirection.RTL
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        text.addView(label(title, 15f, navy, true, Gravity.RIGHT))
+        text.addView(label(subtitle, 11f, muted, false, Gravity.RIGHT).apply {
+            setPadding(0, dp(7), 0, 0)
+        })
+        row.addView(text, LinearLayout.LayoutParams(0, -1, 1f))
+        row.addView(View(this).apply { background = rounded(color, 15) },
+            LinearLayout.LayoutParams(dp(48), dp(48)))
+        content.addView(row, LinearLayout.LayoutParams(-1, dp(70)).apply { bottomMargin = dp(12) })
+    }
+
+    private fun infoCard(title: String, subtitle: String, color: Int, icon: String) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = LinearLayout.LayoutDirection.LTR
+            background = rounded(Color.WHITE, 18, border)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        val text = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
+            layoutDirection = LinearLayout.LayoutDirection.RTL
+        }
+        text.addView(label(title, 14f, navy, true, Gravity.RIGHT))
+        text.addView(label(subtitle, 11f, muted, false, Gravity.RIGHT).apply {
+            setPadding(0, dp(7), 0, 0)
+        })
+        row.addView(text, LinearLayout.LayoutParams(0, -1, 1f))
+        row.addView(IconView(icon, color), LinearLayout.LayoutParams(dp(28), dp(28)))
+        content.addView(row, LinearLayout.LayoutParams(-1, dp(76)).apply { bottomMargin = dp(16) })
+    }
+
+    private fun emptyState(icon: String, tileColor: Int, title: String, subtitle: String): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            background = rounded(Color.WHITE, 22, border)
+            setPadding(dp(18), dp(36), dp(18), dp(24))
+        }
+        val tile = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            background = rounded(tileColor, 18)
+        }
+        tile.addView(IconView(icon, if (icon == "plug") teal else Color.WHITE),
+            LinearLayout.LayoutParams(dp(30), dp(30)))
+        box.addView(tile, LinearLayout.LayoutParams(dp(64), dp(64)))
+        box.addView(label(title, 16f, navy, true, Gravity.CENTER).apply {
+            setPadding(0, dp(18), 0, 0)
+        })
+        box.addView(label(subtitle, 11f, muted, false, Gravity.CENTER).apply {
+            setPadding(0, dp(18), 0, 0)
+        })
+        return box
+    }
+
+    private fun settingRow(title: String, subtitle: String, icon: String, color: Int) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = LinearLayout.LayoutDirection.LTR
+            background = rounded(Color.WHITE, 17, border)
+            setPadding(dp(16), 0, dp(16), 0)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                android.widget.Toast.makeText(this@MainActivity,
+                    "سيتم تفعيل هذا الخيار ضمن إعدادات التطبيق.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        row.addView(IconView("chevron", muted), LinearLayout.LayoutParams(dp(18), dp(18)))
+        val text = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
+            layoutDirection = LinearLayout.LayoutDirection.RTL
+            setPadding(dp(16), 0, dp(12), 0)
+        }
+        text.addView(label(title, 14f, navy, true, Gravity.RIGHT))
+        text.addView(label(subtitle, 11f, muted, false, Gravity.RIGHT).apply {
+            setPadding(0, dp(7), 0, 0)
+        })
+        row.addView(text, LinearLayout.LayoutParams(0, -1, 1f))
+        row.addView(IconView(icon, color), LinearLayout.LayoutParams(dp(24), dp(24)))
+        content.addView(row, LinearLayout.LayoutParams(-1, dp(66)).apply { bottomMargin = dp(12) })
     }
 
     private fun bottomNavigation(): View {
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setBackgroundColor(Color.WHITE)
+            layoutDirection = LinearLayout.LayoutDirection.LTR
+            background = rounded(Color.WHITE, 20, border)
             setPadding(dp(4), dp(8), dp(4), dp(8))
         }
-        val labels = listOf("الرئيسية", "التطبيقات", "التكاملات", "الإعدادات")
-        labels.forEachIndexed { index, label ->
-            val button = TextView(this).apply {
-                text = label
-                textSize = 12f
+        val items = listOf(
+            Triple("الرئيسية", "home", 0),
+            Triple("التطبيقات", "grid", 1),
+            Triple("التكاملات", "plug", 2),
+            Triple("الإعدادات", "settings", 3)
+        )
+        items.forEach { (name, icon, index) ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setTextColor(if (index == selectedTab) blue else muted)
-                setTypeface(typeface, if (index == selectedTab) Typeface.BOLD else Typeface.NORMAL)
-                setPadding(dp(2), dp(10), dp(2), dp(10))
+                isClickable = true
+                isFocusable = true
                 setOnClickListener { showScreen(index) }
             }
-            nav.addView(button, LinearLayout.LayoutParams(0, -2, 1f))
+            item.addView(IconView(icon, if (selectedTab == index) blue else muted),
+                LinearLayout.LayoutParams(dp(22), dp(22)))
+            item.addView(label(name, 10f, if (selectedTab == index) blue else muted,
+                selectedTab == index, Gravity.CENTER).apply { setPadding(0, dp(5), 0, 0) })
+            item.addView(View(this).apply {
+                background = rounded(if (selectedTab == index) blue else Color.TRANSPARENT, 4)
+            }, LinearLayout.LayoutParams(dp(24), dp(3)).apply { topMargin = dp(5) })
+            nav.addView(item, LinearLayout.LayoutParams(0, dp(54), 1f))
         }
         return nav
     }
+
+    private fun cardContainer(height: Int): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutDirection = LinearLayout.LayoutDirection.RTL
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        background = rounded(Color.WHITE, 20, border)
+        elevation = dp(1).toFloat()
+        minimumHeight = dp(height)
+    }
+
+    private fun label(text: String, size: Float, color: Int, bold: Boolean, gravityValue: Int) =
+        TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(color)
+            gravity = gravityValue
+            textDirection = View.TEXT_DIRECTION_RTL
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            includeFontPadding = true
+        }
+
+    private fun addText(text: String, size: Float, color: Int, bold: Boolean,
+                        params: LinearLayout.LayoutParams) {
+        content.addView(label(text, size, color, bold, Gravity.RIGHT), params)
+    }
+
+    private fun dot(color: Int) = View(this).apply { background = rounded(color, 20) }
 
     private fun rounded(color: Int, radius: Int, stroke: Int? = null) =
         GradientDrawable().apply {
@@ -210,5 +443,98 @@ class MainActivity : Activity() {
         bottomMargin = dp(value)
     }
 
+    private fun marginTop(value: Int) = LinearLayout.LayoutParams(-1, -2).apply {
+        topMargin = dp(value)
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private inner class IconView(private val kind: String, private val tint: Int) : View(this) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = tint
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2).toFloat()
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val s = minOf(width, height).toFloat()
+            val ox = (width - s) / 2f
+            val oy = (height - s) / 2f
+            canvas.save()
+            canvas.translate(ox, oy)
+            canvas.scale(s / 24f, s / 24f)
+            when (kind) {
+                "home" -> {
+                    val p = Path().apply { moveTo(3f, 10f); lineTo(12f, 3f); lineTo(21f, 10f); lineTo(19f, 10f); lineTo(19f, 21f); lineTo(5f, 21f); lineTo(5f, 10f); close() }
+                    canvas.drawPath(p, paint)
+                    canvas.drawRect(9f, 13f, 15f, 21f, paint)
+                }
+                "grid" -> {
+                    for (x in listOf(3f, 13f)) for (y in listOf(3f, 13f))
+                        canvas.drawRoundRect(x, y, x + 8f, y + 8f, 1.5f, 1.5f, paint)
+                }
+                "plug" -> {
+                    canvas.drawLine(8f, 4f, 8f, 10f, paint); canvas.drawLine(16f, 4f, 16f, 10f, paint)
+                    canvas.drawLine(8f, 8f, 16f, 8f, paint); canvas.drawLine(12f, 8f, 12f, 19f, paint)
+                    canvas.drawArc(6f, 7f, 18f, 17f, 0f, 180f, false, paint)
+                }
+                "settings" -> {
+                    canvas.drawCircle(12f, 12f, 7f, paint)
+                    canvas.drawCircle(12f, 12f, 2.5f, paint)
+                    for (a in 0..7) {
+                        val angle = Math.toRadians((a * 45).toDouble())
+                        val x1 = 12f + (8f * kotlin.math.cos(angle)).toFloat()
+                        val y1 = 12f + (8f * kotlin.math.sin(angle)).toFloat()
+                        val x2 = 12f + (10f * kotlin.math.cos(angle)).toFloat()
+                        val y2 = 12f + (10f * kotlin.math.sin(angle)).toFloat()
+                        canvas.drawLine(x1, y1, x2, y2, paint)
+                    }
+                }
+                "search" -> {
+                    canvas.drawCircle(10f, 10f, 6f, paint)
+                    canvas.drawLine(14.5f, 14.5f, 21f, 21f, paint)
+                }
+                "shield" -> {
+                    val p = Path().apply { moveTo(12f, 2f); lineTo(21f, 6f); lineTo(20f, 16f); lineTo(12f, 22f); lineTo(4f, 16f); lineTo(3f, 6f); close() }
+                    canvas.drawPath(p, paint)
+                    canvas.drawLine(8f, 12f, 11f, 15f, paint)
+                    canvas.drawLine(11f, 15f, 16f, 9f, paint)
+                }
+                "clock" -> {
+                    canvas.drawCircle(12f, 12f, 9f, paint)
+                    canvas.drawLine(12f, 6f, 12f, 12f, paint)
+                    canvas.drawLine(12f, 12f, 16f, 14f, paint)
+                }
+                "chevron" -> {
+                    canvas.drawLine(9f, 5f, 15f, 12f, paint)
+                    canvas.drawLine(15f, 12f, 9f, 19f, paint)
+                }
+            }
+            canvas.restore()
+        }
+    }
+
+    private inner class RibbonView : View(this) {
+        private val bluePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue }
+        private val amberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = amber }
+        private val redPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = red }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            fun ribbon(paint: Paint, top: Float) {
+                val path = Path().apply {
+                    moveTo(0f, height * top)
+                    cubicTo(width * .32f, height * (top - .22f), width * .65f, height * (top - .04f), width.toFloat(), height * (top - .82f))
+                    lineTo(width.toFloat(), height.toFloat())
+                    lineTo(0f, height.toFloat())
+                    close()
+                }
+                canvas.drawPath(path, paint)
+            }
+            ribbon(bluePaint, .70f)
+            ribbon(amberPaint, .82f)
+            ribbon(redPaint, .94f)
+        }
+    }
 }
