@@ -2,7 +2,7 @@
 
 This Android library exposes the existing Kotlin host APIs directly to a React Native application. The selected application runtime is React Native 0.88.1 with the matching Hermes V1 runtime; see [Android Application Implementation Plan](../../docs/ANDROID-APPLICATION-IMPLEMENTATION-PLAN.md).
 
-**This library is not a standalone application and does not produce an APK.** Its current Gradle dependency pin is still the legacy React Native 0.76.5 API and must be migrated and tested as part of the coordinated application build-tool migration. Do not interpret this README as evidence that the 0.88.1 migration has already been implemented.
+**This library is not a standalone application and does not produce an APK.** Its current Gradle compile-time dependency pin is React Native 0.88.1, aligned with the selected application runtime. Compilation against the actual 0.88.1 Android artifacts and the enabled architecture remains unverified until the build and bridge tests pass.
 
 ## Native module
 
