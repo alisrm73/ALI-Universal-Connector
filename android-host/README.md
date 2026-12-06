@@ -58,7 +58,7 @@ See [Android Keystore Credential Provider](../docs/ANDROID-KEYSTORE-CREDENTIAL-P
 
 ## Build and tests
 
-The checked-in library build currently uses JDK 17, Android SDK platform 35, and Gradle 8.9. These are the existing library baseline, not the selected future application baseline. The application plan requires a coordinated toolchain migration before adding the APK module.
+The checked-in Android modules now target JDK 17, Android SDK platform 37, minSdk 24, AGP 9.2.1, Kotlin 2.2.0, and the React Native 0.88.1 application baseline. Gradle 9.4.1 wrapper files are not currently checked in. These are configured values only; compilation and APK production remain unverified.
 
 From this directory:
 
