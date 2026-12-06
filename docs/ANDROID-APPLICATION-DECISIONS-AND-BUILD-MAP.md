@@ -30,7 +30,7 @@ Status: agreed implementation baseline; not a claim that the Android application
 | Android Build Tools | 37.0.0 |
 | NDK | 27.1.12297006, only if required by the selected template/build |
 
-These are the target template versions, not a statement that the repository has already migrated to them. Verify the official React Native 0.88.1 template and compatibility before changing project build files.
+The checked-in Android build files and root package manifest now match these selected versions. This is configuration alignment only; compilation and runtime compatibility still require a real build and device verification.
 
 ## 3. Verified baseline and outstanding work
 
@@ -40,8 +40,8 @@ These are the target template versions, not a statement that the repository has 
 - Focused JavaScript runtime tests passed: 7/7. This validates the tested JavaScript composition and helpers only; it is not an Android build, React Native bridge test, Hermes test, or APK verification.
 - JDK 17.0.21.1 and Gradle 9.4.1 were installed and their versions were verified in the Colab environment. This verifies tool availability only, not project build compatibility.
 - The checked-in Kotlin bridge currently uses `ReactPackage` and `ReactContextBaseJavaModule`. Verify this implementation by compiling it against the actual React Native 0.88.1 Android artifacts and the enabled New Architecture; do not assume source-level compatibility proves compilation.
-- The NativeModule package currently has a fail-closed unavailable session-host default. The real Messenger session host and trust store must be injected by the application.
-- A user-facing trust/approval flow and its binding to the trust store still need implementation and verification.
+- The app injects `AndroidMessengerMcpSessionHost` backed by `AndroidMcpServiceTrustStore`; the NativeModule requires both. The deny-all unavailable host remains only as an explicit fail-closed implementation.
+- The Arabic app UI now calls native discovery, displays the exact service identity and SHA-256 signer fingerprint, and exposes explicit approval/revocation plus Messenger session open/close. Compilation and device verification remain outstanding.
 - The Android runtime ID provider must satisfy the implementation plan's platform-secure ID requirement; the current non-cryptographic fallback must not be treated as a security identifier.
 
 ## 4. Application flow
@@ -76,12 +76,12 @@ The intended Android structure is:
 
 ## 6. Implementation order
 
-1. The minimal `:app` module has been created. Preserve it and the existing library modules.
-2. Verify and align the Android build configuration with the selected React Native 0.88.1 template, then build, install, and launch a debug APK. Do not assume compatibility until the build proves it.
-3. Connect the JavaScript runtime to the real NativeModule and verify the bridge on Android/Hermes.
-4. Inject the real Messenger session host and trust-store resolver; verify explicit approval, signer checks, session lifecycle, and revocation.
-5. Complete the Integrations, Approval, and Tools screens, with every displayed operation connected to a real supported capability.
-6. Run focused tests, Android tests, and a final debug build; record exact commit SHA, test results, and working-tree status.
+1. Preserve the existing `:app`, `:host`, and `:react-native-bridge` modules.
+2. Verify the aligned React Native 0.88.1 build toolchain; Gradle wrapper files are still absent.
+3. Compile and test the injected trust-store-backed NativeModule and its discovery/approval UI on Android/Hermes.
+4. Complete MCP initialization, real tool discovery, permission enforcement, and result/state handling; tool execution remains disabled in the current UI.
+5. Run focused tests and a real cross-app Messenger test manually without GitHub Actions.
+6. Build, install, launch, and inspect the debug APK; record exact commit SHA, test results, and working-tree status.
 
 Each step is a separate review gate. Do not advance to the next step when the current step has an unresolved failure.
 
