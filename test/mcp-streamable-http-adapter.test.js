@@ -301,3 +301,39 @@ test("MCP Streamable HTTP tool calls propagate caller cancellation to fetch", as
   );
   await adapter.close(channel);
 });
+
+
+test("removes caller abort listeners after an MCP HTTP call without AbortSignal.any", async () => {
+  const originalAny = AbortSignal.any;
+  const originalAdd = AbortSignal.prototype.addEventListener;
+  const originalRemove = AbortSignal.prototype.removeEventListener;
+  const controller = new AbortController();
+  let added = 0;
+  let removed = 0;
+  try {
+    AbortSignal.any = undefined;
+    AbortSignal.prototype.addEventListener = function(type, listener, options) {
+      if (this === controller.signal && type === "abort") added += 1;
+      return originalAdd.call(this, type, listener, options);
+    };
+    AbortSignal.prototype.removeEventListener = function(type, listener, options) {
+      if (this === controller.signal && type === "abort") removed += 1;
+      return originalRemove.call(this, type, listener, options);
+    };
+    const adapter = new McpStreamableHttpTransportAdapter({
+      allowedHosts: ["mcp.example.test"],
+      fetchImpl: fakeMcpFetch()
+    });
+    const channel = await adapter.connect({ url: endpoint });
+    await adapter.invoke(channel, { toolName: "echo", arguments: { value: "cleanup" } }, {
+      signal: controller.signal
+    });
+    assert.ok(added >= 1);
+    assert.equal(removed, added);
+    await adapter.close(channel);
+  } finally {
+    AbortSignal.any = originalAny;
+    AbortSignal.prototype.addEventListener = originalAdd;
+    AbortSignal.prototype.removeEventListener = originalRemove;
+  }
+});
