@@ -220,7 +220,7 @@ export class HttpJsonTransportAdapter {
       ];
       const diagnostics = diagnosticNames.flatMap(name => {
         const value = response.headers.get(name);
-        return value && value.length <= 120 && /^[\\x20-\\x7e]+$/.test(value)
+        return value && value.length <= 120 && /^[ -~]+$/.test(value)
           ? [`${name}=${value}`]
           : [];
       });
