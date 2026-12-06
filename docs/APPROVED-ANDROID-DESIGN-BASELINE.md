@@ -118,3 +118,14 @@ A mockup is not a built application. Do not claim APK readiness, installation, o
 ## 9. Approval record
 
 On 2026-12-07, the owner explicitly approved the displayed Ali Connector app design, logo, icon direction, splash screen, colors, and screen composition, and instructed that this become the fixed build baseline. This document records that decision. Future design changes require fresh owner approval.
+
+
+## 10. Permanent design lock — reaffirmed by owner
+
+The owner reaffirmed on 2026-12-07 that the approved design is final and must not be reopened repeatedly. This is a standing project decision, not a proposal awaiting another design review.
+
+- Treat Sections 2–5 of this document as the final source of truth for brand, colors, splash, launcher-icon direction, and screen composition.
+- Do not ask the owner to choose the name, palette, logo wording, splash layout, home-screen composition, or navigation again.
+- Continue implementation directly against this baseline. Raise a design question only if an actual technical blocker makes a specified element impossible, and explain the blocker with evidence before requesting a decision.
+- Never silently substitute a different design. No design change without the owner's explicit request.
+- This lock does not mean the assets or APK are already implemented; it freezes the approved specification, not unperformed build work.
