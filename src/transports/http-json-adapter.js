@@ -121,6 +121,7 @@ export class HttpJsonTransportAdapter {
       const url = new URL(config.baseUrl);
       return url.protocol === "https:" &&
         this.allowedHosts.has(url.hostname) &&
+        !url.port &&
         !url.username && !url.password &&
         !url.search && !url.hash &&
         (url.pathname === "/" || url.pathname === "");
@@ -144,6 +145,18 @@ export class HttpJsonTransportAdapter {
         typeof request.method !== "string" ||
         typeof request.path !== "string") {
       throw new TypeError("A connected HTTP channel and normalized request are required.");
+    }
+
+    let baseUrl;
+    try {
+      baseUrl = new URL(channel.baseUrl);
+    } catch {
+      throw new TypeError("Connected HTTP channel URL is invalid.");
+    }
+    if (baseUrl.protocol !== "https:" || !this.allowedHosts.has(baseUrl.hostname) ||
+        baseUrl.port || baseUrl.username || baseUrl.password || baseUrl.search ||
+        baseUrl.hash || (baseUrl.pathname !== "/" && baseUrl.pathname !== "")) {
+      throw new TypeError("Connected HTTP channel is outside the configured HTTPS host allowlist.");
     }
 
     const method = request.method.toUpperCase();
@@ -176,7 +189,6 @@ export class HttpJsonTransportAdapter {
       }
     }
 
-    const baseUrl = new URL(channel.baseUrl);
     const target = new URL(request.path, baseUrl);
     if (target.origin !== baseUrl.origin || target.username || target.password) {
       throw new Error("HTTP request target escaped the configured origin.");
