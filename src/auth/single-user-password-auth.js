@@ -13,6 +13,8 @@ const SCRYPT_P = 1;
 const KEY_LENGTH = 32;
 const SESSION_TTL_SECONDS = 12 * 60 * 60;
 const MAX_SESSIONS = 1000;
+const MAX_TRACKED_ADDRESSES = 10000;
+const LOGIN_COOLDOWN_SECONDS = 60;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const PASSWORD_PATTERN = /^[A-Za-z0-9]{8}$/;
 
@@ -85,7 +87,11 @@ export function createSingleUserPasswordAuth({
     const address = typeof request?.socket?.remoteAddress === "string"
       ? request.socket.remoteAddress
       : "unknown";
-    const state = attempts.get(address) ?? { failures: 0, resetAt: currentSeconds + 900, blockedUntil: 0 };
+    const state = attempts.get(address) ?? {
+      failures: 0,
+      resetAt: currentSeconds + LOGIN_COOLDOWN_SECONDS,
+      blockedUntil: 0
+    };
     if (state.blockedUntil > currentSeconds) {
       return { statusCode: 429, retryAfter: state.blockedUntil - currentSeconds };
     }
@@ -108,8 +114,11 @@ export function createSingleUserPasswordAuth({
     if (suppliedEmail !== email || !validPassword) {
       state.failures += 1;
       if (state.failures >= 5) {
-        state.blockedUntil = currentSeconds + 900;
+        state.blockedUntil = currentSeconds + LOGIN_COOLDOWN_SECONDS;
         state.failures = 0;
+      }
+      if (!attempts.has(address) && attempts.size >= MAX_TRACKED_ADDRESSES) {
+        attempts.delete(attempts.keys().next().value);
       }
       attempts.set(address, state);
       return { statusCode: 401 };
