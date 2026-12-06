@@ -98,11 +98,21 @@ test("reports HTTP status failures without exposing response bodies", async () =
 
 test("marks only explicit GitHub exhausted-rate-limit responses as rate limited", async () => {
   const limited = createAdapter(async () => jsonResponse({}, {
-    status: 403, headers: { "x-ratelimit-remaining": "0" }
+    status: 403,
+    headers: {
+      "x-ratelimit-remaining": "0",
+      "x-github-request-id": "ABC123:DEF456:789",
+      "x-ratelimit-reset": "1796574522",
+      "x-github-media-type": "github.v3; format=json"
+    }
   }));
   const channel = await limited.connect({ baseUrl: "https://api.github.com" });
   await assert.rejects(limited.invoke(channel, { method: "GET", path: "/" }), error =>
-    error.code === "HTTP_STATUS_ERROR" && error.rateLimited === true);
+    error.code === "HTTP_STATUS_ERROR" && error.rateLimited === true &&
+    error.message.includes("x-github-request-id=ABC123:DEF456:789") &&
+    error.message.includes("x-ratelimit-remaining=0") &&
+    error.message.includes("x-github-media-type=github.v3; format=json") &&
+    !error.message.includes("private response"));
 
   const forbidden = createAdapter(async () => jsonResponse({}, {
     status: 403, headers: { "x-ratelimit-remaining": "12" }

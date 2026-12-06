@@ -210,7 +210,22 @@ export class HttpJsonTransportAdapter {
       throw error;
     }
     if (!response.ok) {
-      const error = new Error(`HTTP request failed with status ${response.status}.`);
+      const diagnosticNames = [
+        "x-github-request-id",
+        "x-ratelimit-remaining",
+        "x-ratelimit-reset",
+        "x-github-media-type",
+        "retry-after",
+        "server"
+      ];
+      const diagnostics = diagnosticNames.flatMap(name => {
+        const value = response.headers.get(name);
+        return value && value.length <= 120 && /^[\\x20-\\x7e]+$/.test(value)
+          ? [`${name}=${value}`]
+          : [];
+      });
+      const suffix = diagnostics.length ? ` [${diagnostics.join("; ")}]` : "";
+      const error = new Error(`HTTP request failed with status ${response.status}.${suffix}`);
       error.code = "HTTP_STATUS_ERROR";
       error.status = response.status;
       error.rateLimited = response.status === 403 &&
