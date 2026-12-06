@@ -144,7 +144,7 @@ export class McpRequestOnceStdioTransportAdapter {
     };
   }
 
-  async invoke(channel, request) {
+  async invoke(channel, request, { signal } = {}) {
     if (!channel || !isPlainObject(channel.config) || !(channel.tools instanceof Map)) {
       throw new TypeError("A discovered MCP request-once channel is required.");
     }
@@ -156,6 +156,12 @@ export class McpRequestOnceStdioTransportAdapter {
       throw new Error(`MCP tool is not declared by the discovered server: ${request.toolName}`);
     }
 
+    if (signal?.aborted) {
+      const error = new Error("MCP request-once invocation was cancelled.");
+      error.name = "AbortError";
+      error.code = "MCP_REQUEST_ONCE_CANCELLED";
+      throw error;
+    }
     const session = await this.#open(channel.config);
     try {
       const { toolMap } = await this.#listTools(session.client);
@@ -165,7 +171,7 @@ export class McpRequestOnceStdioTransportAdapter {
       return await session.client.callTool({
         name: request.toolName,
         arguments: request.arguments ?? {}
-      });
+      }, { signal });
     } finally {
       await session.client.close();
     }
