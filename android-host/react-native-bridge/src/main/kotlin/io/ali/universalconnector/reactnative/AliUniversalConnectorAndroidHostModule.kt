@@ -14,6 +14,8 @@ import com.facebook.react.bridge.NativeModule
 import com.facebook.react.uimanager.ViewManager
 import io.ali.universalconnector.androidhost.AndroidDiscoveryHost
 import io.ali.universalconnector.androidhost.AndroidKeystoreCredentialProvider
+import io.ali.universalconnector.androidhost.AndroidIntegrationIdentity
+import io.ali.universalconnector.androidhost.AndroidMcpServiceTrustStore
 import io.ali.universalconnector.androidhost.AndroidMcpSessionHost
 import io.ali.universalconnector.androidhost.UnavailableAndroidMcpSessionHost
 import java.util.concurrent.ExecutorService
@@ -25,10 +27,14 @@ import java.util.concurrent.Executors
  */
 class AliUniversalConnectorAndroidHostModule(
     reactContext: ReactApplicationContext,
-    private val sessionHost: AndroidMcpSessionHost = UnavailableAndroidMcpSessionHost
+    private val sessionHost: AndroidMcpSessionHost,
+    private val trustStore: AndroidMcpServiceTrustStore
 ) : ReactContextBaseJavaModule(reactContext) {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
-    private val discoveryHost = AndroidDiscoveryHost(reactContext.applicationContext)
+    private val discoveryHost = AndroidDiscoveryHost(reactContext.applicationContext) { packageName, interfaceId, protocol ->
+        protocol == "android-messenger-mcp" &&
+            trustStore.resolve(AndroidIntegrationIdentity.serverIdFor(packageName, interfaceId), "mcp") != null
+    }
     private val credentialProvider = AndroidKeystoreCredentialProvider(reactContext.applicationContext)
 
     override fun getName(): String = MODULE_NAME
@@ -41,6 +47,68 @@ class AliUniversalConnectorAndroidHostModule(
     @ReactMethod
     fun inspectIntegrationInterfaces(promise: Promise) {
         execute(promise) { toWritableArray(discoveryHost.inspectIntegrationInterfaces()) }
+    }
+
+    @ReactMethod
+    fun inspectMcpService(
+        serverId: String,
+        packageName: String,
+        serviceClassName: String,
+        promise: Promise
+    ) {
+        execute(promise) {
+            requireServerId(serverId)
+            val candidate = trustStore.inspectCandidate(serverId, "mcp", packageName, serviceClassName)
+            Arguments.createMap().apply {
+                putString("serverId", candidate.serverId)
+                putString("protocol", candidate.protocol)
+                putString("packageName", candidate.packageName)
+                putString("serviceClassName", candidate.serviceClassName)
+                putString("signingCertificateSha256", candidate.signingCertificateSha256)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun approveMcpService(
+        serverId: String,
+        packageName: String,
+        serviceClassName: String,
+        signingCertificateSha256: String,
+        promise: Promise
+    ) {
+        execute(promise) {
+            requireServerId(serverId)
+            trustStore.approve(
+                AndroidMcpServiceTrustStore.ApprovalCandidate(
+                    serverId = serverId,
+                    protocol = "mcp",
+                    packageName = packageName,
+                    serviceClassName = serviceClassName,
+                    signingCertificateSha256 = signingCertificateSha256
+                )
+            )
+            Arguments.createMap().apply { putBoolean("approved", true) }
+        }
+    }
+
+    @ReactMethod
+    fun isMcpServiceApproved(serverId: String, promise: Promise) {
+        execute(promise) {
+            requireServerId(serverId)
+            Arguments.createMap().apply {
+                putBoolean("approved", trustStore.resolve(serverId, "mcp") != null)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun revokeMcpService(serverId: String, promise: Promise) {
+        execute(promise) {
+            requireServerId(serverId)
+            trustStore.revoke(serverId, "mcp")
+            Arguments.createMap().apply { putBoolean("revoked", true) }
+        }
     }
 
     @ReactMethod
@@ -185,11 +253,12 @@ class AliUniversalConnectorAndroidHostModule(
 }
 
 class AliUniversalConnectorAndroidHostPackage(
-    private val sessionHost: AndroidMcpSessionHost = UnavailableAndroidMcpSessionHost
+    private val sessionHost: AndroidMcpSessionHost,
+    private val trustStore: AndroidMcpServiceTrustStore
 ) : ReactPackage {
     override fun createNativeModules(
         reactContext: ReactApplicationContext
-    ): List<NativeModule> = listOf(AliUniversalConnectorAndroidHostModule(reactContext, sessionHost))
+    ): List<NativeModule> = listOf(AliUniversalConnectorAndroidHostModule(reactContext, sessionHost, trustStore))
 
     override fun createViewManagers(
         reactContext: ReactApplicationContext
