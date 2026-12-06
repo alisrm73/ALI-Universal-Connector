@@ -62,6 +62,23 @@ test("does not claim protocol support from unverified interface declarations", a
   assert.match(candidate.requirements[0], /No supported integration protocol/);
 });
 
+test("accepts Android Messenger declarations with service identity but keeps unverified candidates unavailable", async () => {
+  const source = new DeclaredIntegrationInterfaceDiscoverySource({
+    inspectIntegrationInterfaces: async () => [application({
+      interfaces: [{
+        id: "messenger",
+        protocol: "android-messenger-mcp",
+        serviceClass: "com.example.notes.McpService",
+        verified: false
+      }]
+    })]
+  });
+  const [candidate] = await source.discover();
+  assert.deepEqual(candidate.capabilities, []);
+  assert.equal(candidate.evidence[0].observed, false);
+  assert.equal(candidate.evidence[0].serviceClass, "com.example.notes.McpService");
+});
+
 test("rejects unsupported protocols, malformed interfaces, and duplicate identifiers", async () => {
   for (const invalid of [
     application({ interfaces: [{ id: "x", protocol: "shell", verified: true }] }),
