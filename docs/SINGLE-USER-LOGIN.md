@@ -30,7 +30,7 @@ Send JSON to `POST /auth/login`:
 
 A successful response contains `access_token`, `token_type` (`Bearer`), and `expires_at`. Send the returned token as `Authorization: Bearer <token>` to `POST /mcp`.
 
-Sessions expire after 12 hours and are held in memory as SHA-256 digests. A service restart invalidates all password-login sessions; sign in again. Login responses are marked `Cache-Control: no-store`. Invalid credentials receive a generic response. Repeated failures from the same observed socket address are temporarily rate-limited.
+Sessions expire after 12 hours and are held in memory as SHA-256 digests. A service restart invalidates all password-login sessions; sign in again. Login responses are marked `Cache-Control: no-store`. Invalid credentials receive a generic response. Repeated failures from the same observed socket address are temporarily rate-limited for 60 seconds.
 
 ## Security and migration notes
 
