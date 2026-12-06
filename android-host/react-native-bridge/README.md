@@ -17,7 +17,11 @@ The application registers the package in its React Native package list and calls
 | Method | Purpose |
 |---|---|
 | `listInstalledApplications()` | Return bounded visible application metadata |
-| `inspectIntegrationInterfaces()` | Inspect declared integration metadata |
+| `inspectIntegrationInterfaces()` | Inspect declared integration metadata and trust status |
+| `inspectMcpService(serverId, packageName, serviceClassName)` | Inspect exact service identity and signer fingerprint |
+| `approveMcpService(serverId, packageName, serviceClassName, signingCertificateSha256)` | Persist explicit approval for the inspected identity |
+| `isMcpServiceApproved(serverId)` | Resolve current approval against installed identity |
+| `revokeMcpService(serverId)` | Revoke the exact MCP service approval |
 | `openSession(serverId, protocol)` | Open an approved Android Messenger MCP session |
 | `exchange(serverId, sessionId, request)` | Exchange a JSON-RPC 2.0 request |
 | `closeSession(serverId, sessionId)` | Close the session |
@@ -34,21 +38,23 @@ The application must:
 1. Register `AliUniversalConnectorAndroidHostPackage`.
 2. Construct `AndroidMcpServiceTrustStore(context)`.
 3. Construct `AndroidMessengerMcpSessionHost(context, trustStore)`.
-4. Inject that session host into `AliUniversalConnectorAndroidHostPackage`.
-5. Implement the deliberate approval UI described below.
-6. Call the module through `NativeModules.AliUniversalConnectorAndroidHost`.
+4. Inject the session host and trust store into `AliUniversalConnectorAndroidHostPackage`.
+5. Call the module through `NativeModules.AliUniversalConnectorAndroidHost`.
+6. Keep approval tied to the exact package, service class, and signer fingerprint.
 
-The default `UnavailableAndroidMcpSessionHost` remains deny-by-default. Do not ship a host app that relies on the default if it is expected to connect to other applications.
+The explicit `UnavailableAndroidMcpSessionHost` remains deny-by-default. The current `MainApplication` injects `AndroidMessengerMcpSessionHost` with the trust store; do not replace this with an untrusted resolver.
 
 ## Trust inspection and approval
 
-The host application must:
+The current Arabic application UI performs this flow through the NativeModule:
 
-1. Call `trustStore.inspectCandidate(serverId, protocol, packageName, serviceClassName)` after the user selects a discovered integration.
-2. Display the integration ID, protocol, package name, service class, and SHA-256 signing-certificate fingerprint.
-3. Explain that approval permits this connector to open MCP sessions with that exact service identity.
-4. Call `trustStore.approve(candidate)` only after a separate, deliberate user confirmation.
-5. Offer revocation through `trustStore.revoke(serverId, protocol)`.
+1. Calls `inspectMcpService` after the user selects a declared Messenger integration.
+2. Displays the integration ID, protocol, package name, service class, and SHA-256 signing-certificate fingerprint.
+3. Explains that approval permits this connector to open MCP sessions with that exact service identity.
+4. Calls `approveMcpService` only after a separate confirmation dialog.
+5. Offers revocation through `revokeMcpService`.
+
+The UI and native calls are committed but not yet compiled or exercised on-device.
 
 Inspection is not approval. Discovery metadata must never call `approve` automatically. If the package is updated with a different signing identity, the stored approval stops resolving and the user must inspect and approve the new identity again.
 
