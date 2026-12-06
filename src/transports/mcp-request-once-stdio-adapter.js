@@ -20,7 +20,10 @@ function waitForAbort(promise, signal) {
   if (!signal) return promise;
   if (signal.aborted) return Promise.reject(cancellationError());
   return new Promise((resolve, reject) => {
-    const onAbort = () => reject(cancellationError());
+    const onAbort = () => {
+      cleanup();
+      reject(cancellationError());
+    };
     const cleanup = () => signal.removeEventListener("abort", onAbort);
     signal.addEventListener("abort", onAbort, { once: true });
     Promise.resolve(promise).then(
