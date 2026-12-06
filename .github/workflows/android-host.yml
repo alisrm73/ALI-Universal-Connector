@@ -62,6 +62,16 @@ jobs:
       - name: Compile React Native Android bridge library
         working-directory: android-host
         run: gradle :react-native-bridge:assembleDebug
+      - name: Build Ali Connector Android application
+        working-directory: android-host
+        run: gradle :app:assembleDebug
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ali-connector-debug-apk
+          path: android-host/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Run Android Keystore instrumentation tests on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
