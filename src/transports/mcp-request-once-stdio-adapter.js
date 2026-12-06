@@ -136,7 +136,7 @@ export class McpRequestOnceStdioTransportAdapter {
 
   async #listTools(client, { signal } = {}) {
     throwIfAborted(signal);
-    const { tools } = await client.listTools();
+    const { tools } = await waitForAbort(client.listTools(), signal);
     throwIfAborted(signal);
     if (!Array.isArray(tools) || tools.length === 0 || tools.length > this.maxTools) {
       throw new Error("MCP server returned an invalid, empty, or oversized tool list.");
