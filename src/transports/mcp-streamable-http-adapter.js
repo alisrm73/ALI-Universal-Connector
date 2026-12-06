@@ -262,7 +262,7 @@ export class McpStreamableHttpTransportAdapter {
       return await channel.client.callTool({
         name: request.toolName,
         arguments: request.arguments ?? {}
-      }, undefined, { signal });
+      }, { signal });
     } catch (cause) {
       if (signal?.aborted) {
         const error = new Error("MCP tool invocation was cancelled.");
