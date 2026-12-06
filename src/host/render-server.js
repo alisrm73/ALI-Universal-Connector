@@ -180,10 +180,9 @@ export async function startRenderMcpServer({
       passwordHash: loginPasswordHash,
       principalId
     });
-  const authenticateRequest = async request => {
-    const sessionIdentity = await passwordAuth?.authenticateRequest(request);
-    return sessionIdentity ?? legacyAuthenticator(request);
-  };
+  const authenticateRequest = passwordAuth
+    ? request => passwordAuth.authenticateRequest(request)
+    : legacyAuthenticator;
 
   const runtime = createUniversalConnectorRuntime({
     httpJson: {
