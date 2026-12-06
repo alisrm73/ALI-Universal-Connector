@@ -42,7 +42,7 @@ The checked-in Android build files and root package manifest now match these sel
 - The checked-in Kotlin bridge currently uses `ReactPackage` and `ReactContextBaseJavaModule`. Verify this implementation by compiling it against the actual React Native 0.88.1 Android artifacts and the enabled New Architecture; do not assume source-level compatibility proves compilation.
 - The app injects `AndroidMessengerMcpSessionHost` backed by `AndroidMcpServiceTrustStore`; the NativeModule requires both. The deny-all unavailable host remains only as an explicit fail-closed implementation.
 - The Arabic app UI now calls native discovery, displays the exact service identity and SHA-256 signer fingerprint, and exposes explicit approval/revocation plus Messenger session open/close. Compilation and device verification remain outstanding.
-- The Android runtime ID provider must satisfy the implementation plan's platform-secure ID requirement; the current non-cryptographic fallback must not be treated as a security identifier.
+- `createRuntimeId()` now fails closed when Web Crypto UUID generation is unavailable. The Android runtime still needs a platform-secure ID provider before its general connector runtime is activated on Hermes.
 
 ## 4. Application flow
 
