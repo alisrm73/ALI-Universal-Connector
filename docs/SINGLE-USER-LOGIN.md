@@ -1,0 +1,42 @@
+# Single-user email/password login
+
+The Render host can optionally expose `POST /auth/login` for the one configured owner account. The existing authenticated MCP endpoint remains `POST /mcp`.
+
+## Provisioning
+
+1. On a trusted interactive Node.js terminal, run:
+
+   ```sh
+   node scripts/generate-login-password-hash.js
+   ```
+
+   The script asks for the password twice without echoing it and prints only a salted scrypt hash. The password must be exactly eight ASCII English letters or digits. Never paste the password into chat, source control, shell command arguments, or logs.
+
+2. In the Render service Environment page, set:
+   - `MCP_LOGIN_EMAIL=alisrm73@gmail.com`
+   - `MCP_LOGIN_PASSWORD_HASH` to the generated hash.
+
+3. Keep the existing `MCP_PRINCIPAL_ID`, `MCP_BEARER_TOKEN`, and `MCP_TOKEN_EXPIRES_AT` values during the initial migration. The legacy bearer credential remains accepted until a separate, verified retirement step.
+
+4. Deploy the reviewed code, then test login over the public HTTPS service. Do not send the password or returned bearer token to support/chat.
+
+## Login protocol
+
+Send JSON to `POST /auth/login`:
+
+```json
+{"email":"alisrm73@gmail.com","password":"<entered locally>"}
+```
+
+A successful response contains `access_token`, `token_type` (`Bearer`), and `expires_at`. Send the returned token as `Authorization: Bearer <token>` to `POST /mcp`.
+
+Sessions expire after 12 hours and are held in memory as SHA-256 digests. A service restart invalidates all password-login sessions; sign in again. Login responses are marked `Cache-Control: no-store`. Invalid credentials receive a generic response. Repeated failures from the same observed socket address are temporarily rate-limited.
+
+## Security and migration notes
+
+- The password hash uses Node.js built-in scrypt (N=32768, r=8, p=1, 16-byte random salt); no new package or paid service is required.
+- The eight-character alphanumeric password has limited entropy. The login endpoint applies a temporary lockout after five failures from one observed address; the existing host request limit also applies.
+- The host does not send email, implement OAuth, or create additional accounts.
+- Login is intended for the Render HTTPS endpoint. Do not expose it over plain public HTTP.
+- The existing long-lived static bearer token is intentionally retained for compatibility during initial rollout. Remove/rotate it only after successful login and MCP verification, as a separate approved operation.
+- No Render environment variables were changed and no deployment was triggered as part of this code change.
