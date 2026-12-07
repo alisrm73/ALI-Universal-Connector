@@ -234,3 +234,16 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - This repair reuses the already committed AC raster crop. It does not claim that a separate original vector master or a new full-wordmark binary asset has been added; the approved `ALI CONNECTOR` wordmark and tagline remain rendered as text on the splash.
 - A push to `main` will run the existing Android workflow, which compiles `:app:assembleDebug`, uploads the debug APK artifact, and runs the API 35 Keystore instrumentation job. Build and test outcomes are pending until the workflow reports them.
 - No new dependencies, paid services, secrets, or Figma changes.
+
+
+## 13. Native Android discovery activation — 2026-12-08
+
+- Starting point: `main` at `019c34c2b46d165faa333aadec8042df53001344`.
+- Updated `android-host/app/src/main/java/io/ali/connector/MainActivity.kt` to call the existing `AndroidDiscoveryHost` directly from a single background executor. The Home discovery action now opens Applications and starts a scan; Applications displays the Android-visible app inventory and supports local name/package filtering; Integrations displays application-declared interface metadata.
+- Discovery remains metadata-only. The host manifest continues to query launcher apps and apps declaring the connector discovery action; no `QUERY_ALL_PACKAGES` permission was added. The UI explicitly reports unapproved interfaces as not connected. No app is launched, no service is bound, no connector session is opened, and no permission is granted by discovery.
+- Commits on `main`: `74c9ae59401047722d53cbdf4712b8f549291f88` (discovery wiring), followed by `ef493a8a5af9c143cde68656371bf3300745dd10` (correct interface-count lookup).
+- No dependencies, Android permissions, secrets, or external services were added or changed.
+- Connector Tests run `47944954231` completed successfully on `ef493a8a5af9c143cde68656371bf3300745dd10`.
+- Android Discovery Host run `47944954120` on the same commit: Android host unit tests, host library compilation, React Native bridge compilation, app debug APK assembly, and APK artifact upload completed successfully. API 35 Keystore instrumentation was still running when this entry was recorded.
+- APK artifact `16114454653`, `app-debug.apk` size 888,039 bytes; SHA-256 `6b1d1091b16a10e0b07d82e71e37e550fbf863b79e7f068200db226e72546dae`. Artifact extracted and verified in the working container. No physical-device install or discovery scan has been performed for this build.
+- The full Node.js Mobile runtime is not yet integrated. The published `nodejs-mobile-react-native` package currently reports Node.js 18.20.4, while the separately tested ARM64 runtime is 24.22.1-0; it was not added. The next runtime-bootstrap step must preserve the native UI and use a compatible, pinned route; the 24.22.1-0 runtime remains experimental.
