@@ -370,7 +370,7 @@ class MainActivity : Activity() {
             val name = app["label"] as? String ?: packageName
             val version = app["versionName"] as? String
             val enabled = app["enabled"] as? Boolean ?: false
-            val interfaceCount = (interfacesByPackage[packageName]?.get("interfaces"] as? List<*>)?.size ?: 0
+            val interfaceCount = (interfacesByPackage[packageName]?.get("interfaces") as? List<*>)?.size ?: 0
             val details = listOfNotNull(
                 packageName,
                 version?.let { "الإصدار $it" },
