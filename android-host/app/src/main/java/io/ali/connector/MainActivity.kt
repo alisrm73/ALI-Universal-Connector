@@ -192,7 +192,7 @@ class MainActivity : Activity() {
 
         featureRow("التطبيقات", "عرض التطبيقات المكتشفة", blue, "grid", 1)
         featureRow("التكاملات", "إدارة الاتصالات", teal, "plug", 2)
-        featureRow("الموافقات", "التحكم بالصلاحيات", amber, "shield", 2)
+        featureRow("الموافقات", "التحكم بالصلاحيات", amber, "shield", -1)
         val activity = cardContainer(76)
         val activityHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -277,7 +277,17 @@ class MainActivity : Activity() {
             setPadding(dp(16), 0, dp(14), 0)
             isClickable = true
             isFocusable = true
-            setOnClickListener { showScreen(destination) }
+            setOnClickListener {
+                if (destination >= 0) {
+                    showScreen(destination)
+                } else {
+                    android.widget.Toast.makeText(
+                        this@MainActivity,
+                        "لا توجد طلبات موافقة حالياً.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
         }
         row.addView(IconView("chevron", muted), LinearLayout.LayoutParams(dp(18), dp(18)))
         val text = LinearLayout(this).apply {
