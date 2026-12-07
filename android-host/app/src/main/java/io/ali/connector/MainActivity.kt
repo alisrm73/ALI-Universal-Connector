@@ -52,8 +52,8 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
         }
         brand.addView(ImageView(this).apply {
-            val iconId = resources.getIdentifier("ic_launcher_foreground", "drawable", packageName)
-            if (iconId != 0) setImageResource(iconId)
+            setImageResource(R.drawable.ic_launcher_foreground)
+            contentDescription = "ALI CONNECTOR"
             scaleType = ImageView.ScaleType.FIT_CENTER
         }, LinearLayout.LayoutParams(dp(190), dp(150)))
         brand.addView(label("ALI CONNECTOR", 26f, navy, true, Gravity.CENTER).apply {
@@ -121,9 +121,9 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
-        val iconId = resources.getIdentifier("ic_launcher_foreground", "drawable", packageName)
         row.addView(ImageView(this).apply {
-            if (iconId != 0) setImageResource(iconId)
+            setImageResource(R.drawable.ic_launcher_foreground)
+            contentDescription = "ALI CONNECTOR"
             scaleType = ImageView.ScaleType.FIT_CENTER
         }, LinearLayout.LayoutParams(dp(52), dp(46)))
         val names = LinearLayout(this).apply {

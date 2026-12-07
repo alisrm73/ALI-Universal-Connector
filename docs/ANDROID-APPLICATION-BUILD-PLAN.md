@@ -224,3 +224,13 @@ This section supersedes any earlier snapshot wording in this document that says 
 The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BASELINE.md`. This build plan records implementation status only. Do not ask the owner to reselect the app name, logo wording, palette, splash composition, or four destinations. Continue from the recorded state and distinguish design completion from code integration, build, install, and device verification.
 
 - 2026-12-08 — Compared the received Splash, Home, Applications, Integrations, Settings, and reusable-components reference images against the existing native shell. Updated the Home approvals card so it no longer routes to Integrations; it now reports the truthful empty state when there are no approval requests. Commit: `7920d8a047bfe54c5fb13ca0884c5a6fe5328551`. No dependencies, Android configuration, secrets, or existing assets were changed. CI workflows were triggered and were still running at the time of this log entry. The full approved brand image has not yet been added as a native binary resource; the current shell still uses the existing AC launcher foreground artwork. No new APK or install/device verification is claimed.
+
+
+## 12. Logo resource binding repair — 2026-12-08
+
+- Rechecked `main` at `c418895e61978f96bc119008211b969b02e11735` before editing.
+- Replaced runtime string-based drawable lookup in the Splash and shared app header with direct compile-time references to the existing `R.drawable.ic_launcher_foreground` resource; added accessible content descriptions. This removes the silent `iconId == 0` path that could leave both logo views empty.
+- Reconfirmed that the manifest points both `android:icon` and `android:roundIcon` to `@mipmap/ic_launcher`, the adaptive icon XML points to the AC foreground and approved light background, and the launcher label remains `Ali Connector`. No launcher identity or palette changes were made.
+- This repair reuses the already committed AC raster crop. It does not claim that a separate original vector master or a new full-wordmark binary asset has been added; the approved `ALI CONNECTOR` wordmark and tagline remain rendered as text on the splash.
+- A push to `main` will run the existing Android workflow, which compiles `:app:assembleDebug`, uploads the debug APK artifact, and runs the API 35 Keystore instrumentation job. Build and test outcomes are pending until the workflow reports them.
+- No new dependencies, paid services, secrets, or Figma changes.
