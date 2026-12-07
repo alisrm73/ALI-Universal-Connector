@@ -19,6 +19,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import io.ali.universalconnector.androidhost.AndroidDiscoveryHost
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private val blue = Color.rgb(36, 87, 214)
@@ -31,6 +33,16 @@ class MainActivity : Activity() {
     private val border = Color.rgb(229, 234, 242)
     private var selectedTab = 0
     private lateinit var content: LinearLayout
+    private val discoveryHost by lazy { AndroidDiscoveryHost(applicationContext) }
+    private val discoveryExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var discoveredApplications: List<Map<String, Any?>> = emptyList()
+    private var declaredIntegrations: List<Map<String, Any?>> = emptyList()
+    private var discoveryError: String? = null
+    private var isDiscovering = false
+    private var appSearchQuery = ""
+    private var appResults: LinearLayout? = null
+    private var integrationResults: LinearLayout? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,6 +50,11 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.WHITE
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         showSplash()
+    }
+
+    override fun onDestroy() {
+        discoveryExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun showSplash() {
@@ -180,8 +197,8 @@ class MainActivity : Activity() {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                android.widget.Toast.makeText(this@MainActivity,
-                    "سيُفعّل الاكتشاف بعد ربط المحرك واختباره.", android.widget.Toast.LENGTH_LONG).show()
+                showScreen(1)
+                performDiscovery()
             }
         }
         discover.addView(IconView("search", Color.WHITE), LinearLayout.LayoutParams(dp(22), dp(22)))
@@ -211,7 +228,8 @@ class MainActivity : Activity() {
 
     private fun applications() {
         header()
-        pageHeading("التطبيقات", "التطبيقات المتوافقة التي تم اكتشافها.")
+        pageHeading("التطبيقات", "التطبيقات التي يسمح Android بعرضها لهذا التطبيق.")
+        appSearchQuery = ""
         val searchBox = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -232,15 +250,20 @@ class MainActivity : Activity() {
         }
         searchBox.addView(search, LinearLayout.LayoutParams(0, dp(48), 1f))
         searchBox.addView(IconView("search", blue), LinearLayout.LayoutParams(dp(22), dp(22)))
-        content.addView(searchBox, marginBottom(16))
-        infoCard("اكتشاف آمن", "الاكتشاف لا يمنح أي صلاحيات تلقائياً.", amber, "shield")
-        val empty = emptyState("grid", blue, "لا توجد تطبيقات مكتشفة بعد",
-            "ابدأ بالاكتشاف لعرض التطبيقات التي تعلن واجهة تكامل مدعومة.")
-        content.addView(empty, marginTop(16))
+        content.addView(searchBox, marginBottom(14))
+        infoCard("اكتشاف آمن", "عرض المعلومات لا يمنح أي صلاحيات ولا يشغّل التطبيقات.", amber, "shield")
+        content.addView(actionButton("بدء فحص التطبيقات") { performDiscovery() }, marginBottom(14))
+        appResults = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        content.addView(appResults)
+        renderApplications()
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                // No discovered-app data source is connected yet; keep the truthful empty state.
+                appSearchQuery = s?.toString().orEmpty()
+                renderApplications()
             }
             override fun afterTextChanged(s: Editable?) {}
         })
@@ -248,10 +271,15 @@ class MainActivity : Activity() {
 
     private fun integrations() {
         header()
-        pageHeading("التكاملات", "إدارة الاتصالات والواجهات المعلنة.")
-        infoCard("حالة التكاملات", "لا يتم الاتصال قبل التحقق والموافقة.", amber, "shield")
-        content.addView(emptyState("plug", blue, "لا توجد تكاملات متاحة حالياً",
-            "ستظهر هنا التكاملات المتوافقة بعد اكتشافها والتحقق من هويتها."), marginTop(16))
+        pageHeading("التكاملات", "الواجهات التي أعلنت عنها التطبيقات الظاهرة.")
+        infoCard("حالة التكاملات", "الإعلان لا يثبت الثقة ولا يسمح بالاتصال تلقائياً.", amber, "shield")
+        content.addView(actionButton("فحص التكاملات") { performDiscovery() }, marginBottom(14))
+        integrationResults = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        content.addView(integrationResults)
+        renderIntegrations()
     }
 
     private fun settings() {
@@ -262,6 +290,184 @@ class MainActivity : Activity() {
         settingRow("الأمان", "التخزين الآمن والصلاحيات", "shield", amber)
         settingRow("حول التطبيق", "الإصدار ومعلومات الترخيص", "settings", navy)
     }
+
+    private fun performDiscovery() {
+        if (isDiscovering) return
+        isDiscovering = true
+        discoveryError = null
+        renderApplications()
+        renderIntegrations()
+        discoveryExecutor.execute {
+            try {
+                val applications = discoveryHost.listInstalledApplications()
+                val interfaces = discoveryHost.inspectIntegrationInterfaces()
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    discoveredApplications = applications
+                    declaredIntegrations = interfaces
+                    discoveryError = null
+                    isDiscovering = false
+                    renderApplications()
+                    renderIntegrations()
+                    android.widget.Toast.makeText(
+                        this,
+                        "اكتمل الفحص: ${applications.size} تطبيق ظاهر.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } catch (_: Throwable) {
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    discoveryError = "تعذر إكمال فحص التطبيقات والتكاملات."
+                    isDiscovering = false
+                    renderApplications()
+                    renderIntegrations()
+                    android.widget.Toast.makeText(
+                        this,
+                        "تعذر إكمال الفحص. حاول مرة أخرى.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
+
+    private fun renderApplications() {
+        val target = appResults ?: return
+        target.removeAllViews()
+        if (isDiscovering) {
+            target.addView(label("جارٍ فحص التطبيقات...", 13f, blue, true, Gravity.CENTER).apply {
+                setPadding(0, dp(20), 0, dp(20))
+            })
+            return
+        }
+        val query = appSearchQuery.trim().lowercase()
+        val matches = discoveredApplications.filter { app ->
+            val name = app["label"] as? String ?: ""
+            val packageName = app["packageName"] as? String ?: ""
+            query.isEmpty() || name.lowercase().contains(query) || packageName.lowercase().contains(query)
+        }
+        if (matches.isEmpty()) {
+            val title = when {
+                discoveryError != null -> "تعذر اكتشاف التطبيقات"
+                discoveredApplications.isEmpty() -> "لم يبدأ فحص التطبيقات بعد"
+                else -> "لا توجد نتائج مطابقة"
+            }
+            val subtitle = discoveryError
+                ?: if (discoveredApplications.isEmpty()) {
+                    "اضغط على زر الفحص لعرض التطبيقات التي يسمح Android باكتشافها."
+                } else {
+                    "جرّب كلمة بحث أخرى."
+                }
+            target.addView(emptyState("grid", blue, title, subtitle), marginTop(16))
+            return
+        }
+        val interfacesByPackage = declaredIntegrations.associateBy {
+            it["applicationId"] as? String ?: ""
+        }
+        matches.forEach { app ->
+            val packageName = app["packageName"] as? String ?: return@forEach
+            val name = app["label"] as? String ?: packageName
+            val version = app["versionName"] as? String
+            val enabled = app["enabled"] as? Boolean ?: false
+            val interfaceCount = (interfacesByPackage[packageName]?.get("interfaces"] as? List<*>)?.size ?: 0
+            val details = listOfNotNull(
+                packageName,
+                version?.let { "الإصدار $it" },
+                if (enabled) "التطبيق مفعّل" else "التطبيق معطّل",
+                if (interfaceCount > 0) "واجهات معلنة: $interfaceCount" else "لا توجد واجهات معلنة"
+            ).joinToString(" • ")
+            target.addView(
+                resultCard(
+                    name,
+                    details,
+                    if (interfaceCount > 0) "توجد واجهة معلنة" else "معلومات اكتشاف فقط",
+                    if (interfaceCount > 0) teal else muted
+                ),
+                marginBottom(10)
+            )
+        }
+    }
+
+    private fun renderIntegrations() {
+        val target = integrationResults ?: return
+        target.removeAllViews()
+        if (isDiscovering) {
+            target.addView(label("جارٍ فحص واجهات التكامل...", 13f, blue, true, Gravity.CENTER).apply {
+                setPadding(0, dp(20), 0, dp(20))
+            })
+            return
+        }
+        val entries = declaredIntegrations.flatMap { application ->
+            val interfaces = application["interfaces"] as? List<*> ?: emptyList<Any>()
+            interfaces.mapNotNull { item ->
+                val declaration = item as? Map<*, *> ?: return@mapNotNull null
+                application to declaration
+            }
+        }
+        if (entries.isEmpty()) {
+            val title = if (discoveryError != null) "تعذر فحص التكاملات" else "لا توجد واجهات معلنة"
+            val subtitle = discoveryError
+                ?: "لم تعلن التطبيقات الظاهرة عن واجهات تكامل مدعومة. هذا لا يعني منح أي صلاحية."
+            target.addView(emptyState("plug", blue, title, subtitle), marginTop(16))
+            return
+        }
+        entries.forEach { (application, declaration) ->
+            val appName = application["name"] as? String
+                ?: application["applicationId"] as? String
+                ?: "تطبيق غير معروف"
+            val packageName = application["applicationId"] as? String ?: ""
+            val interfaceId = declaration["id"] as? String ?: "واجهة بلا معرّف"
+            val protocol = declaration["protocol"] as? String ?: "بروتوكول غير معروف"
+            val detail = declaration["detail"] as? String
+            val verified = declaration["verified"] as? Boolean ?: false
+            val subtitle = listOfNotNull(
+                packageName,
+                "المعرّف: $interfaceId",
+                "البروتوكول: $protocol",
+                detail
+            ).joinToString(" • ")
+            target.addView(
+                resultCard(
+                    appName,
+                    subtitle,
+                    if (verified) "تم التحقق وفق سياسة المضيف" else "غير معتمد — لا يوجد اتصال",
+                    if (verified) teal else amber
+                ),
+                marginBottom(10)
+            )
+        }
+    }
+
+    private fun actionButton(title: String, onClick: () -> Unit): View =
+        TextView(this).apply {
+            text = title
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            textDirection = View.TEXT_DIRECTION_RTL
+            background = rounded(blue, 14)
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(12), dp(14), dp(12), dp(14))
+            setOnClickListener { onClick() }
+        }
+
+    private fun resultCard(title: String, subtitle: String, status: String, statusColor: Int): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            background = rounded(Color.WHITE, 17, border)
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            addView(label(title, 14f, navy, true, Gravity.RIGHT))
+            addView(label(subtitle, 10.5f, muted, false, Gravity.RIGHT).apply {
+                setPadding(0, dp(7), 0, 0)
+            })
+            addView(label(status, 11f, statusColor, true, Gravity.RIGHT).apply {
+                setPadding(0, dp(8), 0, 0)
+            })
+        }
 
     private fun pageHeading(title: String, subtitle: String) {
         addText(title, 24f, navy, true, marginBottom(4))
