@@ -76,6 +76,9 @@ export function createAndroidHostNodeBridge({
     listInstalledApplications: () => request("listInstalledApplications"),
     inspectIntegrationInterfaces: () => request("inspectIntegrationInterfaces"),
     listApprovedHttpApis: () => request("listApprovedHttpApis"),
+    listApprovedMcpHttpServers: () => request("listApprovedMcpHttpServers"),
+    approveMcpHttpServer: definition => request("approveMcpHttpServer", { definition }),
+    revokeMcpHttpServer: id => request("revokeMcpHttpServer", { id }),
     approveHttpApiProfile: definition => request("approveHttpApiProfile", { definition }),
     revokeHttpApiProfile: id => request("revokeHttpApiProfile", { id }),
     openSession: ({ serverId, protocol = "mcp" }) =>
