@@ -109,3 +109,13 @@ The owner approved using esbuild solely as a free build-time development depende
 - Security limitation: exact hostname allowlisting and HTTPS are implemented, but DNS resolution/address pinning for this remote MCP transport still requires review and hardening. Do not treat arbitrary endpoint entry as production-safe until that gate is closed.
 - Android instrumentation tests for approval, invalid endpoint rejection, and revocation have been added but not run. No Android compile, instrumentation run, CI, APK build/install, or real remote endpoint connection has yet verified this milestone.
 - The remote MCP provider is now wired in source, but it is not considered operationally connected until a real approved endpoint completes initialization, tool discovery, and a permitted read operation.
+### Remote MCP DNS validation and socket pinning — 2026-12-08
+
+- The remote MCP adapter now uses the shared `createPinnedHttpsResponse` implementation by default instead of Node's global fetch.
+- Every request resolves all DNS answers, rejects the request if any answer is invalid or non-public, and pins the socket lookup to one validated address. TLS certificate verification remains enabled and SNI/server identity uses the original hostname.
+- The same validation is repeated for each HTTP request, including SDK reconnection and follow-up requests. Redirects remain rejected and the adapter still restricts requests to the configured HTTPS origin.
+- The Android bundle build now fails if the pinned public-DNS HTTPS transport is missing from the generated bundle.
+- Added adapter tests for rejecting mixed public/private DNS answers before opening a socket and for verifying the pinned lookup plus original TLS hostname.
+- Commits: 6013d81 (MCP adapter pinned-fetch integration), 3e0f99b (default transport selection), ce1878a (DNS/pinning tests), and 7d83653 (bundle inclusion assertion).
+- Verification remains pending: no tests or Android bundle build have been run after these changes. The shared secure HTTPS helper already has unit tests for public/private IPv4/IPv6 classification, mixed DNS answers, socket pinning, and TLS hostname preservation; the new adapter-level tests still need execution.
+- Custom `fetchImpl` injection remains available for controlled tests/embedding and intentionally replaces the default pinned transport; the Android runtime does not supply such an override.
