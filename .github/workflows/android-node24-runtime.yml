@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'android-host/node24-runtime/**'
+      - 'android-host/host/**'
       - 'android-host/settings.gradle.kts'
       - 'test/android-node24-tcp-channel.test.js'
       - '.github/workflows/android-node24-runtime.yml'
@@ -14,6 +15,7 @@ on:
       - main
     paths:
       - 'android-host/node24-runtime/**'
+      - 'android-host/host/**'
       - 'android-host/settings.gradle.kts'
       - 'test/android-node24-tcp-channel.test.js'
       - '.github/workflows/android-node24-runtime.yml'
@@ -66,6 +68,19 @@ jobs:
       - name: Compile native Node.js runtime AAR
         working-directory: android-host
         run: gradle --no-daemon -PincludeNode24Runtime=true :node24-runtime:assembleDebug
+      - name: Run Android host unit tests and compile host library
+        working-directory: android-host
+        run: gradle --no-daemon :host:testDebugUnitTest :host:assembleDebug
+      - name: Run native TCP bridge instrumentation tests on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          working-directory: android-host
+          script: gradle --no-daemon :host:connectedDebugAndroidTest
       - name: Set up Node.js 24 for bridge contract tests
         uses: actions/setup-node@v4
         with:
