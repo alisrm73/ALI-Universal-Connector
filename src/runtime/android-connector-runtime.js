@@ -102,13 +102,6 @@ export function createAndroidConnectorRuntime({
     }
   });
 
-  const provider = new McpStdioConnectorProvider({
-    transportManager,
-    transportId: ANDROID_HOST_MCP_TRANSPORT_ID,
-    servers
-  });
-  discovery.registerProvider(ANDROID_HOST_MCP_PROVIDER_ID, provider);
-
   const credentialProvider = createAndroidKeystoreCredentialProvider({
     credentialBridge: nativeModule
   });
