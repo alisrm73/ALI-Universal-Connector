@@ -88,9 +88,12 @@ export async function createPinnedHttpsResponse(url, options = {}, {
 
     let request;
     try {
+      const outgoingHeaders = Object.fromEntries(
+        new Headers(options.headers).entries()
+      );
       request = requestImpl(target, {
         method: options.method,
-        headers: options.headers,
+        headers: outgoingHeaders,
         signal: options.signal,
         servername: target.hostname,
         rejectUnauthorized: true,
