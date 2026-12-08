@@ -90,20 +90,26 @@ async function synchronizeApprovedIntegrations() {
   try {
     const servers = await approvedServerDefinitions();
     const httpJson = await bridge.listApprovedHttpApis();
+    const mcpStreamableHttp = await bridge.listApprovedMcpHttpServers();
     if (httpJson !== null && (!httpJson || !Array.isArray(httpJson.apis) ||
         !Array.isArray(httpJson.allowedHosts))) {
       throw new TypeError("Android host returned an invalid approved HTTPS API configuration.");
     }
-    approvedServices = servers.length + (httpJson?.apis.length ?? 0);
-    const fingerprint = JSON.stringify({ servers, httpJson });
+    if (mcpStreamableHttp !== null && (!mcpStreamableHttp ||
+        !Array.isArray(mcpStreamableHttp.servers) || !Array.isArray(mcpStreamableHttp.allowedHosts))) {
+      throw new TypeError("Android host returned an invalid approved remote MCP configuration.");
+    }
+    approvedServices = servers.length + (httpJson?.apis.length ?? 0) + (mcpStreamableHttp?.servers.length ?? 0);
+    const fingerprint = JSON.stringify({ servers, httpJson, mcpStreamableHttp });
     if (fingerprint !== activeFingerprint) {
       const previousRuntime = runtime;
       let nextRuntime = null;
-      if (servers.length > 0 || httpJson !== null) {
+      if (servers.length > 0 || httpJson !== null || mcpStreamableHttp !== null) {
         nextRuntime = createAndroidConnectorRuntime({
           nativeModule,
           ...(servers.length > 0 ? { servers } : {}),
           ...(httpJson !== null ? { httpJson } : {}),
+          ...(mcpStreamableHttp !== null ? { mcpStreamableHttp } : {}),
           requestApproval: async approval => bridge.requestOperationApproval(approval)
         });
         try {
