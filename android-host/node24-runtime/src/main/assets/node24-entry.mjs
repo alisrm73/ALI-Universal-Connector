@@ -192,7 +192,7 @@ const refreshTimer = setInterval(() => {
 }, 4000);
 const toolCommandTimer = setInterval(() => {
   void processToolCommands();
-}, 250);
+}, 1000);
 
 process.on("SIGTERM", () => {
   clearInterval(refreshTimer);
