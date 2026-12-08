@@ -102,6 +102,12 @@ export function createAndroidHostNodeBridge({
     reportRuntimeStatus(status) {
       return request("reportRuntimeStatus", status);
     },
+    pollToolCommands() {
+      return request("pollToolCommands");
+    },
+    reportToolResult(result) {
+      return request("reportToolResult", result);
+    },
     close() {
       if (closed) return;
       closed = true;
