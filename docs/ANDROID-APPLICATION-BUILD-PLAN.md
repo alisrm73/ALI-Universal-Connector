@@ -599,3 +599,25 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Previously completed host JVM unit-test task passed; `:app:testDebugUnitTest` was `NO-SOURCE`, so no app JVM unit-test coverage is claimed.
 - These results do not execute Android instrumentation tests, validate Android Keystore behavior on-device, prove live Android runtime startup, or confirm a real remote MCP/HTTPS API connection.
 - No APK assemble/build, installation, CI workflow, or external provider connection was performed. APK remains blocked until all remaining integration checks are completed and the owner separately approves an APK build.
+
+
+### 37. Source-level closure of Android integration wiring audit — 2026-12-08
+
+- Scope: read-only audit of the current Android UI, native bridge dispatcher, embedded Node entry point, runtime composition, HTTP/MCP transports, and application lifecycle. This entry records source evidence only; it does not claim a live device or external-service test.
+- Closed at source level:
+  - Android Messenger MCP declarations are filtered to the supported protocol and must be verified by the native trust store before being passed to the runtime. Discovery alone does not grant trust.
+  - The Integrations screen exposes explicit approve/revoke flows for HTTPS JSON API and remote MCP profiles. Profile definitions are host-owned; runtime configuration is read from the native bridge rather than accepted from arbitrary app metadata.
+  - Optional Bearer credentials for both HTTPS JSON and remote MCP are entered through the Integrations screen, stored/retrieved/deleted through the Android Keystore bridge, and represented in saved profile/runtime configuration only by opaque credential references. No custom headers or OAuth flow is supported.
+  - The embedded Node entry point synchronizes approved profiles, creates the corresponding providers, performs independent provider discovery, retains healthy providers if another fails, reports partial availability, and retries degraded discovery after the bounded retry interval.
+  - Tool execution follows the native UI queue, authenticated loopback bridge, Node ConnectorManager, per-operation permission check, and one-time write/admin approval callback. The native host records bounded, sanitized operation events.
+  - The Applications/Integrations discovery screens, approvals and tool execution screen, F-Droid metadata search/open flow, text-only Android Sharesheet exchange, activity history, and informational Settings/About screens are present in the current app source.
+  - Runtime startup is intentionally gated to API 24+ ARM64. API 23 and non-ARM64 devices retain the native UI/discovery shell but do not load the embedded Node runtime. The manifest's library override does not remove this runtime guard.
+- Source paths inspected: `MainActivity.kt`, `AliConnectorApplication.kt`, `AndroidHostTcpBridgeServer.kt`, `AndroidHttpApiConfigStore.kt`, `AndroidMcpHttpConfigStore.kt`, `AndroidOperationPermissionStore.kt`, `node24-entry.mjs`, `android-connector-runtime.js`, `http-json-adapter.js`, `mcp-streamable-http-adapter.js`, and `android-connector-runtime.test.js`.
+- Verification evidence available at this point: owner-reported 236/236 Node tests passed; Android runtime bundle generated at 1,042,016 bytes; `:app:compileDebugKotlin` succeeded; earlier host JVM unit-test task succeeded; app JVM unit-test source set is NO-SOURCE; Android instrumentation-test sources compiled in earlier compile-only validation.
+- Not closed / requires real-world evidence:
+  - Android instrumentation tests have not been executed against a device/emulator after the latest Bearer-auth and retry/status changes. Executing them requires an instrumentation APK and install, which remains outside the current no-APK authorization.
+  - Embedded Node runtime startup and native Keystore behavior have not been revalidated on the physical Android device after the latest changes.
+  - No owner-supplied real MCP or HTTPS API endpoint/contract and credentials were available for a live connection, tool discovery, permitted read, and denied/approved write test. A sample/example endpoint is not a real integration.
+  - No Telegram connector implementation was found in the inspected current Android integration path; do not claim Telegram is integrated or active.
+  - F-Droid remains search/open only; Sharesheet exchange remains text-only. Neither capability installs applications or accesses arbitrary private app data.
+- Decision: the source-level wiring audit is closed. Device/instrumentation and real external integration validation remain open and are hard gates before APK authorization. Do not start CI, assemble/install APKs, change Android settings, add paid services, or add dependencies as part of this audit.
