@@ -90,6 +90,11 @@ class MainActivity : Activity() {
                 if (!isFinishing && !isDestroyed && selectedTab == 4) showScreen(4)
             }
         }
+        AliConnectorApplication.activityListener = {
+            mainHandler.post {
+                if (!isFinishing && !isDestroyed && selectedTab == 0) showScreen(0)
+            }
+        }
         AliConnectorApplication.approvalListener = { request ->
             mainHandler.post {
                 if (request == null) {
@@ -123,6 +128,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         AliConnectorApplication.statusListener = null
         AliConnectorApplication.toolCatalogListener = null
+        AliConnectorApplication.activityListener = null
         AliConnectorApplication.approvalListener = null
         activeApprovalTimeout?.let(mainHandler::removeCallbacks)
         activeApprovalTimeout = null
@@ -302,9 +308,51 @@ class MainActivity : Activity() {
             leftMargin = dp(4)
         })
         activity.addView(activityHeader)
-        activity.addView(label("لا توجد نشاطات بعد.", 11f, muted, false, Gravity.END).apply {
-            setPadding(0, dp(12), 0, 0)
-        })
+        val recentEvents = AliConnectorApplication.activityLogStore.list(5)
+        if (recentEvents.isEmpty()) {
+            activity.addView(label("لا توجد نشاطات بعد.", 11f, muted, false, Gravity.END).apply {
+                setPadding(0, dp(12), 0, 0)
+            })
+        } else {
+            recentEvents.forEachIndexed { index, event ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    setPadding(0, dp(10), 0, dp(7))
+                }
+                val headline = when (event.kind) {
+                    "permission_granted" -> "تم منح صلاحية"
+                    "permission_revoked" -> "تم إلغاء صلاحية"
+                    "approval_approved" -> "تمت الموافقة على التنفيذ"
+                    "approval_denied" -> "تم رفض التنفيذ أو انتهت المهلة"
+                    "operation_succeeded" -> "نجح تنفيذ العملية"
+                    "operation_failed" -> "فشل تنفيذ العملية"
+                    "trust_approved" -> "تم اعتماد هوية التكامل"
+                    "trust_revoked" -> "تم إلغاء الثقة بالتكامل"
+                    else -> "نشاط"
+                }
+                val detail = listOf(event.connectorId, event.operation)
+                    .filter { it.isNotBlank() }.joinToString(" • ")
+                val outcomeColor = when (event.kind) {
+                    "operation_succeeded", "permission_granted", "approval_approved", "trust_approved" -> teal
+                    "operation_failed", "approval_denied", "permission_revoked", "trust_revoked" -> red
+                    else -> muted
+                }
+                row.addView(label(headline, 12f, navy, true, Gravity.END))
+                row.addView(label(detail, 10f, muted, false, Gravity.END).apply {
+                    setPadding(0, dp(3), 0, 0)
+                })
+                row.addView(label(
+                    android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(event.timestamp)),
+                    10f, outcomeColor, false, Gravity.START
+                ).apply { setPadding(0, dp(3), 0, 0) })
+                activity.addView(row)
+                if (index < recentEvents.lastIndex) {
+                    activity.addView(View(this).apply { setBackgroundColor(border) },
+                        LinearLayout.LayoutParams(-1, dp(1)))
+                }
+            }
+        }
         content.addView(activity, marginBottom(14))
     }
 
@@ -441,8 +489,14 @@ class MainActivity : Activity() {
                 content.addView(
                     resultCard(operationId, explanation, state, if (granted) teal else muted) {
                         try {
-                            if (granted) operationPermissionStore.revoke("user:default", connectorId, operationId)
-                            else operationPermissionStore.grant("user:default", connectorId, operationId)
+                            if (granted) {
+                                operationPermissionStore.revoke("user:default", connectorId, operationId)
+                                AliConnectorApplication.activityLogStore.record("permission_revoked", connectorId, operationId)
+                            } else {
+                                operationPermissionStore.grant("user:default", connectorId, operationId)
+                                AliConnectorApplication.activityLogStore.record("permission_granted", connectorId, operationId)
+                            }
+                            AliConnectorApplication.activityListener?.invoke()
                             showScreen(4)
                         } catch (failure: Exception) {
                             android.widget.Toast.makeText(this, failure.message ?: "تعذر تحديث الصلاحية.",
@@ -795,8 +849,14 @@ class MainActivity : Activity() {
             .setPositiveButton(if (approved) "إلغاء الثقة" else "الموافقة على الثقة") { _, _ ->
                 try {
                     operationPermissionStore.revokeConnector(androidConnectorId(packageName, serverId))
-                    if (approved) trustStore.revoke(serverId, "mcp")
-                    else trustStore.approve(candidate)
+                    if (approved) {
+                        trustStore.revoke(serverId, "mcp")
+                        AliConnectorApplication.activityLogStore.record("trust_revoked", serverId, "mcp")
+                    } else {
+                        trustStore.approve(candidate)
+                        AliConnectorApplication.activityLogStore.record("trust_approved", serverId, "mcp")
+                    }
+                    AliConnectorApplication.activityListener?.invoke()
                     performDiscovery()
                     android.widget.Toast.makeText(
                         this,

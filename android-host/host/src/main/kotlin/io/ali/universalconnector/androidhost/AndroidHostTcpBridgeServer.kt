@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class AndroidHostTcpBridgeServer(
     context: Context,
+    private val onActivityEvent: (Map<String, Any?>) -> Unit = {},
     private val onOperationApprovalRequested: (Map<String, Any?>, (Boolean) -> Unit) -> Unit = { _, respond -> respond(false) },
     private val onRuntimeStatusChanged: (Map<String, Any?>) -> Unit = {}
 ) : Closeable {
@@ -204,7 +205,23 @@ class AndroidHostTcpBridgeServer(
                 val sessionId = payload.getString("sessionId")
                 val request = payload.optJSONObject("request")
                     ?: throw IllegalArgumentException("Android MCP request must be a JSON object.")
-                sessionHost.exchange(serverId, sessionId, jsonObjectToMap(request))
+                val method = request.optString("method", "")
+                val toolName = request.optJSONObject("params")
+                    ?.optString("name")
+                    ?.takeIf { method == "tools/call" && it.matches(Regex("^[a-z][a-zA-Z0-9._-]{0,119}$")) }
+                try {
+                    val response = sessionHost.exchange(serverId, sessionId, jsonObjectToMap(request))
+                    if (toolName != null) {
+                        val responseMap = response as? Map<*, *>
+                        val resultMap = responseMap?.get("result") as? Map<*, *>
+                        val failed = responseMap?.containsKey("error") == true || resultMap?.get("isError") == true
+                        publishActivityEvent(serverId, toolName, if (failed) "operation_failed" else "operation_succeeded")
+                    }
+                    response
+                } catch (failure: Exception) {
+                    if (toolName != null) publishActivityEvent(serverId, toolName, "operation_failed")
+                    throw failure
+                }
             }
             "closeSession" -> {
                 val serverId = payload.getString("serverId")
@@ -232,6 +249,19 @@ class AndroidHostTcpBridgeServer(
         }
     }
 
+
+
+    private fun publishActivityEvent(connectorId: String, operation: String, kind: String) {
+        try {
+            onActivityEvent(mapOf(
+                "kind" to kind,
+                "connectorId" to connectorId.take(128),
+                "operation" to operation.take(120)
+            ))
+        } catch (_: Exception) {
+            // Activity history must never change connector operation results.
+        }
+    }
 
     private fun requestOperationApproval(payload: JSONObject): Boolean {
         val requestId = payload.getString("requestId")

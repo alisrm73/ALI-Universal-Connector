@@ -32,6 +32,7 @@ class AliConnectorApplication : Application() {
 
         val bridge = AndroidHostTcpBridgeServer(
             this,
+            onActivityEvent = ::onActivityEvent,
             onOperationApprovalRequested = ::onOperationApprovalRequested,
             onRuntimeStatusChanged = ::onRuntimeStatusChanged
         )
@@ -89,11 +90,28 @@ class AliConnectorApplication : Application() {
         }
     }
 
+    private fun onActivityEvent(event: Map<String, Any?>) {
+        activityLogStore.record(
+            kind = event["kind"] as? String ?: return,
+            connectorId = event["connectorId"] as? String ?: return,
+            operation = event["operation"] as? String ?: return
+        )
+        activityListener?.invoke()
+    }
+
     private fun onOperationApprovalRequested(
         approval: Map<String, Any?>,
         respond: (Boolean) -> Unit
     ) {
-        publishOperationApproval(approval, respond)
+        publishOperationApproval(approval) { approved ->
+            activityLogStore.record(
+                kind = if (approved) "approval_approved" else "approval_denied",
+                connectorId = approval["connectorId"] as? String ?: "unknown",
+                operation = approval["operation"] as? String ?: "unknown"
+            )
+            activityListener?.invoke()
+            respond(approved)
+        }
     }
 
     private fun onRuntimeStatusChanged(status: Map<String, Any?>) {
@@ -118,7 +136,12 @@ class AliConnectorApplication : Application() {
         publishStatus(label)
     }
 
+    val activityLogStore by lazy { ActivityLogStore(applicationContext) }
+
     companion object {
+        @Volatile
+        var activityListener: (() -> Unit)? = null
+
         @Volatile
         var runtimeStatusLabel: String = "قيد التجهيز"
             private set
