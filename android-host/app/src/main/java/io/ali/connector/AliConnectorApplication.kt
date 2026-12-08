@@ -30,7 +30,11 @@ class AliConnectorApplication : Application() {
             return
         }
 
-        val bridge = AndroidHostTcpBridgeServer(this, ::onRuntimeStatusChanged)
+        val bridge = AndroidHostTcpBridgeServer(
+            this,
+            ::onRuntimeStatusChanged,
+            ::onOperationApprovalRequested
+        )
         try {
             hostBridge = bridge
             val endpoint = bridge.start()
@@ -85,7 +89,19 @@ class AliConnectorApplication : Application() {
         }
     }
 
+    private fun onOperationApprovalRequested(
+        approval: Map<String, Any?>,
+        respond: (Boolean) -> Unit
+    ) {
+        publishOperationApproval(approval, respond)
+    }
+
     private fun onRuntimeStatusChanged(status: Map<String, Any?>) {
+        val catalog = (status["toolCatalog"] as? List<*>)
+            ?.mapNotNull { it as? Map<String, Any?> }
+            .orEmpty()
+        runtimeToolCatalog = catalog
+        toolCatalogListener?.invoke(catalog)
         val state = status["state"] as? String
         val approvedServices = (status["approvedServices"] as? Number)?.toInt() ?: 0
         val connectors = (status["connectors"] as? Number)?.toInt() ?: 0
@@ -107,6 +123,40 @@ class AliConnectorApplication : Application() {
 
         @Volatile
         var statusListener: ((String) -> Unit)? = null
+
+        @Volatile
+        var runtimeToolCatalog: List<Map<String, Any?>> = emptyList()
+            private set
+
+        @Volatile
+        var toolCatalogListener: ((List<Map<String, Any?>>) -> Unit)? = null
+
+        @Volatile
+        var approvalListener: ((Map<String, Any?>?) -> Unit)? = null
+
+        @Volatile
+        var pendingOperationApproval: Map<String, Any?>? = null
+            private set
+
+        @Volatile
+        private var pendingApprovalResolver: ((Boolean) -> Unit)? = null
+
+        private fun publishOperationApproval(approval: Map<String, Any?>, respond: (Boolean) -> Unit) {
+            pendingApprovalResolver?.invoke(false)
+            pendingOperationApproval = approval
+            pendingApprovalResolver = respond
+            approvalListener?.invoke(approval)
+        }
+
+        fun resolveOperationApproval(requestId: String, approved: Boolean) {
+            val pending = pendingOperationApproval ?: return
+            if (pending["requestId"] != requestId) return
+            val resolver = pendingApprovalResolver
+            pendingApprovalResolver = null
+            pendingOperationApproval = null
+            resolver?.invoke(approved)
+            approvalListener?.invoke(null)
+        }
 
         private fun publishStatus(value: String) {
             runtimeStatusLabel = value

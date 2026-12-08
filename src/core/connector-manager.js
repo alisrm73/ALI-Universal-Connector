@@ -3,16 +3,20 @@ import { randomUUID } from "node:crypto";
 import { INTERNAL_TRANSPORT_CAPABILITY } from "./internal-transport-capability.js";
 
 export class ConnectorManager {
-  constructor({ registry, policy, transportManager, requestApproval = async () => false }) {
+  constructor({ registry, policy, transportManager, requestApproval = async () => false, authorize }) {
     if (!registry || !policy) throw new TypeError("A registry and permission policy are required.");
     if (transportManager !== undefined && typeof transportManager.invoke !== "function") {
       throw new TypeError("A valid transport manager is required.");
     }
     if (typeof requestApproval !== "function") throw new TypeError("An approval handler is required.");
+    if (authorize !== undefined && typeof authorize !== "function") {
+      throw new TypeError("An authorization handler must be a function.");
+    }
     this.registry = registry;
     this.policy = policy;
     this.transportManager = transportManager;
     this.requestApproval = requestApproval;
+    this.authorize = authorize;
   }
 
   async invoke(connectorId, operation, input = {}, context = {}) {
@@ -40,6 +44,11 @@ export class ConnectorManager {
     const requestId = context.requestId ?? randomUUID();
     const resourceScope = context.resourceScope;
 
+    if (this.authorize) {
+      const authorized = await this.authorize({ principalId, connectorId, operation, resourceScope });
+      throwIfAborted();
+      if (authorized !== true) throw new Error(`Permission denied: ${connectorId}.${operation}`);
+    }
     if (!this.policy.allows(connectorId, operation, { principalId, resourceScope })) {
       throw new Error(`Permission denied: ${connectorId}.${operation}`);
     }

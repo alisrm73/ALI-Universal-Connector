@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,13 +93,23 @@ class AndroidHostTcpBridgeServerTest {
                             .put("state", "connected")
                             .put("approvedServices", 1)
                             .put("connectors", 1)
-                            .put("tools", 3))))
+                            .put("tools", 3)
+                            .put("toolCatalog", JSONArray().put(
+                                JSONObject()
+                                    .put("connectorId", "android.testconnector")
+                                    .put("name", "Test connector")
+                                    .put("operations", JSONArray().put(
+                                        JSONObject().put("id", "readStatus").put("access", "read")
+                                    ))
+                            ))))
 
                 val response = JSONObject(reader.readLine()).getJSONObject("message")
                 assertTrue(response.getBoolean("ok"))
                 assertTrue(response.getJSONObject("result").getBoolean("accepted"))
                 assertEquals("connected", reported.get()?.get("state"))
                 assertEquals(3, reported.get()?.get("tools"))
+                val catalog = reported.get()?.get("toolCatalog") as? List<*>
+                assertEquals(1, catalog?.size)
             }
         } finally {
             server.close()
@@ -127,6 +138,28 @@ class AndroidHostTcpBridgeServerTest {
             }
         } finally {
             server.close()
+        }
+    }
+
+
+    @Test
+    fun operationPermissionsAreDeniedByDefaultAndCanBeGrantedAndRevoked() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = AndroidOperationPermissionStore(context)
+        val connectorId = "android.permissiontest"
+        val operation = "readStatus"
+        try {
+            store.revoke("user:default", connectorId, operation)
+            assertFalse(store.has("user:default", connectorId, operation))
+            store.grant("user:default", connectorId, operation)
+            assertTrue(store.has("user:default", connectorId, operation))
+            assertTrue(store.list().any {
+                it.principalId == "user:default" && it.connectorId == connectorId && it.operation == operation
+            })
+            store.revoke("user:default", connectorId, operation)
+            assertFalse(store.has("user:default", connectorId, operation))
+        } finally {
+            store.revoke("user:default", connectorId, operation)
         }
     }
 

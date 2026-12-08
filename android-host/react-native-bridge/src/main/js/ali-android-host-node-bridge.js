@@ -43,10 +43,13 @@ export function createAndroidHostNodeBridge({
   };
   channel.on("ali-android-host-response", onResponse);
 
-  function request(operation, payload = {}) {
+  function request(operation, payload = {}, requestTimeoutMs = timeoutMs) {
     if (closed) return Promise.reject(new Error("Android host bridge is closed."));
     if (pending.size >= maxPending) {
       return Promise.reject(new Error("Android host bridge is at its pending-request limit."));
+    }
+    if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 100 || requestTimeoutMs > 120000) {
+      return Promise.reject(new TypeError("requestTimeoutMs must be between 100 and 120000."));
     }
     const id = nextId++;
     const message = { id, operation, payload };
@@ -57,7 +60,7 @@ export function createAndroidHostNodeBridge({
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(new Error("Android host bridge request timed out."));
-      }, timeoutMs);
+      }, requestTimeoutMs);
       pending.set(id, { resolve, reject, timer });
       try {
         channel.post("ali-android-host-request", message);
@@ -87,6 +90,14 @@ export function createAndroidHostNodeBridge({
     },
     deleteCredential(reference, principalId, connectorId) {
       return request("deleteCredential", { reference, principalId, connectorId });
+    },
+    hasOperationPermission(principalId, connectorId, operation) {
+      return request("hasOperationPermission", { principalId, connectorId, operation })
+        .then(granted => granted === true);
+    },
+    requestOperationApproval(approval) {
+      return request("requestOperationApproval", approval, 65000)
+        .then(approved => approved === true);
     },
     reportRuntimeStatus(status) {
       return request("reportRuntimeStatus", status);

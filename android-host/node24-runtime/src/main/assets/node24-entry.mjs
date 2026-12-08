@@ -42,6 +42,9 @@ const nativeModule = Object.freeze({
   },
   deleteCredential(reference, principalId, connectorId) {
     return bridge.deleteCredential(reference, principalId, connectorId);
+  },
+  hasOperationPermission(principalId, connectorId, operation) {
+    return bridge.hasOperationPermission(principalId, connectorId, operation);
   }
 });
 
@@ -97,8 +100,7 @@ async function synchronizeApprovedIntegrations() {
         const nextRuntime = createAndroidConnectorRuntime({
           nativeModule,
           servers,
-          // Tool execution remains denied until the app supplies a per-operation approval.
-          requestApproval: async () => false
+          requestApproval: async approval => bridge.requestOperationApproval(approval)
         });
         try {
           await nextRuntime.discover();
@@ -116,11 +118,20 @@ async function synchronizeApprovedIntegrations() {
       (total, manifest) => total + Object.keys(manifest.operations ?? {}).length,
       0
     );
+    const toolCatalog = manifests.map(manifest => ({
+      connectorId: manifest.id,
+      name: manifest.name,
+      operations: Object.entries(manifest.operations ?? {}).map(([id, definition]) => ({
+        id,
+        access: definition.access
+      }))
+    }));
     await bridge.reportRuntimeStatus({
       state: "connected",
       approvedServices,
       connectors: manifests.length,
-      tools: toolCount
+      tools: toolCount,
+      toolCatalog
     });
   } catch {
     await bridge.reportRuntimeStatus({

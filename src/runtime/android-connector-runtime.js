@@ -15,7 +15,8 @@ export const ANDROID_HOST_MCP_PROVIDER_ID = "android.host.mcp";
 function requireNativeModule(nativeModule) {
   const methods = [
     "openSession", "exchange", "closeSession",
-    "storeCredential", "retrieveCredential", "deleteCredential"
+    "storeCredential", "retrieveCredential", "deleteCredential",
+    "hasOperationPermission"
   ];
   if (!nativeModule || typeof nativeModule !== "object" ||
       methods.some(method => typeof nativeModule[method] !== "function")) {
@@ -63,7 +64,13 @@ export function createAndroidConnectorRuntime({
     registry: connectorRegistry,
     policy,
     transportManager,
-    requestApproval
+    requestApproval,
+    authorize: async ({ principalId, connectorId, operation }) => {
+      const granted = await nativeModule.hasOperationPermission(principalId, connectorId, operation);
+      if (granted) policy.grant({ principalId, connectorId, operations: [operation] });
+      else policy.revoke({ principalId, connectorId, operations: [operation] });
+      return granted;
+    }
   });
 
   const provider = new McpStdioConnectorProvider({

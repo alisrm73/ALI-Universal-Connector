@@ -40,6 +40,12 @@ class MainActivity : Activity() {
     private var selectedTab = 0
     private lateinit var content: LinearLayout
     private val trustStore by lazy { AndroidMcpServiceTrustStore(applicationContext) }
+    private val operationPermissionStore by lazy {
+        io.ali.universalconnector.androidhost.AndroidOperationPermissionStore(applicationContext)
+    }
+    private var activeApprovalDialog: AlertDialog? = null
+    private var activeApprovalRequestId: String? = null
+    private var isActivityResumed = false
     private val discoveryHost by lazy {
         AndroidDiscoveryHost(applicationContext) { packageName, interfaceId, protocol ->
             val hostProtocol = trustStoreProtocolForDeclaration(protocol)
@@ -77,14 +83,45 @@ class MainActivity : Activity() {
                 systemStatusDot?.background = rounded(color, 4)
             }
         }
+        AliConnectorApplication.toolCatalogListener = {
+            mainHandler.post {
+                if (!isFinishing && !isDestroyed && selectedTab == 4) showScreen(4)
+            }
+        }
+        AliConnectorApplication.approvalListener = { request ->
+            mainHandler.post {
+                if (request == null) {
+                    activeApprovalDialog?.dismiss()
+                    activeApprovalDialog = null
+                    activeApprovalRequestId = null
+                } else {
+                    showOperationApprovalDialog(request)
+                }
+            }
+        }
         window.statusBarColor = page
         window.navigationBarColor = Color.WHITE
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         showSplash()
     }
 
+    override fun onResume() {
+        super.onResume()
+        isActivityResumed = true
+        AliConnectorApplication.pendingOperationApproval?.let(::showOperationApprovalDialog)
+    }
+
+    override fun onPause() {
+        isActivityResumed = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
         AliConnectorApplication.statusListener = null
+        AliConnectorApplication.toolCatalogListener = null
+        AliConnectorApplication.approvalListener = null
+        activeApprovalDialog?.dismiss()
+        activeApprovalDialog = null
         discoveryExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -160,7 +197,8 @@ class MainActivity : Activity() {
             0 -> home()
             1 -> applications()
             2 -> integrations()
-            else -> settings()
+            3 -> settings()
+            else -> approvals()
         }
     }
 
@@ -247,7 +285,7 @@ class MainActivity : Activity() {
 
         featureRow("التطبيقات", "عرض التطبيقات المكتشفة", blue, "grid", 1)
         featureRow("التكاملات", "إدارة الاتصالات", teal, "plug", 2)
-        featureRow("الموافقات", "التحكم بالصلاحيات", amber, "shield", -1)
+        featureRow("الموافقات", "التحكم بصلاحيات كل عملية", amber, "shield", 4)
         val activity = cardContainer(76)
         val activityHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -357,6 +395,91 @@ class MainActivity : Activity() {
         }
         content.addView(integrationResults)
         renderIntegrations()
+    }
+
+
+    private fun approvals() {
+        header()
+        pageHeading("الموافقات والصلاحيات", "امنح كل عملية على حدة. عمليات الكتابة والإدارة تحتاج موافقة منفصلة عند كل تنفيذ.")
+        val catalog = AliConnectorApplication.runtimeToolCatalog
+        if (catalog.isEmpty()) {
+            content.addView(
+                emptyState("shield", amber, "لا توجد عمليات متاحة حالياً",
+                    "يجب أن يتصل المحرك بتكامل موثوق ويكتشف أدواته قبل منح أي صلاحية."),
+                marginTop(16)
+            )
+            return
+        }
+        var operationCount = 0
+        catalog.forEach { connector ->
+            val connectorId = connector["connectorId"] as? String ?: return@forEach
+            val connectorName = connector["name"] as? String ?: connectorId
+            addText(connectorName, 15f, navy, true, marginBottom(8))
+            val operations = connector["operations"] as? List<*> ?: emptyList<Any>()
+            operations.forEach operationLoop@{ rawOperation ->
+                val operation = rawOperation as? Map<*, *> ?: return@operationLoop
+                val operationId = operation["id"] as? String ?: return@operationLoop
+                val access = operation["access"] as? String ?: "read"
+                val granted = operationPermissionStore.has("user:default", connectorId, operationId)
+                val accessLabel = when (access) {
+                    "admin" -> "إدارة"
+                    "write" -> "كتابة"
+                    else -> "قراءة"
+                }
+                val explanation = if (access == "read") "$connectorName • $accessLabel"
+                    else "$connectorName • $accessLabel • يتطلب موافقة منفصلة لكل تنفيذ"
+                val state = if (granted) {
+                    if (access == "read") "الصلاحية مفعّلة — اضغط لإلغائها"
+                    else "الصلاحية مفعّلة — الموافقة مطلوبة عند كل تنفيذ"
+                } else "الصلاحية متوقفة — اضغط لمنحها"
+                content.addView(
+                    resultCard(operationId, explanation, state, if (granted) teal else muted) {
+                        try {
+                            if (granted) operationPermissionStore.revoke("user:default", connectorId, operationId)
+                            else operationPermissionStore.grant("user:default", connectorId, operationId)
+                            showScreen(4)
+                        } catch (failure: Exception) {
+                            android.widget.Toast.makeText(this, failure.message ?: "تعذر تحديث الصلاحية.",
+                                android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    marginBottom(9)
+                )
+                operationCount++
+            }
+        }
+        if (operationCount == 0) {
+            content.addView(emptyState("shield", amber, "لا توجد عمليات معلنة",
+                "لم يعلن التكامل الموثوق عن أي عمليات."), marginTop(12))
+        }
+    }
+
+    private fun showOperationApprovalDialog(approval: Map<String, Any?>) {
+        if (!isActivityResumed || isFinishing || isDestroyed) return
+        val requestId = approval["requestId"] as? String ?: return
+        if (activeApprovalRequestId == requestId && activeApprovalDialog?.isShowing == true) return
+        activeApprovalDialog?.dismiss()
+        activeApprovalRequestId = requestId
+        val connectorName = approval["connectorName"] as? String ?: "تكامل غير معروف"
+        val operation = approval["operation"] as? String ?: "عملية غير معروفة"
+        val access = if (approval["access"] == "admin") "إدارة" else "كتابة"
+        val scope = approval["resourceScope"]?.let { "\\nنطاق المورد: $it" }.orEmpty()
+        val message = "$connectorName\\nالعملية: $operation\\nنوع العملية: $access$scope\\n\\nهذه موافقة لمرة واحدة فقط. لن تُمنح صلاحيات إضافية."
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("طلب موافقة على تنفيذ عملية")
+            .setMessage(message)
+            .setPositiveButton("موافقة لمرة واحدة") { _, _ ->
+                AliConnectorApplication.resolveOperationApproval(requestId, true)
+            }
+            .setNegativeButton("رفض") { _, _ ->
+                AliConnectorApplication.resolveOperationApproval(requestId, false)
+            }
+            .setOnCancelListener {
+                AliConnectorApplication.resolveOperationApproval(requestId, false)
+            }
+            .create()
+        activeApprovalDialog = dialog
+        dialog.show()
     }
 
     private fun settings() {

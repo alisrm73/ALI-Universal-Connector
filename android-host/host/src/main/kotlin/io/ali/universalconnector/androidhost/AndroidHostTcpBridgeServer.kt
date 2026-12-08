@@ -16,7 +16,10 @@ import java.net.Socket
 import java.net.SocketException
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -27,7 +30,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class AndroidHostTcpBridgeServer(
     context: Context,
-    private val onRuntimeStatusChanged: (Map<String, Any?>) -> Unit = {}
+    private val onRuntimeStatusChanged: (Map<String, Any?>) -> Unit = {},
+    private val onOperationApprovalRequested: (Map<String, Any?>, (Boolean) -> Unit) -> Unit = { _, respond -> respond(false) }
 ) : Closeable {
     data class Endpoint(val port: Int, val token: String)
 
@@ -41,6 +45,7 @@ class AndroidHostTcpBridgeServer(
             trustStore.resolve(interfaceId, hostProtocol)?.packageName == packageName
     }
     private val credentialProvider = AndroidKeystoreCredentialProvider(appContext)
+    private val operationPermissions = AndroidOperationPermissionStore(appContext)
     private val sessionHost = AndroidMessengerMcpSessionHost(appContext, trustStore)
     private val sessions = ConcurrentHashMap.newKeySet<SessionKey>()
     private val started = AtomicBoolean(false)
@@ -218,9 +223,53 @@ class AndroidHostTcpBridgeServer(
                 )
                 mapOf("deleted" to true)
             }
+            "hasOperationPermission" -> operationPermissions.has(
+                payload.getString("principalId"), payload.getString("connectorId"), payload.getString("operation")
+            )
+            "requestOperationApproval" -> requestOperationApproval(payload)
             "reportRuntimeStatus" -> reportRuntimeStatus(payload)
             else -> throw IllegalArgumentException("Unsupported Android host operation.")
         }
+    }
+
+
+    private fun requestOperationApproval(payload: JSONObject): Boolean {
+        val requestId = payload.getString("requestId")
+        val principalId = payload.getString("principalId")
+        val connectorId = payload.getString("connectorId")
+        val operation = payload.getString("operation")
+        val access = payload.getString("access")
+        require(requestId.isNotBlank() && requestId.length <= 128) { "Invalid approval request identifier." }
+        require(access == "write" || access == "admin") { "Only write and admin operations can request interactive approval." }
+        require(operationPermissions.has(principalId, connectorId, operation)) {
+            "Operation permission was revoked before approval."
+        }
+        val approval = linkedMapOf<String, Any?>(
+            "requestId" to requestId,
+            "principalId" to principalId,
+            "connectorId" to connectorId,
+            "connectorName" to payload.optString("connectorName", connectorId).take(128),
+            "operation" to operation,
+            "access" to access
+        )
+        payload.optJSONObject("resourceScope")?.let { approval["resourceScope"] = jsonObjectToMap(it) }
+        val decision = CompletableFuture<Boolean>()
+        try {
+            onOperationApprovalRequested(approval) { approved -> decision.complete(approved) }
+        } catch (_: Exception) {
+            decision.complete(false)
+        }
+        val approved = try {
+            decision.get(APPROVAL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        } catch (_: TimeoutException) {
+            false
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        } catch (_: Exception) {
+            false
+        }
+        return approved && operationPermissions.has(principalId, connectorId, operation)
     }
 
     private fun reportRuntimeStatus(payload: JSONObject): Map<String, Any?> {
@@ -233,14 +282,44 @@ class AndroidHostTcpBridgeServer(
             require(value in 0..1000) { "Invalid Node runtime status count." }
             return value
         }
+        val toolCatalog = parseToolCatalog(payload.optJSONArray("toolCatalog") ?: JSONArray())
         val status = mapOf(
             "state" to state,
             "approvedServices" to count("approvedServices"),
             "connectors" to count("connectors"),
-            "tools" to count("tools")
+            "tools" to count("tools"),
+            "toolCatalog" to toolCatalog
         )
         onRuntimeStatusChanged(status)
         return mapOf("accepted" to true)
+    }
+
+
+    private fun parseToolCatalog(json: JSONArray): List<Map<String, Any?>> {
+        require(json.length() <= MAX_CONNECTORS) { "Runtime tool catalog exceeds its connector limit." }
+        var totalOperations = 0
+        return (0 until json.length()).map { index ->
+            val connector = json.optJSONObject(index)
+                ?: throw IllegalArgumentException("Invalid runtime connector catalog entry.")
+            val connectorId = connector.getString("connectorId")
+            val name = connector.getString("name")
+            require(connectorId.matches(Regex("^[a-z0-9][a-z0-9._-]{1,63}$"))) { "Invalid runtime connector identifier." }
+            require(name.isNotBlank() && name.length <= 128) { "Invalid runtime connector name." }
+            val operationsJson = connector.optJSONArray("operations") ?: JSONArray()
+            require(operationsJson.length() <= MAX_OPERATIONS_PER_CONNECTOR) { "Runtime connector operation list exceeds its limit." }
+            totalOperations += operationsJson.length()
+            require(totalOperations <= MAX_TOTAL_OPERATIONS) { "Runtime tool catalog exceeds its operation limit." }
+            val operations = (0 until operationsJson.length()).map { operationIndex ->
+                val item = operationsJson.optJSONObject(operationIndex)
+                    ?: throw IllegalArgumentException("Invalid runtime operation catalog entry.")
+                val id = item.getString("id")
+                val access = item.getString("access")
+                require(id.matches(Regex("^[a-z][a-zA-Z0-9._-]{0,63}$"))) { "Invalid runtime operation identifier." }
+                require(access == "read" || access == "write" || access == "admin") { "Invalid runtime operation access classification." }
+                mapOf("id" to id, "access" to access)
+            }
+            mapOf("connectorId" to connectorId, "name" to name, "operations" to operations)
+        }
     }
 
     private fun storeCredential(payload: JSONObject): Map<String, Any?> {
@@ -400,6 +479,10 @@ class AndroidHostTcpBridgeServer(
         private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
         private const val MAX_ERROR_LENGTH = 256
         private const val HANDSHAKE_TIMEOUT_MS = 10_000
+        private const val APPROVAL_TIMEOUT_SECONDS = 60L
+        private const val MAX_CONNECTORS = 100
+        private const val MAX_OPERATIONS_PER_CONNECTOR = 100
+        private const val MAX_TOTAL_OPERATIONS = 1000
         private const val NEWLINE = 10
     }
 }
