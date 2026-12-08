@@ -59,7 +59,12 @@ class AndroidMcpHttpConfigStore(context: Context) {
             .put("config", JSONObject().put("url", uri.toASCIIString()))
         val existingRaw = preferences.getString(profileKey(id), null)
         if (id in preferences.getStringSet(KEY_IDS, emptySet()).orEmpty() && existingRaw != null) {
-            val existingAuth = JSONObject(existingRaw).optJSONObject("config")?.optJSONObject("auth")
+            val existingDefinition = JSONObject(existingRaw)
+            val existingUrl = existingDefinition.optJSONObject("config")?.optString("url")
+            require(existingUrl == uri.toASCIIString()) {
+                "An approved MCP profile cannot change its endpoint while credentials may be attached. Revoke the old profile first, then approve the new endpoint."
+            }
+            val existingAuth = existingDefinition.optJSONObject("config")?.optJSONObject("auth")
             if (existingAuth != null) normalized.getJSONObject("config").put("auth", existingAuth)
         }
         val ids = preferences.getStringSet(KEY_IDS, emptySet()).orEmpty()
