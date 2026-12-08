@@ -207,6 +207,11 @@ export class McpStreamableHttpTransportAdapter {
           redirect: "error",
           signal: combined.signal
         };
+        if (requestOptions.body !== undefined && requestOptions.body !== null) {
+          const headers = new Headers(requestOptions.headers);
+          headers.set("Content-Type", "application/json");
+          requestOptions.headers = headers;
+        }
         const performRequest = async options => this.fetchImpl
           ? this.fetchImpl(target, options)
           : createPinnedHttpsResponse(target, options, {
