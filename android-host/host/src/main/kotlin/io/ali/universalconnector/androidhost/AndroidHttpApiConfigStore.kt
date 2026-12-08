@@ -39,6 +39,7 @@ class AndroidHttpApiConfigStore(context: Context) {
         val uri = URI(baseUrl)
         require(uri.scheme == "https" && uri.isAbsolute && uri.rawAuthority != null &&
             uri.userInfo == null && uri.query == null && uri.fragment == null &&
+            (uri.rawPath.isNullOrEmpty() || uri.rawPath == "/") &&
             (uri.port == -1 || uri.port == 443)
         ) { "API base URL must use HTTPS on the standard port without embedded credentials, query, or fragment." }
         val host = uri.host?.lowercase()
