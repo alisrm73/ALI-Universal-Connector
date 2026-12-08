@@ -16,7 +16,7 @@ class AndroidMcpHttpConfigStore(context: Context) {
         Context.MODE_PRIVATE
     )
 
-    data class Profile(val id: String, val name: String, val host: String, val url: String)
+    data class Profile(val id: String, val name: String, val host: String, val url: String, val hasBearerAuth: Boolean)
 
     @Synchronized
     fun approve(rawDefinition: String): Profile {
@@ -57,6 +57,11 @@ class AndroidMcpHttpConfigStore(context: Context) {
             .put("name", name)
             .put("version", version)
             .put("config", JSONObject().put("url", uri.toASCIIString()))
+        val existingRaw = preferences.getString(profileKey(id), null)
+        if (id in preferences.getStringSet(KEY_IDS, emptySet()).orEmpty() && existingRaw != null) {
+            val existingAuth = JSONObject(existingRaw).optJSONObject("config")?.optJSONObject("auth")
+            if (existingAuth != null) normalized.getJSONObject("config").put("auth", existingAuth)
+        }
         val ids = preferences.getStringSet(KEY_IDS, emptySet()).orEmpty()
         require(id in ids || ids.size < MAX_PROFILES) { "The approved MCP server limit has been reached." }
         check(preferences.edit()
@@ -64,7 +69,33 @@ class AndroidMcpHttpConfigStore(context: Context) {
             .putStringSet(KEY_IDS, ids + id)
             .commit()
         ) { "Could not save the approved MCP server." }
-        return Profile(id, name, host, uri.toASCIIString())
+        return Profile(id, name, host, uri.toASCIIString(), normalized.getJSONObject("config").has("auth"))
+    }
+
+    @Synchronized
+    fun setBearerAuth(id: String) {
+        require(ID_PATTERN.matches(id)) { "Invalid MCP server identifier." }
+        val raw = preferences.getString(profileKey(id), null)
+            ?: throw IllegalArgumentException("Approved MCP server was not found.")
+        val definition = JSONObject(raw)
+        definition.getJSONObject("config").put(
+            "auth",
+            JSONObject().put("type", "bearer").put("credentialReference", "mcp-http:" + id)
+        )
+        check(preferences.edit().putString(profileKey(id), definition.toString()).commit()) {
+            "Could not enable bearer authentication for this MCP server."
+        }
+    }
+
+    @Synchronized
+    fun clearBearerAuth(id: String) {
+        require(ID_PATTERN.matches(id)) { "Invalid MCP server identifier." }
+        val raw = preferences.getString(profileKey(id), null) ?: return
+        val definition = JSONObject(raw)
+        definition.getJSONObject("config").remove("auth")
+        check(preferences.edit().putString(profileKey(id), definition.toString()).commit()) {
+            "Could not disable bearer authentication for this MCP server."
+        }
     }
 
     @Synchronized
@@ -104,7 +135,11 @@ class AndroidMcpHttpConfigStore(context: Context) {
 
     private fun toProfile(definition: JSONObject): Profile {
         val url = definition.getJSONObject("config").getString("url")
-        return Profile(definition.getString("id"), definition.getString("name"), URI(url).host.lowercase(), url)
+        return Profile(
+            definition.getString("id"), definition.getString("name"),
+            URI(url).host.lowercase(), url,
+            definition.getJSONObject("config").has("auth")
+        )
     }
 
     private fun readDefinitions(): List<JSONObject> {
@@ -127,7 +162,7 @@ class AndroidMcpHttpConfigStore(context: Context) {
 
     private fun validateKeys(json: JSONObject, allowed: Set<String>, label: String) {
         require(json.keys().asSequence().all { it in allowed }) {
-            "$label contains an unsupported field; authentication and custom headers are not supported for remote MCP."
+            "$label contains an unsupported field; credentials and custom headers are never accepted in definitions."
         }
     }
 
