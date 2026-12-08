@@ -299,3 +299,16 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 
 - Follow-up hardening on main: commit ecfff0d25746517620aba722acdab6bfd627da45 adds an explicit expiry timestamp to each approval request; the UI auto-denies expired requests and clears its timeout when the user responds. The same change clears all operation grants for the connector whenever its service trust is approved or revoked, so an identity re-approval cannot silently reactivate old grants. The Android instrumentation test now also covers connector-wide grant revocation.
 - These follow-up changes also use [skip ci]. Their tests remain unexecuted; no build or CI run was started.
+
+
+## 16. Real activity history — 2026-12-08
+
+- Added `ActivityLogStore` in the Android app. It persists only approved event types and bounded metadata in app-private SharedPreferences; history is capped at 50 entries and the Home card displays the latest five with local time.
+- The Home activity card now refreshes when a new event is stored. The event list covers per-operation permission grants/revocations, service trust approval/revocation, one-time approval decisions (including native timeout/denial), and actual MCP tool execution success/failure.
+- Native bridge operation logging is limited to JSON-RPC `tools/call` names and outcome. It deliberately does not store request arguments, resource contents, credentials, response bodies, or exception messages.
+- Approval decisions are recorded by the native bridge after the bounded wait and final permission re-check, avoiding duplicate events and ensuring a timed-out request is recorded as denied.
+- Activity history write failures are isolated from connector operation results and security actions.
+- Added Android instrumentation coverage for activity-history ordering, event-type allowlisting, 50-entry retention, and native approval-outcome reporting.
+- Commits: `c5590aaf5f06055d113f20951bde0c4c861bd0d4` and `5a4236740e39dca0c40b6699153c946695d678bd`.
+- Verification status: source and tests committed; tests not executed. No Gradle compile, APK build, emulator run, or device test was performed. No CI workflow was started; both source commits are marked `[skip ci]`.
+- No dependency, permission, paid service, UI palette, navigation destination, or secret handling policy was changed.
