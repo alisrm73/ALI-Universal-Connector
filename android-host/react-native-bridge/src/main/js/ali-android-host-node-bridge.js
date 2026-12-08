@@ -75,6 +75,9 @@ export function createAndroidHostNodeBridge({
   return Object.freeze({
     listInstalledApplications: () => request("listInstalledApplications"),
     inspectIntegrationInterfaces: () => request("inspectIntegrationInterfaces"),
+    listApprovedHttpApis: () => request("listApprovedHttpApis"),
+    approveHttpApiProfile: definition => request("approveHttpApiProfile", { definition }),
+    revokeHttpApiProfile: id => request("revokeHttpApiProfile", { id }),
     openSession: ({ serverId, protocol = "mcp" }) =>
       request("openSession", { serverId, protocol }),
     exchange: ({ serverId, sessionId, request: jsonRpcRequest }) =>
