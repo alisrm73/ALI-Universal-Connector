@@ -333,3 +333,15 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Tool results and bounded error messages return to the waiting native request through request IDs. Pending requests are failed when the bridge closes and time out after 120 seconds.
 - The runtime catalog now includes each tool's description and input schema, with a 64 KiB per-schema bound. The native approval screen exposes an execution action and JSON argument editor, then displays the returned result or error.
 - Added a Node bridge test for command polling/result reporting and an Android instrumentation test for the native queue round trip; both tests are committed but not executed. This is source implementation only: no Kotlin compilation, Node test run, instrumentation test run, Gradle task, APK build, emulator/device test, or CI run was performed. End-to-end operation remains unverified until non-APK validation is authorized.
+
+
+### 18.1 Change record and verification boundary
+
+- Source commits: `63a6cfc3842a387a5f9e556d7178fdbef90aef17` (native queue), `53f5e850f4c9b400ed0d239ad17d2dfd1f84bdf3` (Node bridge calls), `669bc5b413f88fc7607ffb48a5a8727cdacea47c` (runtime polling/execution), `faa680f9f0d6ffb6750418e0471cc8d6ba95fad5` (Application entry point), `827283c063dad2077655b81208d4930474fed2cd` (tool schema transfer), `769b2f35debf936f27bdbf1369e5432508a27d9b` (native execution UI), `757f5ad01e9d2ea4f482fc4890b765a2e934180b` (bounded queue), `1649dae0e83da7c3e9cda5e4d43adb90bf6e641d` (safe bridge publication), `81b7423a13ebbb97e240ca2d08ad7d118859d38d` (poll interval), `db6555646b066bd246281065131cfd93b2e8035e`, `4a14da831a3cdd7520296d098d798db012064705`, and `92f4dc23e19d11b466f4a4078367652ef2605f8f` (bridge and queue tests).
+- Files changed: `AndroidHostTcpBridgeServer.kt`, `ali-android-host-node-bridge.js`, `node24-entry.mjs`, `AliConnectorApplication.kt`, `MainActivity.kt`, `test/android-host-node-bridge.test.js`, and `AndroidHostTcpBridgeServerTest.kt`.
+- Documentation commits: `5c5e179f4fc62ae61e0586a4f7410ba2f0896a6f`, `af9882e342547878d9f9e150e76191ab8363e0c2`, and `dc1b9df26d2f97c15e6f49047efe651129cdcb2e`.
+- Current main revision at this record: `dc1b9df26d2f97c15e6f49047efe651129cdcb2e`.
+- Test coverage added: Node bridge command polling/result forwarding; Android authenticated loopback queue round trip; runtime catalog test now includes the required input schema. Tests are committed but not executed.
+- Errors observed in this phase: none from a build/test run because no build or test command was run. Therefore compile/runtime errors remain unknown, not cleared.
+- Install/build state: no APK build, install, emulator run, Gradle execution, Node test execution, instrumentation test execution, or CI run. Push workflow query returned no runs for the latest revision.
+- Next: perform permitted non-APK validation of Node syntax and unit tests, then Android compile/instrumentation validation only after explicit approval. Do not build APK until all integration groups are validated.
