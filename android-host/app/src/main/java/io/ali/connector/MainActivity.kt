@@ -24,6 +24,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
 import io.ali.universalconnector.androidhost.AndroidDiscoveryHost
 import io.ali.universalconnector.androidhost.AndroidMcpServiceTrustStore
 import io.ali.universalconnector.androidhost.trustStoreProtocolForDeclaration
@@ -57,6 +59,7 @@ class MainActivity : Activity() {
         }
     }
     private val discoveryExecutor = Executors.newSingleThreadExecutor()
+    private val toolExecutionExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var discoveredApplications: List<Map<String, Any?>> = emptyList()
     private var declaredIntegrations: List<Map<String, Any?>> = emptyList()
@@ -136,6 +139,7 @@ class MainActivity : Activity() {
         activeApprovalDialog?.dismiss()
         activeApprovalDialog = null
         discoveryExecutor.shutdownNow()
+        toolExecutionExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -515,6 +519,26 @@ class MainActivity : Activity() {
                     },
                     marginBottom(9)
                 )
+                content.addView(
+                    actionButton("تنفيذ الأداة") {
+                        if (!granted) {
+                            android.widget.Toast.makeText(
+                                this,
+                                "امنح صلاحية هذه العملية أولاً.",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            showToolInputDialog(
+                                connectorId,
+                                connectorName,
+                                operationId,
+                                operation["description"] as? String ?: "",
+                                operation["inputSchema"] as? Map<*, *> ?: emptyMap<String, Any?>()
+                            )
+                        }
+                    },
+                    marginBottom(12)
+                )
                 operationCount++
             }
         }
@@ -522,6 +546,115 @@ class MainActivity : Activity() {
             content.addView(emptyState("shield", amber, "لا توجد عمليات معلنة",
                 "لم يعلن التكامل الموثوق عن أي عمليات."), marginTop(12))
         }
+    }
+
+
+    private fun showToolInputDialog(
+        connectorId: String,
+        connectorName: String,
+        operationId: String,
+        description: String,
+        inputSchema: Map<*, *>
+    ) {
+        val input = EditText(this).apply {
+            hint = "{ }"
+            setText("{}")
+            textDirection = View.TEXT_DIRECTION_LTR
+            gravity = Gravity.TOP or Gravity.START
+            minLines = 4
+            maxLines = 10
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            filters = arrayOf(InputFilter.LengthFilter(64 * 1024))
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            if (description.isNotBlank()) {
+                addView(label(description, 12f, muted, false, Gravity.RIGHT))
+            }
+            addView(label("مخطط المدخلات", 11f, navy, true, Gravity.RIGHT).apply {
+                setPadding(0, dp(10), 0, dp(5))
+            })
+            addView(label(JSONObject(inputSchema.entries.associate { it.key.toString() to it.value }).toString(2),
+                10f, muted, false, Gravity.LEFT).apply {
+                textDirection = View.TEXT_DIRECTION_LTR
+                setPadding(0, 0, 0, dp(8))
+            })
+            addView(label("أدخل معاملات الأداة بصيغة JSON", 12f, navy, true, Gravity.RIGHT).apply {
+                setPadding(0, dp(8), 0, dp(5))
+            })
+            addView(input, LinearLayout.LayoutParams(-1, dp(132)))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("تنفيذ $operationId")
+            .setView(panel)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("إرسال للتنفيذ", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val arguments = try {
+                    jsonObjectToMap(JSONObject(input.text.toString()))
+                } catch (_: Exception) {
+                    android.widget.Toast.makeText(
+                        this, "صيغة JSON غير صحيحة. راجع المدخلات.", android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    return@setOnClickListener
+                }
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).text = "جارٍ التنفيذ..."
+                toolExecutionExecutor.execute {
+                    try {
+                        val result = (application as AliConnectorApplication).executeTool(
+                            connectorId, operationId, "user:default", arguments
+                        )
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed) return@post
+                            dialog.dismiss()
+                            val rendered = when (result) {
+                                is Map<*, *> -> JSONObject(result.entries.associate { it.key.toString() to it.value }).toString(2)
+                                is List<*> -> JSONArray(result).toString(2)
+                                null -> "null"
+                                else -> result.toString()
+                            }
+                            AlertDialog.Builder(this)
+                                .setTitle("نتيجة $operationId")
+                                .setMessage(rendered.take(12000))
+                                .setPositiveButton("حسناً", null)
+                                .show()
+                        }
+                    } catch (failure: Exception) {
+                        mainHandler.post {
+                            if (isFinishing || isDestroyed) return@post
+                            dialog.dismiss()
+                            AlertDialog.Builder(this)
+                                .setTitle("تعذر تنفيذ الأداة")
+                                .setMessage(failure.message ?: "حدث خطأ أثناء التنفيذ.")
+                                .setPositiveButton("حسناً", null)
+                                .show()
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun jsonObjectToMap(json: JSONObject): Map<String, Any?> {
+        val result = linkedMapOf<String, Any?>()
+        val keys = json.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            result[key] = jsonValueToNative(json.get(key))
+        }
+        return result
+    }
+
+    private fun jsonValueToNative(value: Any?): Any? = when (value) {
+        JSONObject.NULL -> null
+        is JSONObject -> jsonObjectToMap(value)
+        is JSONArray -> (0 until value.length()).map { jsonValueToNative(value.get(it)) }
+        else -> value
     }
 
     private fun showOperationApprovalDialog(approval: Map<String, Any?>) {
