@@ -26,6 +26,7 @@ import android.widget.TextView
 import io.ali.universalconnector.androidhost.AndroidDiscoveryHost
 import io.ali.universalconnector.androidhost.AndroidMcpServiceTrustStore
 import io.ali.universalconnector.androidhost.trustStoreProtocolForDeclaration
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -45,6 +46,7 @@ class MainActivity : Activity() {
     }
     private var activeApprovalDialog: AlertDialog? = null
     private var activeApprovalRequestId: String? = null
+    private var activeApprovalTimeout: Runnable? = null
     private var isActivityResumed = false
     private val discoveryHost by lazy {
         AndroidDiscoveryHost(applicationContext) { packageName, interfaceId, protocol ->
@@ -91,6 +93,8 @@ class MainActivity : Activity() {
         AliConnectorApplication.approvalListener = { request ->
             mainHandler.post {
                 if (request == null) {
+                    activeApprovalTimeout?.let(mainHandler::removeCallbacks)
+                    activeApprovalTimeout = null
                     activeApprovalDialog?.dismiss()
                     activeApprovalDialog = null
                     activeApprovalRequestId = null
@@ -120,6 +124,8 @@ class MainActivity : Activity() {
         AliConnectorApplication.statusListener = null
         AliConnectorApplication.toolCatalogListener = null
         AliConnectorApplication.approvalListener = null
+        activeApprovalTimeout?.let(mainHandler::removeCallbacks)
+        activeApprovalTimeout = null
         activeApprovalDialog?.dismiss()
         activeApprovalDialog = null
         discoveryExecutor.shutdownNow()
@@ -460,6 +466,16 @@ class MainActivity : Activity() {
         if (activeApprovalRequestId == requestId && activeApprovalDialog?.isShowing == true) return
         activeApprovalDialog?.dismiss()
         activeApprovalRequestId = requestId
+        val expiresAt = (approval["expiresAt"] as? Number)?.toLong()
+            ?: (System.currentTimeMillis() + 60_000L)
+        val remainingMs = expiresAt - System.currentTimeMillis()
+        if (remainingMs <= 0L) {
+            resolveApprovalRequest(requestId, false)
+            return
+        }
+        activeApprovalTimeout?.let(mainHandler::removeCallbacks)
+        activeApprovalTimeout = Runnable { resolveApprovalRequest(requestId, false) }
+        mainHandler.postDelayed(activeApprovalTimeout!!, remainingMs)
         val connectorName = approval["connectorName"] as? String ?: "تكامل غير معروف"
         val operation = approval["operation"] as? String ?: "عملية غير معروفة"
         val access = when (approval["access"]) {
@@ -473,17 +489,24 @@ class MainActivity : Activity() {
             .setTitle("طلب موافقة على تنفيذ عملية")
             .setMessage(message)
             .setPositiveButton("موافقة لمرة واحدة") { _, _ ->
-                AliConnectorApplication.resolveOperationApproval(requestId, true)
+                resolveApprovalRequest(requestId, true)
             }
             .setNegativeButton("رفض") { _, _ ->
-                AliConnectorApplication.resolveOperationApproval(requestId, false)
+                resolveApprovalRequest(requestId, false)
             }
             .setOnCancelListener {
-                AliConnectorApplication.resolveOperationApproval(requestId, false)
+                resolveApprovalRequest(requestId, false)
             }
             .create()
         activeApprovalDialog = dialog
         dialog.show()
+    }
+
+
+    private fun resolveApprovalRequest(requestId: String, approved: Boolean) {
+        activeApprovalTimeout?.let(mainHandler::removeCallbacks)
+        activeApprovalTimeout = null
+        AliConnectorApplication.resolveOperationApproval(requestId, approved)
     }
 
     private fun settings() {
@@ -771,6 +794,7 @@ class MainActivity : Activity() {
             .setNegativeButton("إغلاق", null)
             .setPositiveButton(if (approved) "إلغاء الثقة" else "الموافقة على الثقة") { _, _ ->
                 try {
+                    operationPermissionStore.revokeConnector(androidConnectorId(packageName, serverId))
                     if (approved) trustStore.revoke(serverId, "mcp")
                     else trustStore.approve(candidate)
                     performDiscovery()
@@ -788,6 +812,15 @@ class MainActivity : Activity() {
                 }
             }
             .show()
+    }
+
+
+    private fun androidConnectorId(packageName: String, interfaceId: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$packageName|$interfaceId".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(32)
+        return "android.$digest"
     }
 
     private fun actionButton(title: String, onClick: () -> Unit): View =

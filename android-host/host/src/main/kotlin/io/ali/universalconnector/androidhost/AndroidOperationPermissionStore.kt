@@ -55,6 +55,21 @@ class AndroidOperationPermissionStore(context: Context) {
         }
     }
 
+
+    @Synchronized
+    fun revokeConnector(connectorId: String) {
+        require(connectorId.matches(Regex("^[a-z0-9][a-z0-9._-]{1,63}$"))) {
+            "Invalid connector identifier."
+        }
+        val matching = list().filter { it.connectorId == connectorId }
+        if (matching.isEmpty()) return
+        val editor = preferences.edit()
+        matching.forEach { grant ->
+            editor.remove(key(grant.principalId, grant.connectorId, grant.operation))
+        }
+        check(editor.commit()) { "Could not revoke connector operation permissions." }
+    }
+
     @Synchronized
     fun list(): List<Grant> = preferences.all.entries.mapNotNull { (preferenceKey, value) ->
         if (!preferenceKey.startsWith(GRANT_PREFIX) || value !is String) return@mapNotNull null

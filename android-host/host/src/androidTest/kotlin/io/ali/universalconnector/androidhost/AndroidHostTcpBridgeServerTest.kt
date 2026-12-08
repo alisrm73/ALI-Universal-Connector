@@ -152,12 +152,14 @@ class AndroidHostTcpBridgeServerTest {
             store.revoke("user:default", connectorId, operation)
             assertFalse(store.has("user:default", connectorId, operation))
             store.grant("user:default", connectorId, operation)
+            store.grant("user:default", connectorId, "writeStatus")
             assertTrue(store.has("user:default", connectorId, operation))
             assertTrue(store.list().any {
                 it.principalId == "user:default" && it.connectorId == connectorId && it.operation == operation
             })
-            store.revoke("user:default", connectorId, operation)
+            store.revokeConnector(connectorId)
             assertFalse(store.has("user:default", connectorId, operation))
+            assertFalse(store.has("user:default", connectorId, "writeStatus"))
         } finally {
             store.revoke("user:default", connectorId, operation)
         }

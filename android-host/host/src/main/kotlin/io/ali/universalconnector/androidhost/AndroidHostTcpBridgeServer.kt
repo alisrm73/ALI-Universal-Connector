@@ -250,7 +250,8 @@ class AndroidHostTcpBridgeServer(
             "connectorId" to connectorId,
             "connectorName" to payload.optString("connectorName", connectorId).take(128),
             "operation" to operation,
-            "access" to access
+            "access" to access,
+            "expiresAt" to (System.currentTimeMillis() + APPROVAL_TIMEOUT_SECONDS * 1000L)
         )
         payload.optJSONObject("resourceScope")?.let { approval["resourceScope"] = jsonObjectToMap(it) }
         val decision = AtomicReference<Boolean?>(null)
