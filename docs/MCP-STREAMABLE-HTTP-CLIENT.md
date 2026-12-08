@@ -69,3 +69,19 @@ Verified boundary:
 Therefore remote MCP over Streamable HTTP is not advertised as active in Android. Do not register metadata declarations as trusted remote endpoints, and do not claim a remote MCP service is connected until a reviewed Android-compatible implementation, endpoint approval/configuration, credential policy, and real runtime verification are complete.
 
 No new npm or Gradle dependency, bundler, network service, build, APK, or CI workflow is introduced by this status record. The next implementation gate is to evaluate a dependency-free Android-compatible transport or present the exact free SDK/bundling option (license, version, packaged size, and maintenance implications) for owner approval before adding it.
+
+### Android packaging audit — 2026-12-08
+
+A direct source inspection of `Node24RuntimeEngine.stageRuntimeAssets()` confirms the exact packaging gap:
+- It copies only `node24-tcp-channel.mjs`, `node24-entry.mjs`, `ali-android-host-node-bridge.js`, and the `core`, `providers`, `runtime`, and `transports` source directories.
+- It writes a private runtime `package.json` containing only `{"type":"module"}`.
+- It does not stage `node_modules`, the MCP SDK package, or its dependency tree. Runtime code also explicitly states that no package installation or network code download occurs on device.
+
+The official `@modelcontextprotocol/client@2.4.0` is published under Apache-2.0 and declares seven dependencies: `@modelcontextprotocol/core`, `cross-spawn`, `eventsource`, `eventsource-parser`, `jose`, `pkce-challenge`, and `zod`. Its published package requires Node.js >=20, compatible at the declared engine-version level with the embedded Node 24 runtime. This does **not** establish Android compatibility of the full dependency graph or its runtime import paths.
+
+Decision:
+1. Do not write a second hand-rolled Streamable HTTP/SSE MCP client; the protocol implementation includes initialization, negotiated headers, session lifecycle, SSE, and reconnection behavior.
+2. Do not copy all of the repository's `node_modules` into Android assets.
+3. The next viable evaluation is a minimal, reproducible production bundle containing only the SDK client entry points and transitive dependencies actually required by this transport. It must be built and verified offline from pinned inputs, with license notices and a measured compressed/uncompressed size, and must not download code at app runtime.
+4. No bundler is currently approved or present in the Android Gradle asset staging path. Introducing one or changing dependency declarations/lockfiles requires a separate compatibility, license, size, free-cost, and owner-approval review.
+5. Remote MCP authentication remains a separate unresolved requirement. Do not claim Bearer/OAuth support merely because HTTPS JSON has a Keystore-backed Bearer credential path.
