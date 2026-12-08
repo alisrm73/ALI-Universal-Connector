@@ -52,6 +52,7 @@ val bundleAndroidRuntime by tasks.registering(Exec::class) {
     workingDir(repositoryRoot)
     commandLine("npm", "run", "build:android-runtime")
     inputs.file(repositoryRoot.resolve("package.json"))
+    inputs.file(repositoryRoot.resolve("package-lock.json"))
     inputs.file(repositoryRoot.resolve("scripts/build-android-runtime.mjs"))
     inputs.files(fileTree(repositoryRoot.resolve("src")) {
         include("**/*.js")
