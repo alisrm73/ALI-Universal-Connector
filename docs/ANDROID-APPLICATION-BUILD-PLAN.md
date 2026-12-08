@@ -295,3 +295,7 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Verification status: source changes and tests are committed, but the new tests have not been executed. No Gradle compile, APK build, emulator run, or physical-device test was performed. No CI workflow was started; the GitHub Actions API returned no push-triggered runs for the source commits marked [skip ci].
 - No dependency, Android permission, package ID, app palette, navigation destination, paid service, or secret was added or changed.
 - Remaining outside this completed source-wiring step: the Home activity-history card is still a static empty state; settings rows remain placeholders; full activity logging and end-to-end runtime verification are not yet implemented. Do not mark the app build-ready until the approved build/test gates in section 7 have actually passed.
+
+
+- Follow-up hardening on main: commit ecfff0d25746517620aba722acdab6bfd627da45 adds an explicit expiry timestamp to each approval request; the UI auto-denies expired requests and clears its timeout when the user responds. The same change clears all operation grants for the connector whenever its service trust is approved or revoked, so an identity re-approval cannot silently reactivate old grants. The Android instrumentation test now also covers connector-wide grant revocation.
+- These follow-up changes also use [skip ci]. Their tests remain unexecuted; no build or CI run was started.
