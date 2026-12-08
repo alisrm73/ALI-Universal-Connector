@@ -55,3 +55,17 @@ const provider = new McpStreamableHttpConnectorProvider({
 ```
 
 The example endpoint is illustrative; callers must supply a real trusted server URL and explicitly grant permissions. This milestone does not add OAuth, token storage, or credential acquisition.
+
+## Android host integration status — 2026-12-08
+
+The remote MCP transport and provider are implemented in the JavaScript core, but they are **not yet wired into the embedded Android runtime**.
+
+Verified boundary:
+- `src/runtime/android-connector-runtime.js` intentionally creates the Android runtime without Node MCP SDK packages and currently registers Android Messenger MCP and HTTPS JSON only.
+- `android-host/node24-runtime/src/main/assets/node24-entry.mjs` currently passes approved Android Messenger servers and approved HTTPS JSON profiles into that runtime; it does not pass remote MCP server definitions.
+- The core transport imports `@modelcontextprotocol/client` (pinned to 2.4.0 in the root package manifest). The Android Gradle asset source set stages project source and bridge JavaScript, but does not declare or package this npm dependency as an Android runtime asset.
+- The core transport documentation also states that remote MCP authentication/OAuth is not implemented. The Android HTTPS JSON Bearer credential flow does not automatically make remote MCP authentication available.
+
+Therefore remote MCP over Streamable HTTP is not advertised as active in Android. Do not register metadata declarations as trusted remote endpoints, and do not claim a remote MCP service is connected until a reviewed Android-compatible implementation, endpoint approval/configuration, credential policy, and real runtime verification are complete.
+
+No new npm or Gradle dependency, bundler, network service, build, APK, or CI workflow is introduced by this status record. The next implementation gate is to evaluate a dependency-free Android-compatible transport or present the exact free SDK/bundling option (license, version, packaged size, and maintenance implications) for owner approval before adding it.
