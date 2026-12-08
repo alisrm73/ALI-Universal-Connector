@@ -465,7 +465,7 @@ class MainActivity : Activity() {
         pageHeading("التكاملات", "الواجهات التي أعلنت عنها التطبيقات الظاهرة.")
         infoCard("حالة التكاملات", "الإعلان لا يثبت الثقة ولا يسمح بالاتصال تلقائياً.", amber, "shield")
         addText("واجهات HTTPS المعتمدة يدوياً", 15f, navy, true, marginBottom(6))
-        addText("أضف تعريف API الرسمي بعد مراجعته. حالياً ندعم الاتصالات العامة دون مفاتيح دخول أو Headers؛ لا تضع أي أسرار هنا.", 11f, muted, false, marginBottom(10))
+        addText("أضف تعريف API الرسمي بعد مراجعته. يدعم الاتصال العام أو Bearer Token اختياري محفوظاً في Android Keystore. لا ندعم Headers مخصصة.", 11f, muted, false, marginBottom(10))
         content.addView(actionButton("إضافة واجهة HTTPS") { showHttpApiApprovalDialog() }, marginBottom(10))
         renderApprovedHttpApis()
         addText("خوادم MCP عبر HTTPS", 15f, navy, true, marginBottom(6))
