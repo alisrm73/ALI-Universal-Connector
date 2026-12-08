@@ -72,7 +72,7 @@ for (const input of inputs) {
 const licenseSections = [];
 for (const [id, item] of [...packages.entries()].sort(([a], [b]) => a.localeCompare(b))) {
   const names = await readdir(item.directory);
-  const candidates = names.filter(name => /^(license|copying|notice)(\\.|$)/i.test(name));
+  const candidates = names.filter(name => /^(license|copying|notice)(\.|$)/i.test(name));
   const licenseFiles = [];
   for (const name of candidates) {
     const fullPath = path.join(item.directory, name);
