@@ -87,3 +87,22 @@ class AndroidHttpApiConfigStoreTest {
         )
     }
 }
+
+
+    @Test
+    fun bearerAuthStoresOnlyAnOpaqueCredentialReferenceInTheApiDefinition() {
+        store.approve(
+            """{"id":"secure.api","name":"Secure API","version":"1.0.0","config":{"baseUrl":"https://api.example.test"},"operations":[{"name":"read_profile","method":"GET","path":"/profile"}]}"""
+        )
+        store.setBearerAuth("secure.api")
+        val profile = store.list().single()
+        assertTrue(profile.hasBearerAuth)
+        val api = (store.runtimeConfiguration()!!["apis"] as List<*>).single() as Map<*, *>
+        val config = api["config"] as Map<*, *>
+        val auth = config["auth"] as Map<*, *>
+        assertEquals("bearer", auth["type"])
+        assertEquals("http-api:secure.api", auth["credentialReference"])
+        assertTrue(!auth.values.contains("secret-token"))
+        store.clearBearerAuth("secure.api")
+        assertTrue(!store.list().single().hasBearerAuth)
+    }
