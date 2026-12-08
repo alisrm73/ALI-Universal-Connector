@@ -383,3 +383,15 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 4. Keep the approved visual baseline frozen. No UI redesign, new paid dependency, cloud service, broad package visibility permission, or automatic trust was introduced by this audit.
 
 - Current decision: source implementation is not yet build/release-ready. Kotlin compilation and Node tests are green, but credential workflow and end-to-end Android runtime evidence remain open.
+
+
+## 20. External app exchange and transport-trust correction — 2026-12-08
+
+- Added `ExternalAppExchangeActivity` and an Android `ACTION_SEND` / `text/plain` intent filter. This enables user-initiated text receipt, review, copy, and forwarding through the Android Sharesheet. Incoming text is bounded to 64 KiB.
+- Source commits: `f07aff4b9cf0276e88120ffd0825d96e3d7ad17e` and `3d9aa344414b6a20c1b5d478e5cd58e93aff6278`. Capability and limits are recorded in `docs/EXTERNAL-APP-EXCHANGE-IMPLEMENTATION.md`.
+- Audited integration declaration handling and found that the parser accepted `https-json`, `mcp-streamable-http`, and `mcp-stdio` metadata even though the Android host only has a concrete `android-messenger-mcp` session adapter. A permissive trust callback could therefore mark an unsupported declaration verified, although the Node runtime would not activate it.
+- Corrected the parser: a declaration is now marked `supported` only when `trustStoreProtocolForDeclaration` maps it to an implemented Android transport, and it can be marked `verified` only when both transport support and host trust policy are true.
+- Added unit coverage for unsupported HTTPS declarations remaining unverified even when a test trust callback returns true, and for a supported Messenger declaration passing the host trust policy.
+- Source commits: `98eab17f3d0a5dafdd0648c3501f3f22ced9f2bb` and `742f6c977958310280dac075b7407ada0a56a239`.
+- Verification: code and test sources are committed; the newly added/updated unit tests have not yet been run. No APK, Gradle task, emulator/device test, or intentional CI run was performed for this work.
+- Remaining: add a separately configured HTTPS JSON/MCP transport workflow with explicit host allowlisting, secure credential handling, read grants, and per-call write/admin approval. Do not treat general INTERNET permission or an app's metadata declaration as authorization to access its API. Arbitrary private app data remains inaccessible unless the app exposes a supported interface.
