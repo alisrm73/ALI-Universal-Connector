@@ -370,7 +370,7 @@ test("allows only an internally supplied bounded Authorization header when expli
     method: "GET", path: "/user", headers: { "X-Other": "value" }
   }), /Authorization header/);
   await assert.rejects(adapter.invoke(channel, {
-    method: "GET", path: "/user", headers: { Authorization: "Bearer bad\\r\\nInjected: yes" }
+    method: "GET", path: "/user", headers: { Authorization: "Bearer bad" + String.fromCharCode(13, 10) + "Injected: yes" }
   }), /Authorization header/);
 });
 
