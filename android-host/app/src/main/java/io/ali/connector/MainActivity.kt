@@ -1342,16 +1342,16 @@ class MainActivity : Activity() {
 
         val message = buildString {
             append("اسم التطبيق: ").append(name)
-            append("\\nمعرّف الحزمة: ").append(packageName)
-            append("\\nالإصدار: ").append(version)
-            append("\\nالحالة: ").append(if (enabled) "مفعّل على الهاتف" else "معطّل")
-            append("\\nإمكانية الفتح: ").append(if (launchable) "لديه واجهة تشغيل" else "لم تُكتشف واجهة تشغيل")
-            append("\\n\\nحالة الربط: ")
+            append("\nمعرّف الحزمة: ").append(packageName)
+            append("\nالإصدار: ").append(version)
+            append("\nالحالة: ").append(if (enabled) "مفعّل على الهاتف" else "معطّل")
+            append("\nإمكانية الفتح: ").append(if (launchable) "لديه واجهة تشغيل" else "لم تُكتشف واجهة تشغيل")
+            append("\n\nحالة الربط: ")
             if (interfaces.isEmpty()) {
                 append("لم تُكتشف واجهة تكامل معلنة لهذا التطبيق.")
-                append("\\nهذا يعني أن اسم التطبيق ومعلوماته ظاهرة فقط، وليس أنه متصل.")
-                append("\\nيلزم وجود API رسمي أو خدمة تكامل يدعمها التطبيق حتى نتمكن من ربطه مباشرة.")
-                append("\\nإذا كان التطبيق يدعم المشاركة، يمكن استخدام المشاركة اليدوية كمسار محدود.")
+                append("\nهذا يعني أن اسم التطبيق ومعلوماته ظاهرة فقط، وليس أنه متصل.")
+                append("\nيلزم وجود API رسمي أو خدمة تكامل يدعمها التطبيق حتى نتمكن من ربطه مباشرة.")
+                append("\nإذا كان التطبيق يدعم المشاركة، يمكن استخدام المشاركة اليدوية كمسار محدود.")
             } else {
                 append("تم العثور على ").append(interfaces.size).append(" واجهة معلنة:")
                 interfaces.forEachIndexed { index, declaration ->
@@ -1359,12 +1359,12 @@ class MainActivity : Activity() {
                     val protocol = declaration["protocol"]?.toString() ?: "غير معروف"
                     val verified = declaration["verified"] as? Boolean ?: false
                     val detail = declaration["detail"]?.toString()
-                    append("\\n\\n").append(index + 1).append(") ").append(id)
-                    append("\\nالبروتوكول: ").append(protocol)
-                    append("\\nالتحقق: ").append(if (verified) "هوية موثوقة" else "غير موثقة بعد")
-                    if (!detail.isNullOrBlank()) append("\\nالتفاصيل: ").append(detail)
+                    append("\n\n").append(index + 1).append(") ").append(id)
+                    append("\nالبروتوكول: ").append(protocol)
+                    append("\nالتحقق: ").append(if (verified) "هوية موثوقة" else "غير موثقة بعد")
+                    if (!detail.isNullOrBlank()) append("\nالتفاصيل: ").append(detail)
                 }
-                append("\\n\\nملاحظة: إعلان الواجهة أو توثيق هويتها لا يعني اكتمال الاتصال؛ يجب اختبار عملية فعلية مصرح بها.")
+                append("\n\nملاحظة: إعلان الواجهة أو توثيق هويتها لا يعني اكتمال الاتصال؛ يجب اختبار عملية فعلية مصرح بها.")
             }
         }
 
