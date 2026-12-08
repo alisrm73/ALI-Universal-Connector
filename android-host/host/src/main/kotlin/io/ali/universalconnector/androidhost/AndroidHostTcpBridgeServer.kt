@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.UUID
+import java.util.concurrent.Semaphore
 
 /**
  * Authenticated, app-local TCP boundary between the embedded Node runtime and
@@ -65,6 +66,7 @@ class AndroidHostTcpBridgeServer(
     private val sessions = ConcurrentHashMap.newKeySet<SessionKey>()
     private val toolInvocationQueue = LinkedBlockingQueue<PendingToolInvocation>()
     private val pendingToolInvocations = ConcurrentHashMap<String, PendingToolInvocation>()
+    private val pendingToolSlots = Semaphore(MAX_PENDING_TOOL_INVOCATIONS)
     private val started = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
 
@@ -201,12 +203,14 @@ class AndroidHostTcpBridgeServer(
         check(!closed.get()) { "Android host bridge is closed." }
         val encoded = JSONObject(input).toString().toByteArray(Charsets.UTF_8)
         require(encoded.size <= MAX_MESSAGE_BYTES) { "Tool input exceeds the 2 MiB limit." }
+        check(pendingToolSlots.tryAcquire()) { "Too many tool invocations are already pending." }
         val requestId = UUID.randomUUID().toString()
         val pending = PendingToolInvocation(requestId, connectorId, operation, principalId, input)
         check(pendingToolInvocations.putIfAbsent(requestId, pending) == null)
-        check(toolInvocationQueue.offer(pending)) {
+        if (!toolInvocationQueue.offer(pending)) {
             pendingToolInvocations.remove(requestId)
-            "Unable to queue the tool invocation."
+            pendingToolSlots.release()
+            throw IllegalStateException("Unable to queue the tool invocation.")
         }
         try {
             if (!pending.completed.await(TOOL_INVOCATION_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
@@ -217,13 +221,14 @@ class AndroidHostTcpBridgeServer(
         } finally {
             pendingToolInvocations.remove(requestId)
             toolInvocationQueue.remove(pending)
+            pendingToolSlots.release()
         }
     }
 
     private fun pollToolCommands(): List<Map<String, Any?>> {
         val commands = ArrayList<Map<String, Any?>>(MAX_PENDING_TOOL_BATCH)
-        repeat(MAX_PENDING_TOOL_BATCH) {
-            val pending = toolInvocationQueue.poll() ?: return@repeat
+        for (index in 0 until MAX_PENDING_TOOL_BATCH) {
+            val pending = toolInvocationQueue.poll() ?: break
             if (pendingToolInvocations.containsKey(pending.requestId)) {
                 commands.add(mapOf(
                     "requestId" to pending.requestId,
@@ -245,7 +250,7 @@ class AndroidHostTcpBridgeServer(
         if (payload.optBoolean("ok", false)) {
             val result = payload.opt("result")
             val resultBytes = JSONObject(mapOf("result" to result)).toString().toByteArray(Charsets.UTF_8)
-            require(resultBytes.size <= MAX_MESSAGE_BYTES) { "Tool result exceeds the 2 MiB limit." }
+            require(resultBytes.size <= MAX_MESSAGE_BYTES - 1024) { "Tool result exceeds the safe 2 MiB response limit." }
             pending.result = fromJsonValue(result)
         } else {
             pending.failure = payload.optString("error", "Tool execution failed.").take(MAX_ERROR_LENGTH)
@@ -625,6 +630,7 @@ class AndroidHostTcpBridgeServer(
         private const val APPROVAL_TIMEOUT_SECONDS = 60L
         private const val TOOL_INVOCATION_TIMEOUT_SECONDS = 120L
         private const val MAX_PENDING_TOOL_BATCH = 8
+        private const val MAX_PENDING_TOOL_INVOCATIONS = 32
         private const val MAX_CONNECTORS = 100
         private const val MAX_OPERATIONS_PER_CONNECTOR = 100
         private const val MAX_TOTAL_OPERATIONS = 1000
