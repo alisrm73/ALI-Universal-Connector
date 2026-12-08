@@ -485,7 +485,7 @@ class MainActivity : Activity() {
         }
         profiles.forEach { profile ->
             content.addView(
-                resultCard(profile.name, profile.host, "معتمد — اضغط لإلغاء الاتصال", teal) {
+                resultCard(profile.name, profile.host, "تعريف معتمد — اضغط لإلغاء الاعتماد", teal) {
                     AlertDialog.Builder(this)
                         .setTitle("إلغاء اعتماد " + profile.name)
                         .setMessage("سيُوقف التطبيق استخدام هذا التعريف ويُسحب من المحرك.")
@@ -542,27 +542,30 @@ class MainActivity : Activity() {
             addView(label("الصق تعريف API من وثائقه الرسمية بعد التأكد من العنوان والعمليات. المثال الظاهر مجرد قالب ولا يمثل خدمة حقيقية.", 12f, muted, false, Gravity.RIGHT))
             addView(definition, LinearLayout.LayoutParams(-1, dp(260)).apply { topMargin = dp(10) })
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("اعتماد واجهة HTTPS")
             .setView(panel)
             .setNegativeButton("إلغاء", null)
-            .setPositiveButton("مراجعة واعتماد") { _, _ ->
+            .setPositiveButton("مراجعة واعتماد", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 try {
                     val profile = httpApiConfigStore.approve(definition.text.toString())
                     recordActivitySafely("trust_approved", profile.id, "https_api")
+                    dialog.dismiss()
                     android.widget.Toast.makeText(this,
                         "تم اعتماد تعريف " + profile.name + ". سيحاول المحرك اكتشاف عملياته.",
                         android.widget.Toast.LENGTH_LONG).show()
                     showScreen(2)
                 } catch (failure: Exception) {
-                    AlertDialog.Builder(this)
-                        .setTitle("تعذر اعتماد التعريف")
-                        .setMessage(failure.message ?: "تعريف API غير صالح.")
-                        .setPositiveButton("حسناً", null)
-                        .show()
+                    android.widget.Toast.makeText(this,
+                        failure.message ?: "تعريف API غير صالح.",
+                        android.widget.Toast.LENGTH_LONG).show()
                 }
             }
-            .show()
+        }
+        dialog.show()
     }
 
 
