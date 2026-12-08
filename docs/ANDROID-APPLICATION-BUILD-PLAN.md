@@ -312,3 +312,15 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Commits: `c5590aaf5f06055d113f20951bde0c4c861bd0d4` and `5a4236740e39dca0c40b6699153c946695d678bd`.
 - Verification status: source and tests committed; tests not executed. No Gradle compile, APK build, emulator run, or device test was performed. No CI workflow was started; both source commits are marked `[skip ci]`.
 - No dependency, permission, paid service, UI palette, navigation destination, or secret handling policy was changed.
+
+
+## 17. Existing settings activation — 2026-12-08
+
+- Starting point: `main` at `5096917954b141b5f1de507542867c7199e7b83a`.
+- Replaced the four generic placeholder toasts in Settings with truthful, read-only information dialogs while preserving the approved four-row layout and palette.
+- Language reports Arabic RTL as the only currently active language; no unsupported language switch is presented.
+- Appearance reports the approved light theme; no unimplemented dark-theme switch is presented.
+- Security displays the current runtime status, persisted operation-grant count, bounded activity-history count, default-deny rule, per-call approval rule for write/admin operations, and the metadata-only activity-log policy. It does not expose credentials or grant/revoke permissions.
+- About displays the installed app version, package identifier, and Android API level. The repository root currently has no standalone LICENSE file, so the UI explicitly avoids claiming an unverified license.
+- No new preference keys, dependencies, permissions, services, colors, navigation destinations, or external integrations were added. Existing settings rows remain visually unchanged.
+- Verification: source review only. No Kotlin compile, Gradle task, instrumentation test, APK build, emulator/device test, or CI run was started. These remain pending explicit build approval.
