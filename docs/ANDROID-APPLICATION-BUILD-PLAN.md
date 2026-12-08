@@ -345,3 +345,41 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Errors observed in this phase: none from a build/test run because no build or test command was run. Therefore compile/runtime errors remain unknown, not cleared.
 - Install/build state: no APK build, install, emulator run, Gradle execution, Node test execution, instrumentation test execution, or CI run. Push workflow query returned no runs for the latest revision.
 - Next: perform permitted non-APK validation of Node syntax and unit tests, then Android compile/instrumentation validation only after explicit approval. Do not build APK until all integration groups are validated.
+
+
+## 19. Integration audit and non-APK validation — 2026-12-08
+
+- Starting revision: `main` at `7aabe050794e180e84e21d60dac14f115d8e906d`.
+- User-provided Node validation command completed through both `node --check` commands and `npm test`: 218 tests passed, 0 failed, 0 cancelled, 0 skipped. Because the command was chained with `&&`, the preceding fast-forward pull and both syntax checks also exited successfully.
+- User-provided Gradle command completed with `BUILD SUCCESSFUL` for:
+  - `:app:compileDebugKotlin`
+  - `:app:compileDebugAndroidTestKotlin`
+  - `:host:compileDebugKotlin`
+  - `:host:compileDebugAndroidTestKotlin`
+  - `:node24-runtime:compileDebugKotlin`
+- The first compile attempt exposed two source errors: app code accessed the application-owned activity log as a static property, and the host instrumentation test had an unclosed JSON expression. Both were corrected in commits `9d4db19dab5f9942be221e0c028b567b66a6bef6` and `7aabe050794e180e84e21d60dac14f115d8e906d`. The next compile passed. Remaining output consisted of deprecation and unchecked-cast warnings.
+- No APK assembly, installation, Android instrumentation execution, emulator/device runtime test, or CI run was performed. Compilation of instrumentation sources is not the same as running those tests.
+
+### Current wiring audit
+
+| Capability | Current source state | Verification boundary |
+|---|---|---|
+| Local Android app discovery | Wired to Applications and Integrations screens; metadata only | Kotlin compilation passed; no device scan |
+| Integration trust | Explicit review of package, exported service and signing-certificate SHA-256; deny-by-default | Source compiled; trust instrumentation not run |
+| Per-operation permissions | Persistent grants/revocation per principal, connector and operation | Source compiled; runtime behavior not device-tested |
+| Write/admin approvals | One-time UI approval with timeout and permission re-check | Source compiled; instrumentation not run |
+| Tool catalog and execution | UI queue -> authenticated loopback bridge -> Node `ConnectorManager.invoke` -> MCP transport | 218 Node tests and Kotlin compilation passed; end-to-end Android execution remains unverified |
+| Activity history | Bounded metadata-only event history and Home preview | Source compiled; instrumentation not run |
+| External app search | F-Droid metadata search and external page opening only | Node/Gradle compile does not validate live Android network UI; no install/download behavior |
+| Android Keystore | AES-GCM provider and native bridge store/retrieve/delete methods exist; Node runtime constructs a `CredentialVault` | **Not fully activated:** no credential-management UI, and the vault is not currently connected to tool handlers or a user workflow |
+| Settings | Language/theme rows report current Arabic RTL and light appearance; Security/About show information | These are read-only information views, not language/theme switches |
+| Additional connector transports | The Android app runtime currently activates only approved `android-messenger-mcp` declarations | Other transport/provider types are not exposed by the Android app configuration path |
+
+### Remaining completion gates
+
+1. Decide and implement the safe credential workflow before marking the vault feature active. Do not expose secret values in activity history, ordinary preferences, logs, or tool catalog.
+2. Keep the Android app's current explicit transport scope unless a specific additional transport and its configuration/security requirements are approved. Do not infer that every provider in the general JavaScript engine is already available in the Android UI.
+3. Run Android instrumentation and a physical ARM64 runtime smoke test only within the owner's APK/build restrictions. No release APK is authorized yet.
+4. Keep the approved visual baseline frozen. No UI redesign, new paid dependency, cloud service, broad package visibility permission, or automatic trust was introduced by this audit.
+
+- Current decision: source implementation is not yet build/release-ready. Kotlin compilation and Node tests are green, but credential workflow and end-to-end Android runtime evidence remain open.
