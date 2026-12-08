@@ -80,18 +80,36 @@ export class HttpApiConnectorProvider {
   #transportManager;
   #transportId;
   #apis;
+  #credentialVault;
   #definitions = new Map();
   #channels = new Set();
 
-  constructor({ transportManager, transportId = "http.json", apis } = {}) {
+  constructor({ transportManager, transportId = "http.json", apis, credentialVault } = {}) {
     requireTransportManager(transportManager);
     if (typeof transportId !== "string" || !/^[a-z][a-z0-9._-]{1,63}$/.test(transportId)) {
       throw new TypeError("A valid HTTP transport id is required.");
     }
     validateServers(apis);
+    const usesBearerAuth = apis.some(api => api.config.auth !== undefined);
+    if (usesBearerAuth && (!credentialVault || typeof credentialVault.withCredential !== "function")) {
+      throw new TypeError("An Android-backed credential vault is required for authenticated HTTP APIs.");
+    }
+    for (const api of apis) {
+      if (api.config.auth !== undefined) {
+        const auth = api.config.auth;
+        if (!auth || typeof auth !== "object" || Array.isArray(auth) ||
+            auth.type !== "bearer" ||
+            typeof auth.credentialReference !== "string" ||
+            !/^http-api:[a-z0-9][a-z0-9._-]{1,63}$/.test(auth.credentialReference) ||
+            auth.credentialReference !== "http-api:" + api.id) {
+          throw new TypeError("HTTP API bearer credential configuration is invalid.");
+        }
+      }
+    }
     this.#transportManager = transportManager;
     this.#transportId = transportId;
     this.#apis = apis.map(api => structuredClone(api));
+    this.#credentialVault = credentialVault;
   }
 
   async discover() {
@@ -137,11 +155,34 @@ export class HttpApiConnectorProvider {
                 throw new TypeError(`HTTP API body parameter ${operation.bodyParam} must be an object or array.`);
               }
             }
-            return context.invokeTransport(channelId, {
+            const request = {
               method: operation.method,
               path,
               ...(body !== undefined ? { body } : {})
-            });
+            };
+            const auth = api.config.auth;
+            if (auth?.type === "bearer") {
+              return this.#credentialVault.withCredential({
+                reference: auth.credentialReference,
+                principalId: context.principalId,
+                connectorId: api.id
+              }, async secret => {
+                let token;
+                try {
+                  token = new TextDecoder("utf-8", { fatal: true }).decode(secret);
+                } catch {
+                  throw new Error("Stored API credential is not valid UTF-8.");
+                }
+                if (!/^[\\x21-\\x7E]{1,8192}$/.test(token)) {
+                  throw new Error("Stored API bearer credential has an invalid format.");
+                }
+                return context.invokeTransport(channelId, {
+                  ...request,
+                  headers: { Authorization: "Bearer " + token }
+                });
+              });
+            }
+            return context.invokeTransport(channelId, request);
           };
         }
 
