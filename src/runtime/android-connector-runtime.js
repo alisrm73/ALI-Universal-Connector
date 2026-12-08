@@ -176,7 +176,16 @@ export function createAndroidConnectorRuntime({
       if (closed) throw new Error("Android connector runtime is closed.");
       if (providerId !== undefined) return discovery.discover(providerId);
       const results = [];
-      for (const id of providers.keys()) results.push(await discovery.discover(id));
+      for (const id of providers.keys()) {
+        try {
+          results.push(await discovery.discover(id));
+        } catch (failure) {
+          results.push({
+            providerId: id,
+            error: (failure instanceof Error ? failure.message : "Provider discovery failed.").slice(0, 256)
+          });
+        }
+      }
       return results.length === 1 ? results[0] : results;
     },
     async close() {
