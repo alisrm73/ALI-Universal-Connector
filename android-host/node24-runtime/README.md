@@ -1,6 +1,6 @@
 # Native Node.js Mobile 24 runtime module
 
-This module embeds the pinned Node.js Mobile runtime through JNI and exposes a plain Kotlin API. It deliberately has **no React Native dependency** and is not included in the default Android build until explicitly enabled.
+This module embeds the pinned Node.js Mobile runtime through JNI and exposes a plain Kotlin API. It deliberately has **no React Native dependency** and is not included in the default Android build until explicitly enabled. The app currently declares minSdk 23 while this runtime module declares minSdk 24; that compatibility boundary must be resolved explicitly before the app depends on this module.
 
 ## Pinned runtime
 
