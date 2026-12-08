@@ -7,6 +7,10 @@ android {
     namespace = "io.ali.connector"
     compileSdk = 35
 
+    // The platform InstrumentationTestRunner and InstrumentationTestCase live
+    // in Android's optional test runner library, not the default android.jar.
+    useLibrary("android.test.runner")
+
     defaultConfig {
         applicationId = "io.ali.connector"
         minSdk = 23
