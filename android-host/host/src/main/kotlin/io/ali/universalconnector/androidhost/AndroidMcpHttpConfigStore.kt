@@ -7,7 +7,7 @@ import java.net.URI
 import java.security.MessageDigest
 
 /**
- * Host-owned approval store for unauthenticated remote MCP Streamable HTTP endpoints.
+ * Host-owned approval store for explicitly approved remote MCP Streamable HTTP endpoints. Only credential references are persisted; bearer secrets remain in Android Keystore.
  * Only explicit HTTPS endpoint metadata is persisted; credentials and custom headers are rejected.
  */
 class AndroidMcpHttpConfigStore(context: Context) {
