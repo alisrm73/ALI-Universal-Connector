@@ -265,3 +265,15 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Expanded the dedicated runtime workflow to compile the native runtime AAR, run host unit tests, run the TCP bridge instrumentation tests on an API 35 emulator, and run the Node channel contract tests. No successful workflow run has yet been observed for these commits, so compilation and emulator test success are not claimed.
 - The app still does not start the Node runtime or use the TCP server. The Node runtime module remains opt-in; no APK build or end-to-end connector operation has been performed.
 - Next: resolve the app minSdk 23 versus runtime minSdk 24 boundary and generate a reviewed `package-lock.json`; then wire app lifecycle, bundle the existing JS engine, and run full app-level startup/bridge tests.
+
+
+## 14. External application catalog search — 2026-12-08
+
+- Added a read-only external catalog search in the Applications screen using the public F-Droid full-text search endpoint: `https://search.f-droid.org/api/search_apps?q=<query>`.
+- The endpoint is listed in F-Droid's API documentation. A live sample response was also retrieved for the query `firefox`; it confirmed a JSON root `apps` array with `name`, `summary`, `icon`, and `url` fields. The current client consumes `name`, `summary`, and `url`; the icon field is not yet rendered.
+- The Kotlin client uses HTTPS GET, 10-second connect and 12-second read timeouts, a 1 MiB response cap, a maximum of 20 displayed results, a 1–100 character query bound, and accepts only result links under `https://f-droid.org/`.
+- Selecting a result opens its F-Droid information page. The feature does not download, install, launch, or trust an external application.
+- Reused the existing Android `INTERNET` permission. No dependency, paid service, new permission, or credential was added.
+- Commits implementing the client and Applications-screen wiring are on `main`; latest source commit: `ecda4fa6d54e4224e2398151851b1822af2735fa`.
+- Verification state: the live endpoint shape is confirmed. On that commit, Android host unit tests and library compilation passed, but the workflow was cancelled at the application APK build step; artifact upload and later instrumentation steps were skipped. The separate Connector Tests workflow completed successfully. Therefore the application Kotlin source has **not yet been verified by an app-module compile or Android runtime test**, and no APK is claimed from this search change.
+- Owner instruction: do not start any new APK build or CI run until the external app-search work and remaining implementation are ready and the owner explicitly approves the build.
