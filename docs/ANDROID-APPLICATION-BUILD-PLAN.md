@@ -407,3 +407,20 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - The available GitHub connector exposes no workflow-cancel or artifact-delete action. Therefore this assistant could not stop the running job or remove the uploaded artifact and has not claimed otherwise. Do not start another build or delete the artifact without the owner's explicit decision.
 - Important boundary: the successful workflow checks establish CI compilation, host unit tests, Keystore instrumentation, native TCP bridge instrumentation, and the Node 24 loopback contract. They do **not** establish a successful final ARM64 runtime smoke test until the still-running step completes, nor do they prove that a real third-party app integration has been connected and exercised.
 - Next: read-only check the final Android Discovery Host conclusion. Continue source-only integration work without launching workflows or assembling another APK. The current Android app runtime activates only trusted Android Messenger MCP declarations. The generic HTTPS JSON and remote MCP providers in the JavaScript engine are not wired into the Android app configuration flow. The Android Keystore vault is constructed in the runtime but has no user-facing credential-management workflow and is not yet consumed by app-specific API handlers. A real external integration still needs a cooperating app/service or a concrete API contract and endpoint; app metadata or INTERNET permission alone cannot supply either.
+
+
+## 22. Android runtime HTTPS JSON provider foundation — 2026-12-08
+
+- Scope: source-only runtime composition change; no APK, Gradle task, device install, or CI workflow was started.
+- Updated `src/runtime/android-connector-runtime.js` to optionally register the existing `HttpJsonTransportAdapter` and `HttpApiConnectorProvider` alongside approved Android Messenger MCP providers.
+- Android runtime can now be created with an explicit HTTPS JSON API definition and a lowercase host allowlist. HTTPS JSON methods default to GET/HEAD; write/admin methods are not enabled unless explicitly listed in the reviewed runtime configuration.
+- All remote operations continue through the existing `ConnectorManager`. The native host permission store is rechecked for each operation; read requires a stored grant, and write/admin still pass through the existing one-time approval callback.
+- Runtime provider discovery and shutdown now handle one or more registered providers while preserving the previous single-provider discovery result shape.
+- Added two Node tests in `test/android-connector-runtime.test.js`: explicit HTTPS JSON provider discovery plus read-grant/write-approval enforcement; and default read-only HTTP methods.
+- Verification status: source and test files were fetched back from GitHub and inspected after commit. The tests have **not** been executed in this session because no local checkout/test runner is available through the connected repository tools, and no CI was started. Do not report them as passing.
+- Commits:
+  - `947646b215d2ffe892f18cc1279d06341ca03416` — add optional HTTPS JSON provider to Android runtime.
+  - `6b9d727816bfce0208b0a6e5ac2bffb785922522` — remove duplicate provider registration discovered during source review.
+  - `308192b6d059dda6843154208f3b5ebe75bece4d` — add runtime permission/transport tests.
+- Important remaining boundary: `node24-entry.mjs` still constructs runtime only from approved Android Messenger declarations. There is not yet a native, user-approved remote API configuration store or UI, so the new HTTPS provider is a reusable runtime capability and is **not yet activated by the Android app**. Credential vault integration with per-request HTTP authentication is also not implemented. No third-party HTTPS API is considered connected.
+- Next: add a host-owned, persistent remote API configuration/approval flow, then pass only approved definitions into the Node runtime. Keep unauthenticated public API support distinct from authenticated APIs; do not invent or store secrets in endpoint definitions.
