@@ -137,6 +137,9 @@ test("MCP Streamable HTTP client negotiates, discovers and invokes tools", async
   const channel = await adapter.connect({ url: endpoint });
   try {
     assert.equal(channel.serverInfo.name, "remote-test-server");
+    assert.ok(calls.every(call =>
+      new Headers(call.init.headers).get("content-type") === "application/json"
+    ), "every MCP JSON-RPC POST must declare application/json");
     const metadata = adapter.describe(channel);
     assert.deepEqual(metadata.tools.map(tool => tool.name), ["echo"]);
     assert.equal(metadata.tools[0].annotations.readOnlyHint, true);
