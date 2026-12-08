@@ -8,6 +8,8 @@ import { McpStdioConnectorProvider } from "../providers/mcp-stdio-connector-prov
 import { AndroidHostMcpTransportAdapter } from "../transports/android-host-mcp-transport-adapter.js";
 import { HttpJsonTransportAdapter } from "../transports/http-json-adapter.js";
 import { HttpApiConnectorProvider } from "../providers/http-api-connector-provider.js";
+import { McpStreamableHttpTransportAdapter } from "../transports/mcp-streamable-http-adapter.js";
+import { McpStreamableHttpConnectorProvider } from "../providers/mcp-streamable-http-connector-provider.js";
 import { TransportManager } from "../transports/transport-manager.js";
 import { TransportRegistry } from "../transports/transport-registry.js";
 
@@ -15,6 +17,8 @@ export const ANDROID_HOST_MCP_TRANSPORT_ID = "android.host.mcp";
 export const ANDROID_HOST_MCP_PROVIDER_ID = "android.host.mcp";
 export const ANDROID_HTTP_JSON_TRANSPORT_ID = "http.json";
 export const ANDROID_HTTP_JSON_PROVIDER_ID = "http.json";
+export const ANDROID_MCP_STREAMABLE_HTTP_TRANSPORT_ID = "mcp.streamable-http";
+export const ANDROID_MCP_STREAMABLE_HTTP_PROVIDER_ID = "mcp.streamable-http";
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" &&
@@ -42,6 +46,7 @@ export function createAndroidConnectorRuntime({
   nativeModule,
   servers,
   httpJson,
+  mcpStreamableHttp,
   requestApproval = async () => false,
   maxTools,
   requestTimeoutMs
@@ -54,8 +59,14 @@ export function createAndroidConnectorRuntime({
   if (httpJson !== undefined && !isPlainObject(httpJson)) {
     throw new TypeError("HTTP JSON configuration must be a plain object.");
   }
-  if ((!servers || servers.length === 0) && httpJson === undefined) {
-    throw new TypeError("At least one explicitly approved Android MCP server or HTTPS JSON API is required.");
+  if (mcpStreamableHttp !== undefined && (!isPlainObject(mcpStreamableHttp) ||
+      !Array.isArray(mcpStreamableHttp.allowedHosts) ||
+      !Array.isArray(mcpStreamableHttp.servers) ||
+      mcpStreamableHttp.servers.length < 1 || mcpStreamableHttp.servers.length > 100)) {
+    throw new TypeError("MCP Streamable HTTP configuration must contain bounded approved hosts and server definitions.");
+  }
+  if ((!servers || servers.length === 0) && httpJson === undefined && mcpStreamableHttp === undefined) {
+    throw new TypeError("At least one explicitly approved Android MCP server, remote MCP server, or HTTPS JSON API is required.");
   }
   if (typeof requestApproval !== "function") {
     throw new TypeError("requestApproval must be a function.");
@@ -72,6 +83,17 @@ export function createAndroidConnectorRuntime({
     ...(requestTimeoutMs === undefined ? {} : { requestTimeoutMs })
   });
   if (servers?.length) transportRegistry.register(ANDROID_HOST_MCP_TRANSPORT_ID, adapter);
+
+  if (mcpStreamableHttp !== undefined) {
+    const remoteMcpAdapter = new McpStreamableHttpTransportAdapter({
+      allowedHosts: mcpStreamableHttp.allowedHosts,
+      ...(mcpStreamableHttp.timeoutMs === undefined ? {} : { timeoutMs: mcpStreamableHttp.timeoutMs }),
+      ...(mcpStreamableHttp.maxMessageBytes === undefined ? {} : { maxMessageBytes: mcpStreamableHttp.maxMessageBytes }),
+      ...(mcpStreamableHttp.maxTools === undefined ? {} : { maxTools: mcpStreamableHttp.maxTools }),
+      ...(mcpStreamableHttp.fetchImpl === undefined ? {} : { fetchImpl: mcpStreamableHttp.fetchImpl })
+    });
+    transportRegistry.register(ANDROID_MCP_STREAMABLE_HTTP_TRANSPORT_ID, remoteMcpAdapter);
+  }
 
   if (httpJson !== undefined) {
     const httpAdapter = new HttpJsonTransportAdapter({
@@ -117,6 +139,16 @@ export function createAndroidConnectorRuntime({
     });
     discovery.registerProvider(ANDROID_HOST_MCP_PROVIDER_ID, provider);
     providers.set(ANDROID_HOST_MCP_PROVIDER_ID, provider);
+  }
+
+  if (mcpStreamableHttp !== undefined) {
+    const provider = new McpStreamableHttpConnectorProvider({
+      transportManager,
+      transportId: ANDROID_MCP_STREAMABLE_HTTP_TRANSPORT_ID,
+      servers: mcpStreamableHttp.servers
+    });
+    discovery.registerProvider(ANDROID_MCP_STREAMABLE_HTTP_PROVIDER_ID, provider);
+    providers.set(ANDROID_MCP_STREAMABLE_HTTP_PROVIDER_ID, provider);
   }
 
   if (httpJson !== undefined) {
