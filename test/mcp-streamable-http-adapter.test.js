@@ -83,6 +83,51 @@ test("MCP Streamable HTTP adapter accepts only allowlisted HTTPS endpoints", () 
   assert.equal(adapter.validateConfig({ url: endpoint, headers: { authorization: "Bearer x" } }), false);
 });
 
+test("MCP Streamable HTTP adapter attaches scoped Bearer credentials only to its approved HTTPS origin", async () => {
+  const calls = [];
+  const credentialScopes = [];
+  const credentialVault = {
+    async withCredential(scope, callback) {
+      credentialScopes.push(scope);
+      return callback(new TextEncoder().encode("test-token-123"));
+    }
+  };
+  const adapter = new McpStreamableHttpTransportAdapter({
+    allowedHosts: ["mcp.example.test"],
+    credentialVault,
+    fetchImpl: fakeMcpFetch(calls)
+  });
+  const channel = await adapter.connect({
+    url: endpoint,
+    auth: { type: "bearer", credentialReference: "mcp-http:docs.mcp" }
+  });
+  try {
+    assert.ok(calls.length > 0);
+    assert.ok(calls.every(call => new Headers(call.init.headers).get("authorization") === "Bearer test-token-123"));
+    assert.ok(credentialScopes.every(scope =>
+      scope.reference === "mcp-http:docs.mcp" &&
+      scope.principalId === "user:default" &&
+      scope.connectorId === "docs.mcp"
+    ));
+  } finally {
+    await adapter.close(channel);
+  }
+});
+
+test("MCP Streamable HTTP adapter rejects bearer configuration without a secure vault", () => {
+  const adapter = new McpStreamableHttpTransportAdapter({
+    allowedHosts: ["mcp.example.test"]
+  });
+  assert.equal(adapter.validateConfig({
+    url: endpoint,
+    auth: { type: "bearer", credentialReference: "mcp-http:docs.mcp" }
+  }), false);
+  assert.equal(adapter.validateConfig({
+    url: endpoint,
+    auth: { type: "bearer", credentialReference: "mcp-http:other-id" }
+  }), false);
+});
+
 test("MCP Streamable HTTP client negotiates, discovers and invokes tools", async () => {
   const calls = [];
   const adapter = new McpStreamableHttpTransportAdapter({
