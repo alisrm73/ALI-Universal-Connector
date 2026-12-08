@@ -508,3 +508,11 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - `:app:compileDebugAndroidTestKotlin` completed successfully, compiling the app's Android instrumentation-test sources without executing them.
 - Gradle/Termux environment and deprecation warnings remained non-fatal.
 - No instrumentation tests were run on a device/emulator; no APK was assembled, installed, or distributed. No live external integration was exercised.
+
+
+### 30. Integration-screen authentication guidance correction — 2026-12-08
+
+- Source review found the HTTPS API screen still claimed that API connections did not support authentication, although the implementation includes optional Bearer credentials stored through the Android Keystore-backed provider.
+- Updated the Arabic guidance in `MainActivity.kt` to accurately state that public HTTPS APIs and optional Bearer Token are supported, while custom headers are not.
+- Remote MCP Streamable HTTP remains unauthenticated in the current UI/runtime; OAuth, Bearer and custom headers are not supported for that protocol.
+- This is a UI/documentation accuracy correction only; no new protocol or authentication behavior was added.
