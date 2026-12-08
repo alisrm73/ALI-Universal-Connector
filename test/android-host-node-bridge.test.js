@@ -243,3 +243,33 @@ test("Node bridge lists, approves, and revokes host-owned HTTPS API profiles", a
   assert.deepEqual(posted[2].payload, { id: "sample.api" });
   bridge.close();
 });
+
+
+test("Node bridge lists, approves, and revokes host-owned remote MCP endpoints", async () => {
+  const channel = new FakeChannel();
+  const bridge = createAndroidHostNodeBridge({ channel });
+  const posted = [];
+  channel.on("posted", ({ event, message }) => {
+    if (event !== "ali-android-host-request") return;
+    posted.push(message);
+    const result = message.operation === "listApprovedMcpHttpServers"
+      ? { allowedHosts: ["mcp.example.test"], servers: [] }
+      : message.operation === "approveMcpHttpServer"
+        ? { id: "docs.mcp", name: "Docs MCP", host: "mcp.example.test" }
+        : { revoked: true };
+    channel.emit("ali-android-host-response", { id: message.id, ok: true, result });
+  });
+  assert.deepEqual(await bridge.listApprovedMcpHttpServers(), {
+    allowedHosts: ["mcp.example.test"], servers: []
+  });
+  assert.deepEqual(await bridge.approveMcpHttpServer('{"id":"docs.mcp"}'), {
+    id: "docs.mcp", name: "Docs MCP", host: "mcp.example.test"
+  });
+  assert.deepEqual(await bridge.revokeMcpHttpServer("docs.mcp"), { revoked: true });
+  assert.deepEqual(posted.map(item => item.operation), [
+    "listApprovedMcpHttpServers", "approveMcpHttpServer", "revokeMcpHttpServer"
+  ]);
+  assert.deepEqual(posted[1].payload, { definition: '{"id":"docs.mcp"}' });
+  assert.deepEqual(posted[2].payload, { id: "docs.mcp" });
+  bridge.close();
+});
