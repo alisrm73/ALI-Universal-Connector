@@ -53,10 +53,17 @@ The Node entrypoint deletes the startup configuration after reading it, authenti
 - The trust record is bound to the Android package, exported service component, and signing-certificate SHA-256.
 - The host revalidates trust and signer identity on every MCP exchange; revocation blocks subsequent calls immediately.
 - The runtime polls for approved integrations and discovers their MCP tools.
-- Tool execution remains deny-by-default. The runtime's approval callback currently rejects write/admin requests, and the app UI does not yet expose per-operation grants or execution controls.
+- Tool execution remains deny-by-default. The app exposes per-operation grants/revocation and a JSON input action for each discovered tool. The native host checks the persisted grant on every invocation; write/admin operations also require a one-time approval dialog and a final permission re-check.
+- The authenticated native queue forwards UI invocations to the Node runtime, which calls the existing `ConnectorManager.invoke` path. This is implemented in source, but actual Android end-to-end execution remains unverified until the instrumentation and physical-device gates pass.
+- The Android runtime currently activates only explicitly approved `android-messenger-mcp` declarations. Other provider/transport implementations in the general JavaScript engine are not automatically exposed in this app.
+- The Android Keystore provider and bridge methods exist, and the Node runtime constructs a `CredentialVault`. There is not yet a user-facing credential-management flow or a connection from that vault into MCP tool handlers; do not describe credential management as fully activated.
+- The Home activity card records bounded metadata-only events. It does not store credentials, tool arguments, resource contents, or response bodies.
 
-A connected runtime or discovered tool count is not proof that tool execution is enabled.
+A connected runtime or discovered tool count is not proof that an external integration is available. The runtime can report connected with zero approved services and zero tools.
 
 ## Verification boundary
 
-CI can verify the archive digest, compile the ARM64 native library and app, run host tests, and test the Node/TCP bridge contract. The standard x86_64 emulator does not execute the ARM64 Node native library. A physical ARM64 device smoke test is still required to prove in-app Node startup, live host discovery, approval, MCP tool discovery, and immediate revocation before release.
+- Latest source validation recorded on 2026-12-08: 218 Node tests passed; Node syntax checks passed; Kotlin compilation passed for the app, app instrumentation sources, host library, host instrumentation sources, and Node runtime module.
+- These checks did not assemble or install an APK and did not execute Android instrumentation tests.
+- The standard x86_64 emulator does not execute the ARM64 Node native library. A physical ARM64 device smoke test is still required to prove in-app Node startup, live host discovery, approval, MCP tool discovery, actual tool execution, and immediate revocation before release.
+- No APK build, install, emulator/device runtime test, or CI run is claimed by this validation record.
