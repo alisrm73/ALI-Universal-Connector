@@ -53,6 +53,11 @@ class AndroidMcpHttpConfigStoreTest {
             """{"id":"docs.mcp","name":"Docs MCP","version":"1.0.0","config":{"url":"https://mcp.example.com/mcp"}}"""
         )
         store.setBearerAuth("docs.mcp")
+        assertThrows(IllegalArgumentException::class.java) {
+            store.approve(
+                """{"id":"docs.mcp","name":"Docs MCP","version":"1.0.1","config":{"url":"https://other.example.net/mcp"}}"""
+            )
+        }
         val profile = store.list().single()
         assertEquals(true, profile.hasBearerAuth)
         val runtime = store.runtimeConfiguration()!!
