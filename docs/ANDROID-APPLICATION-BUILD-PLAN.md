@@ -690,3 +690,16 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Remaining limitations: no physical-device validation; no owner-controlled private MCP/HTTPS endpoint or credentials test; no remote write test; Telegram is not verified as integrated; launcher/in-app branding has not been visually confirmed on a physical device.
 - This remains an owner-approved temporary debug/instrumentation artifact only. It is not a release build, does not authorize distribution, and does not change the separate approval requirement for any final APK.
 - This run supersedes the earlier open status for Android emulator MCP/HTTPS read-only integration tests recorded in sections 38–40. It does not supersede the outstanding physical-device and owner-controlled endpoint limitations.
+
+
+### 42. Android emulator verification retry — 2026-12-09
+
+- Tested source commit: `c416671589ae455856ca0838ea5e42f395ed1c61` on `main`.
+- Android workflow: **Android Discovery Host**, run **298**, ID **48184999715**; final conclusion **success** after rerunning the previously failed Android job.
+- Android job: **Test Android discovery, Keystore, and React Native bridge**, job ID **147903232141**; final conclusion **success**. All workflow steps completed successfully, including Android host unit tests, host and React Native bridge library compilation, pinned Node.js Mobile ARM64 runtime verification, Android application debug build, debug artifact upload, Android Keystore instrumentation tests, and embedded ARM64 Node 24 runtime smoke test on the API 35 emulator.
+- The first attempt in this workflow had completed the build and uploaded a debug artifact but failed at the final embedded ARM64 Node runtime smoke-test step. The job-only retry completed successfully. This is consistent with a transient test-environment/network issue, but no underlying network cause was proven and no source-code transport fix is claimed.
+- Latest successful-attempt debug artifact: `ali-connector-debug-apk`, artifact ID **16229802075**, uploaded ZIP size **36,965,427 bytes**, archive SHA-256 `939c6a87a1460ca582349f38756ac51e3f8e68b1ddcd2251dc9cab5f83facb0a`. This digest is for the uploaded ZIP archive, not the extracted APK. Artifact expires **2026-12-15 23:27:47 UTC**. The earlier artifact ID **16229077117** belongs to the failed first attempt and is not the preferred artifact.
+- Parallel Connector Tests workflow run **575**, ID **48184999858**, completed successfully.
+- This confirms successful CI debug build, Android Keystore instrumentation, and embedded ARM64 Node runtime smoke test for commit `c416671...` on the API 35 emulator.
+- Remaining limitations are unchanged: no physical-device installation/visual validation; no owner-controlled private MCP/HTTPS endpoint and credentials test; no remote-write test; Telegram is not verified as integrated; branding has not been visually confirmed on the physical device.
+- Authorization boundary: this is the owner-approved temporary debug/instrumentation build only. It is not a release APK, does not authorize distribution, and does not authorize the final APK build.
