@@ -337,3 +337,49 @@ test("removes caller abort listeners after an MCP HTTP call without AbortSignal.
     AbortSignal.prototype.removeEventListener = originalRemove;
   }
 });
+
+
+test("default MCP HTTPS transport rejects private DNS answers before opening a socket", async () => {
+  let socketAttempts = 0;
+  const adapter = new McpStreamableHttpTransportAdapter({
+    allowedHosts: ["mcp.example.test"],
+    lookupImpl: async () => [
+      { address: "1.1.1.1", family: 4 },
+      { address: "10.0.0.8", family: 4 }
+    ],
+    requestImpl: () => {
+      socketAttempts += 1;
+      throw new Error("socket must not be opened for mixed public/private DNS answers");
+    }
+  });
+
+  await assert.rejects(
+    adapter.connect({ url: endpoint }),
+    /DNS lookup returned a non-public or invalid address/
+  );
+  assert.equal(socketAttempts, 0);
+});
+
+test("default MCP HTTPS transport pins the validated DNS address and keeps TLS hostname", async () => {
+  let socketOptions;
+  const adapter = new McpStreamableHttpTransportAdapter({
+    allowedHosts: ["mcp.example.test"],
+    lookupImpl: async () => [{ address: "1.1.1.1", family: 4 }],
+    requestImpl: (_url, options) => {
+      socketOptions = options;
+      throw new Error("stop after verifying pinned socket options");
+    }
+  });
+
+  await assert.rejects(
+    adapter.connect({ url: endpoint }),
+    /MCP HTTP request failed/
+  );
+  assert.equal(socketOptions.servername, "mcp.example.test");
+  assert.equal(socketOptions.rejectUnauthorized, true);
+  assert.equal(typeof socketOptions.lookup, "function");
+  socketOptions.lookup("mcp.example.test", { all: true }, (error, records) => {
+    assert.ifError(error);
+    assert.deepEqual(records, [{ address: "1.1.1.1", family: 4 }]);
+  });
+});
