@@ -145,20 +145,29 @@ class AndroidHostTcpBridgeServerTest {
                 writeFrame(writer, JSONObject().put("type", "hello").put("token", endpoint.token))
                 assertEquals("ready", JSONObject(reader.readLine()).getString("type"))
 
-                writeFrame(writer, JSONObject()
-                    .put("type", "message")
-                    .put("event", AndroidHostTcpBridgeServer.REQUEST_EVENT)
-                    .put("message", JSONObject()
-                        .put("id", 21)
-                        .put("operation", "pollToolCommands")
-                        .put("payload", JSONObject())))
-                val pollResponse = JSONObject(reader.readLine()).getJSONObject("message")
-                assertTrue(pollResponse.getBoolean("ok"))
-                val command = pollResponse.getJSONArray("result").getJSONObject(0)
-                val requestId = command.getString("requestId")
-                assertEquals("android.testconnector", command.getString("connectorId"))
-                assertEquals("readStatus", command.getString("operation"))
-                assertEquals("active", command.getJSONObject("input").getString("filter"))
+                var command: JSONObject? = null
+                for (attempt in 0 until 50) {
+                    writeFrame(writer, JSONObject()
+                        .put("type", "message")
+                        .put("event", AndroidHostTcpBridgeServer.REQUEST_EVENT)
+                        .put("message", JSONObject()
+                            .put("id", 21 + attempt)
+                            .put("operation", "pollToolCommands")
+                            .put("payload", JSONObject())))
+                    val pollResponse = JSONObject(reader.readLine()).getJSONObject("message")
+                    assertTrue(pollResponse.getBoolean("ok"))
+                    val commands = pollResponse.getJSONArray("result")
+                    if (commands.length() > 0) {
+                        command = commands.getJSONObject(0)
+                        break
+                    }
+                    Thread.sleep(100)
+                }
+                val queuedCommand = command ?: throw AssertionError("Tool command was not queued.")
+                val requestId = queuedCommand.getString("requestId")
+                assertEquals("android.testconnector", queuedCommand.getString("connectorId"))
+                assertEquals("readStatus", queuedCommand.getString("operation"))
+                assertEquals("active", queuedCommand.getJSONObject("input").getString("filter"))
 
                 writeFrame(writer, JSONObject()
                     .put("type", "message")
