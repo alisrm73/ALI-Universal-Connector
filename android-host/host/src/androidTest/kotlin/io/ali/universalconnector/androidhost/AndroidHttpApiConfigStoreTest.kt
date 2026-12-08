@@ -29,7 +29,7 @@ class AndroidHttpApiConfigStoreTest {
     @Test
     fun approvedDefinitionsAreHostOwnedAndExposeOnlyTheirExactHostsAndMethods() {
         val profile = store.approve(
-            """{"id":"sample.api","name":"Sample API","version":"1.0.0","config":{"baseUrl":"https://api.example.test/v1"},"operations":[{"name":"read_status","method":"GET","path":"/status","inputSchema":{"type":"object","properties":{},"additionalProperties":false}},{"name":"create_item","method":"POST","path":"/items","bodyParam":"body","inputSchema":{"type":"object","properties":{"body":{"type":"object"}},"required":["body"],"additionalProperties":false}}]}"""
+            """{"id":"sample.api","name":"Sample API","version":"1.0.0","config":{"baseUrl":"https://api.example.test"},"operations":[{"name":"read_status","method":"GET","path":"/status","inputSchema":{"type":"object","properties":{},"additionalProperties":false}},{"name":"create_item","method":"POST","path":"/items","bodyParam":"body","inputSchema":{"type":"object","properties":{"body":{"type":"object"}},"required":["body"],"additionalProperties":false}}]}"""
         )
 
         assertEquals("sample.api", profile.id)
