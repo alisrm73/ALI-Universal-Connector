@@ -64,10 +64,14 @@ internal object IntegrationInterfaceDeclarationParser {
             val detail = item.optString("detail", "").trim()
             require(detail.length <= 512) { "Integration interface detail is too long." }
 
-            val verifiedByHostPolicy = isTrusted(packageName, id, protocol)
+            // Metadata alone cannot activate a transport without a concrete Android adapter.
+            val supportedByAndroidHost = trustStoreProtocolForDeclaration(protocol) != null
+            val verifiedByHostPolicy = supportedByAndroidHost &&
+                isTrusted(packageName, id, protocol)
             buildMap<String, Any?> {
                 put("id", id)
                 put("protocol", protocol)
+                put("supported", supportedByAndroidHost)
                 put("verified", verifiedByHostPolicy)
                 if (serviceClass.isNotEmpty()) put("serviceClass", serviceClass)
                 if (detail.isNotEmpty()) put("detail", detail)
