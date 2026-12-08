@@ -103,15 +103,7 @@ class AliConnectorApplication : Application() {
         approval: Map<String, Any?>,
         respond: (Boolean) -> Unit
     ) {
-        publishOperationApproval(approval) { approved ->
-            activityLogStore.record(
-                kind = if (approved) "approval_approved" else "approval_denied",
-                connectorId = approval["connectorId"] as? String ?: "unknown",
-                operation = approval["operation"] as? String ?: "unknown"
-            )
-            activityListener?.invoke()
-            respond(approved)
-        }
+        publishOperationApproval(approval, respond)
     }
 
     private fun onRuntimeStatusChanged(status: Map<String, Any?>) {

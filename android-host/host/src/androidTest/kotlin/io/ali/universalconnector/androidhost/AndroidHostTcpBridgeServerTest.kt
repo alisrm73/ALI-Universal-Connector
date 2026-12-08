@@ -165,6 +165,53 @@ class AndroidHostTcpBridgeServerTest {
         }
     }
 
+
+    @Test
+    fun approvalDecisionIsRecordedAfterTheNativePermissionCheck() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val permissions = AndroidOperationPermissionStore(context)
+        val connectorId = "android.approvaltest"
+        val operation = "writeStatus"
+        val events = java.util.concurrent.CopyOnWriteArrayList<Map<String, Any?>>()
+        permissions.grant("user:default", connectorId, operation)
+        val server = AndroidHostTcpBridgeServer(
+            context,
+            onActivityEvent = { events.add(it) },
+            onOperationApprovalRequested = { _, respond -> respond(true) }
+        )
+        val endpoint = server.start()
+        try {
+            Socket("127.0.0.1", endpoint.port).use { socket ->
+                socket.soTimeout = 5_000
+                val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))
+                val reader = BufferedReader(InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
+                writeFrame(writer, JSONObject().put("type", "hello").put("token", endpoint.token))
+                assertEquals("ready", JSONObject(reader.readLine()).getString("type"))
+                writeFrame(writer, JSONObject()
+                    .put("type", "message")
+                    .put("event", AndroidHostTcpBridgeServer.REQUEST_EVENT)
+                    .put("message", JSONObject()
+                        .put("id", 9)
+                        .put("operation", "requestOperationApproval")
+                        .put("payload", JSONObject()
+                            .put("requestId", "approval-test")
+                            .put("principalId", "user:default")
+                            .put("connectorId", connectorId)
+                            .put("connectorName", "Test")
+                            .put("operation", operation)
+                            .put("access", "write"))))
+                val response = JSONObject(reader.readLine()).getJSONObject("message")
+                assertTrue(response.getBoolean("ok"))
+                assertTrue(response.getBoolean("result"))
+                assertEquals("approval_approved", events.single()["kind"])
+                assertEquals(operation, events.single()["operation"])
+            }
+        } finally {
+            server.close()
+            permissions.revoke("user:default", connectorId, operation)
+        }
+    }
+
     private fun writeFrame(writer: BufferedWriter, frame: JSONObject) {
         writer.write(frame.toString())
         writer.newLine()

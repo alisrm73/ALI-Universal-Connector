@@ -240,6 +240,16 @@ class MainActivity : Activity() {
         content.addView(row, marginBottom(22))
     }
 
+
+    private fun recordActivitySafely(kind: String, connectorId: String, operation: String) {
+        try {
+            AliConnectorApplication.activityLogStore.record(kind, connectorId, operation)
+            AliConnectorApplication.activityListener?.invoke()
+        } catch (_: Exception) {
+            // Activity history must not change the result of a security action.
+        }
+    }
+
     private fun home() {
         header()
         val status = LinearLayout(this).apply {
@@ -491,12 +501,11 @@ class MainActivity : Activity() {
                         try {
                             if (granted) {
                                 operationPermissionStore.revoke("user:default", connectorId, operationId)
-                                AliConnectorApplication.activityLogStore.record("permission_revoked", connectorId, operationId)
+                                recordActivitySafely("permission_revoked", connectorId, operationId)
                             } else {
                                 operationPermissionStore.grant("user:default", connectorId, operationId)
-                                AliConnectorApplication.activityLogStore.record("permission_granted", connectorId, operationId)
+                                recordActivitySafely("permission_granted", connectorId, operationId)
                             }
-                            AliConnectorApplication.activityListener?.invoke()
                             showScreen(4)
                         } catch (failure: Exception) {
                             android.widget.Toast.makeText(this, failure.message ?: "تعذر تحديث الصلاحية.",
@@ -851,12 +860,11 @@ class MainActivity : Activity() {
                     operationPermissionStore.revokeConnector(androidConnectorId(packageName, serverId))
                     if (approved) {
                         trustStore.revoke(serverId, "mcp")
-                        AliConnectorApplication.activityLogStore.record("trust_revoked", serverId, "mcp")
+                        recordActivitySafely("trust_revoked", serverId, "mcp")
                     } else {
                         trustStore.approve(candidate)
-                        AliConnectorApplication.activityLogStore.record("trust_approved", serverId, "mcp")
+                        recordActivitySafely("trust_approved", serverId, "mcp")
                     }
-                    AliConnectorApplication.activityListener?.invoke()
                     performDiscovery()
                     android.widget.Toast.makeText(
                         this,

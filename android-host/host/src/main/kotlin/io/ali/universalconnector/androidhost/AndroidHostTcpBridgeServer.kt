@@ -300,7 +300,13 @@ class AndroidHostTcpBridgeServer(
             Thread.currentThread().interrupt()
             false
         }
-        return approved && operationPermissions.has(principalId, connectorId, operation)
+        val authorized = approved && operationPermissions.has(principalId, connectorId, operation)
+        publishActivityEvent(
+            connectorId,
+            operation,
+            if (authorized) "approval_approved" else "approval_denied"
+        )
+        return authorized
     }
 
     private fun reportRuntimeStatus(payload: JSONObject): Map<String, Any?> {
