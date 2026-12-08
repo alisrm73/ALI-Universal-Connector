@@ -9,6 +9,13 @@ import android.content.pm.ResolveInfo
 import android.os.Build
 
 /**
+ * Maps the declared Android integration protocol to the host session protocol.
+ * Other declared protocols are not trusted through the Messenger service store.
+ */
+internal fun trustStoreProtocolForDeclaration(protocol: String): String? =
+    if (protocol == "android-messenger-mcp") "mcp" else null
+
+/**
  * Native Android data source for the connector's existing Node.js discovery adapters.
  *
  * The host exposes methods whose returned records match the callbacks expected by

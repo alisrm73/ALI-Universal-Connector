@@ -33,7 +33,9 @@ class AndroidHostTcpBridgeServer(context: Context) : Closeable {
     private val appContext = context.applicationContext
     private val trustStore = AndroidMcpServiceTrustStore(appContext)
     private val discoveryHost = AndroidDiscoveryHost(appContext) { packageName, interfaceId, protocol ->
-        trustStore.resolve(interfaceId, protocol)?.packageName == packageName
+        val hostProtocol = trustStoreProtocolForDeclaration(protocol)
+        hostProtocol != null &&
+            trustStore.resolve(interfaceId, hostProtocol)?.packageName == packageName
     }
     private val credentialProvider = AndroidKeystoreCredentialProvider(appContext)
     private val sessionHost = AndroidMessengerMcpSessionHost(appContext, trustStore)

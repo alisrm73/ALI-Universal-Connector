@@ -7,6 +7,13 @@ import org.junit.Test
 
 class IntegrationInterfaceDeclarationParserTest {
     @Test
+    fun `android messenger declaration maps to the native host MCP protocol`() {
+        assertEquals("mcp", trustStoreProtocolForDeclaration("android-messenger-mcp"))
+        assertEquals(null, trustStoreProtocolForDeclaration("https-json"))
+        assertEquals(null, trustStoreProtocolForDeclaration("mcp-streamable-http"))
+    }
+
+    @Test
     fun `untrusted application metadata remains unverified`() {
         val result = IntegrationInterfaceDeclarationParser.parse(
             packageName = "example.reader",
