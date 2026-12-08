@@ -81,6 +81,37 @@ test("Node bridge exposes open, exchange, and close session operations", async (
 });
 
 
+test("Node bridge polls queued tool commands and reports execution results", async () => {
+  const channel = new FakeChannel();
+  const bridge = createAndroidHostNodeBridge({ channel });
+  const commands = [{
+    requestId: "tool-request-01",
+    connectorId: "android.sample",
+    operation: "read_status",
+    principalId: "user:default",
+    input: { filter: "active" }
+  }];
+  const posted = [];
+  channel.on("posted", ({ event, message }) => {
+    if (event !== "ali-android-host-request") return;
+    posted.push(message);
+    channel.emit("ali-android-host-response", {
+      id: message.id,
+      ok: true,
+      result: message.operation === "pollToolCommands" ? commands : { accepted: true }
+    });
+  });
+  assert.deepEqual(await bridge.pollToolCommands(), commands);
+  assert.deepEqual(await bridge.reportToolResult({
+    requestId: "tool-request-01", ok: true, result: { status: "done" }
+  }), { accepted: true });
+  assert.deepEqual(posted.map(item => item.operation), ["pollToolCommands", "reportToolResult"]);
+  assert.deepEqual(posted[1].payload, {
+    requestId: "tool-request-01", ok: true, result: { status: "done" }
+  });
+  bridge.close();
+});
+
 test("Node bridge checks persistent operation grants and forwards one-time approval requests", async () => {
   const channel = new FakeChannel();
   const bridge = createAndroidHostNodeBridge({ channel });
