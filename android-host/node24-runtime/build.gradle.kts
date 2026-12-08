@@ -39,6 +39,30 @@ android {
     sourceSets.getByName("main").apply {
         jniLibs.srcDir("libnode/bin")
         assets.srcDir("../react-native-bridge/src/main/js")
-        assets.srcDir("../../src")
+        assets.srcDir(layout.buildDirectory.dir("generated/mcpRuntimeAssets"))
     }
 }
+
+val repositoryRoot = rootProject.projectDir.parentFile
+val runtimeBundleDirectory = layout.buildDirectory.dir("generated/mcpRuntimeAssets")
+
+val bundleAndroidRuntime by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Bundles the pinned Node.js runtime and remote MCP client for Android."
+    workingDir(repositoryRoot)
+    commandLine("npm", "run", "build:android-runtime")
+    inputs.file(repositoryRoot.resolve("package.json"))
+    inputs.file(repositoryRoot.resolve("scripts/build-android-runtime.mjs"))
+    inputs.files(fileTree(repositoryRoot.resolve("src")) {
+        include("**/*.js")
+    })
+    inputs.file(repositoryRoot.resolve(
+        "android-host/node24-runtime/src/main/assets/node24-entry.mjs"
+    ))
+    outputs.dir(runtimeBundleDirectory)
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(bundleAndroidRuntime)
+}
+
