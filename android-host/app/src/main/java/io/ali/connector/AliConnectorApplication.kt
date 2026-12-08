@@ -14,7 +14,7 @@ import java.io.File
  * but do not load the API-24/ARM64 Node runtime.
  */
 class AliConnectorApplication : Application() {
-    private var hostBridge: AndroidHostTcpBridgeServer? = null
+    @Volatile private var hostBridge: AndroidHostTcpBridgeServer? = null
 
     override fun onCreate() {
         super.onCreate()
