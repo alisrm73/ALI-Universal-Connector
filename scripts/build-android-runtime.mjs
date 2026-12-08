@@ -40,6 +40,9 @@ if (!inputs.some(input => input.includes("src/transports/mcp-streamable-http-ada
 if (!inputs.some(input => input.includes("node_modules/@modelcontextprotocol/client/"))) {
   throw new Error("The Android bundle does not include the official MCP client SDK.");
 }
+if (!inputs.some(input => input.includes("src/transports/secure-https-fetch.js"))) {
+  throw new Error("The Android bundle does not include the pinned public-DNS HTTPS transport.");
+}
 
 async function findPackageRoot(filePath) {
   let directory = path.resolve(repositoryRoot, filePath);
