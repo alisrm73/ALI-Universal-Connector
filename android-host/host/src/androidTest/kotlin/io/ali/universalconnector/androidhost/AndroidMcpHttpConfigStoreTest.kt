@@ -48,6 +48,31 @@ class AndroidMcpHttpConfigStoreTest {
     }
 
     @Test
+    fun bearerAuthStoresOnlyScopedCredentialReferenceAndCanBeCleared() {
+        store.approve(
+            """{"id":"docs.mcp","name":"Docs MCP","version":"1.0.0","config":{"url":"https://mcp.example.com/mcp"}}"""
+        )
+        store.setBearerAuth("docs.mcp")
+        val profile = store.list().single()
+        assertEquals(true, profile.hasBearerAuth)
+        val runtime = store.runtimeConfiguration()!!
+        val servers = runtime["servers"] as List<*>
+        val config = (servers.single() as Map<*, *>)["config"] as Map<*, *>
+        val auth = config["auth"] as Map<*, *>
+        assertEquals("bearer", auth["type"])
+        assertEquals("mcp-http:docs.mcp", auth["credentialReference"])
+        assertEquals(false, runtime.toString().contains("secret"))
+
+        store.approve(
+            """{"id":"docs.mcp","name":"Docs MCP","version":"1.0.0","config":{"url":"https://mcp.example.com/mcp"}}"""
+        )
+        assertEquals(true, store.list().single().hasBearerAuth)
+
+        store.clearBearerAuth("docs.mcp")
+        assertEquals(false, store.list().single().hasBearerAuth)
+    }
+
+    @Test
     fun rejectsCredentialsCustomHeadersAndUnsafeDestinations() {
         val invalid = listOf(
             """{"id":"docs.mcp","name":"Docs","version":"1","config":{"url":"http://mcp.example.com/mcp"}}""",
