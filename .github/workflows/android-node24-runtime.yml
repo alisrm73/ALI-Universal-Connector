@@ -1,0 +1,73 @@
+name: Android Node.js 24 Runtime Foundation
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'android-host/node24-runtime/**'
+      - 'android-host/settings.gradle.kts'
+      - '.github/workflows/android-node24-runtime.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'android-host/node24-runtime/**'
+      - 'android-host/settings.gradle.kts'
+      - '.github/workflows/android-node24-runtime.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-node24-runtime-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  node24-runtime-aar:
+    name: Verify pinned ARM64 runtime and compile native AAR
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK, NDK, and CMake
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Ensure runtime module has no React Native dependency
+        run: |
+          if grep -R "com.facebook.react" android-host/node24-runtime; then
+            echo "::error::The native Node runtime must not depend on React Native."
+            exit 1
+          fi
+      - name: Download and verify pinned Node.js Mobile ARM64 archive
+        run: bash android-host/node24-runtime/scripts/fetch-libnode-arm64.sh
+      - name: Compile native Node.js runtime AAR
+        working-directory: android-host
+        run: gradle --no-daemon -PincludeNode24Runtime=true :node24-runtime:assembleDebug
+      - name: Upload compiled runtime AAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: ali-connector-node24-runtime-aar
+          path: android-host/node24-runtime/build/outputs/aar/node24-runtime-debug.aar
+          if-no-files-found: error
+          retention-days: 7
