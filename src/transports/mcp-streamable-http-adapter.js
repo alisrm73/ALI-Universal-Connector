@@ -109,7 +109,8 @@ export class McpStreamableHttpTransportAdapter {
     maxTools = 64,
     fetchImpl,
     lookupImpl,
-    requestImpl
+    requestImpl,
+    credentialVault
   } = {}) {
     if (!Array.isArray(allowedHosts) || allowedHosts.length === 0 ||
         allowedHosts.some(host => typeof host !== "string" ||
@@ -138,6 +139,11 @@ export class McpStreamableHttpTransportAdapter {
     this.fetchImpl = fetchImpl;
     this.lookupImpl = lookupImpl;
     this.requestImpl = requestImpl;
+    if (credentialVault !== undefined &&
+        (!credentialVault || typeof credentialVault.withCredential !== "function")) {
+      throw new TypeError("MCP bearer authentication requires a secure credential vault.");
+    }
+    this.credentialVault = credentialVault;
 
     for (const method of ["validateConfig", "connect", "describe", "invoke", "health", "close"]) {
       this[method] = this[method].bind(this);
@@ -145,7 +151,14 @@ export class McpStreamableHttpTransportAdapter {
   }
 
   validateConfig(config) {
-    if (!isPlainObject(config) || typeof config.url !== "string" || Object.keys(config).some(key => key !== "url")) return false;
+    if (!isPlainObject(config) || typeof config.url !== "string" ||
+        Object.keys(config).some(key => !["url", "auth"].includes(key))) return false;
+    if (config.auth !== undefined &&
+        (!isPlainObject(config.auth) || config.auth.type !== "bearer" ||
+         Object.keys(config.auth).some(key => !["type", "credentialReference"].includes(key)) ||
+         typeof config.auth.credentialReference !== "string" ||
+         !/^mcp-http:[a-z0-9][a-z0-9._-]{1,63}$/.test(config.auth.credentialReference) ||
+         !this.credentialVault)) return false;
     try {
       const url = new URL(config.url);
       return url.protocol === "https:" &&
@@ -194,12 +207,39 @@ export class McpStreamableHttpTransportAdapter {
           redirect: "error",
           signal: combined.signal
         };
-        response = this.fetchImpl
-          ? await this.fetchImpl(target, requestOptions)
-          : await createPinnedHttpsResponse(target, requestOptions, {
+        const performRequest = async options => this.fetchImpl
+          ? this.fetchImpl(target, options)
+          : createPinnedHttpsResponse(target, options, {
               ...(this.lookupImpl ? { lookupImpl: this.lookupImpl } : {}),
               ...(this.requestImpl ? { requestImpl: this.requestImpl } : {})
             });
+        if (config.auth?.type === "bearer") {
+          const connectorId = config.auth.credentialReference.slice("mcp-http:".length);
+          response = await this.credentialVault.withCredential({
+            reference: config.auth.credentialReference,
+            principalId: "user:default",
+            connectorId
+          }, async secret => {
+            let token;
+            try {
+              token = new TextDecoder("utf-8", { fatal: true }).decode(secret);
+            } catch {
+              throw new Error("Stored MCP bearer credential is not valid UTF-8.");
+            }
+            if (token.length < 1 || token.length > 8192 ||
+                [...token].some(character => {
+                  const code = character.charCodeAt(0);
+                  return code < 33 || code > 126;
+                })) {
+              throw new Error("Stored MCP bearer credential has an invalid format.");
+            }
+            const headers = new Headers(requestOptions.headers);
+            headers.set("Authorization", "Bearer " + token);
+            return performRequest({ ...requestOptions, headers });
+          });
+        } else {
+          response = await performRequest(requestOptions);
+        }
       } catch (cause) {
         combined.dispose();
         const error = new Error(cause?.name === "TimeoutError" || cause?.name === "AbortError"
