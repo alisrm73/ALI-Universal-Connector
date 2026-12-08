@@ -77,6 +77,38 @@ test("pins the socket lookup to a validated address while retaining hostname TLS
   assert.deepEqual(await response.json(), { ok: true });
 });
 
+test("normalizes Fetch Headers before passing them to the native HTTPS request", async () => {
+  let requestOptions;
+  const response = await createPinnedHttpsResponse("https://api.example.test/mcp", {
+    method: "POST",
+    headers: new Headers({
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream"
+    }),
+    body: JSON.stringify({ jsonrpc: "2.0", method: "initialize", id: 1 })
+  }, {
+    lookupImpl: async () => [{ address: "1.1.1.1", family: 4 }],
+    requestImpl: (_url, options) => {
+      requestOptions = options;
+      const request = new EventEmitter();
+      request.end = body => {
+        assert.match(body, /"method":"initialize"/);
+        const incoming = new PassThrough();
+        incoming.statusCode = 200;
+        incoming.statusMessage = "OK";
+        incoming.rawHeaders = ["content-type", "application/json"];
+        request.emit("response", incoming);
+        incoming.end('{"ok":true}');
+      };
+      return request;
+    }
+  });
+
+  assert.equal(requestOptions.headers["content-type"], "application/json");
+  assert.equal(requestOptions.headers.accept, "application/json, text/event-stream");
+  assert.deepEqual(await response.json(), { ok: true });
+});
+
 test("rejects non-HTTPS targets before DNS lookup", async () => {
   let lookups = 0;
   await assert.rejects(createPinnedHttpsResponse("http://api.example.test/data", {}, {
