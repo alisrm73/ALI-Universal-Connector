@@ -1,6 +1,6 @@
 /**
  * Creates the Node.js CredentialVault provider backed by Android Keystore
- * operations forwarded through the React Native channel. No fallback is provided.
+ * operations forwarded through the authenticated Android host bridge. No fallback is provided.
  */
 const MAX_CREDENTIAL_BYTES = 1024 * 1024;
 const MAX_BASE64_LENGTH = Math.ceil(MAX_CREDENTIAL_BYTES / 3) * 4;
