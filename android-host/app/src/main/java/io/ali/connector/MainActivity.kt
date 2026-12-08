@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
@@ -575,10 +576,59 @@ class MainActivity : Activity() {
     private fun settings() {
         header()
         pageHeading("الإعدادات", "إعدادات التطبيق والأمان.")
-        settingRow("اللغة", "العربية • RTL", "grid", blue)
-        settingRow("المظهر", "فاتح", "clock", blue)
-        settingRow("الأمان", "التخزين الآمن والصلاحيات", "shield", amber)
-        settingRow("حول التطبيق", "الإصدار ومعلومات الترخيص", "settings", navy)
+        settingRow("اللغة", "العربية • RTL", "grid", blue) {
+            showSettingInfo("اللغة", "اللغة الحالية: العربية\nاتجاه العرض: من اليمين إلى اليسار\nلا توجد لغة إضافية مفعّلة حالياً.")
+        }
+        settingRow("المظهر", "فاتح", "clock", blue) {
+            showSettingInfo("المظهر", "المظهر الحالي: فاتح. هذا هو النمط المعتمد حالياً، ولم يتم تفعيل مظهر آخر.")
+        }
+        settingRow("الأمان", "التخزين الآمن والصلاحيات", "shield", amber) {
+            showSecuritySettings()
+        }
+        settingRow("حول التطبيق", "الإصدار ومعلومات الترخيص", "settings", navy) {
+            showAboutApplication()
+        }
+    }
+
+    private fun showSettingInfo(title: String, message: String) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton("حسناً", null)
+            .show()
+    }
+
+    private fun showSecuritySettings() {
+        val grantedOperations = operationPermissionStore.list().size
+        val recordedEvents = AliConnectorApplication.activityLogStore.list().size
+        val message = listOf(
+            "حالة المحرك: ${AliConnectorApplication.runtimeStatusLabel}",
+            "صلاحيات العمليات الممنوحة حالياً: $grantedOperations",
+            "سجل الأحداث المحفوظة: $recordedEvents من 50",
+            "",
+            "الحماية تعمل بالرفض الافتراضي: لا تُنفّذ العملية دون صلاحية صريحة.",
+            "عمليات الكتابة والإدارة تحتاج موافقة منفصلة عند كل تنفيذ.",
+            "سجل النشاطات يحتفظ ببيانات وصفية محدودة ولا يحفظ كلمات المرور أو محتوى الطلبات."
+        ).joinToString("\n")
+        showSettingInfo("الأمان", message)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun showAboutApplication() {
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "غير متاح"
+        } catch (_: Exception) {
+            "غير متاح"
+        }
+        val message = listOf(
+            "Ali Connector",
+            "الإصدار: $version",
+            "معرّف التطبيق: $packageName",
+            "إصدار Android: ${Build.VERSION.SDK_INT}",
+            "",
+            "معلومات الترخيص: لا يوجد حالياً ملف LICENSE مستقل في جذر المستودع؛ لذلك لا نعرض ترخيصاً غير موثّق."
+        ).joinToString("\n")
+        showSettingInfo("حول التطبيق", message)
     }
 
     private fun searchFdroidApps(rawQuery: String) {
@@ -1020,7 +1070,7 @@ class MainActivity : Activity() {
         return box
     }
 
-    private fun settingRow(title: String, subtitle: String, icon: String, color: Int) {
+    private fun settingRow(title: String, subtitle: String, icon: String, color: Int, onClick: () -> Unit) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1029,10 +1079,7 @@ class MainActivity : Activity() {
             setPadding(dp(16), 0, dp(16), 0)
             isClickable = true
             isFocusable = true
-            setOnClickListener {
-                android.widget.Toast.makeText(this@MainActivity,
-                    "سيتم تفعيل هذا الخيار ضمن إعدادات التطبيق.", android.widget.Toast.LENGTH_SHORT).show()
-            }
+            setOnClickListener { onClick() }
         }
         row.addView(IconView("chevron", muted), LinearLayout.LayoutParams(dp(18), dp(18)))
         val text = LinearLayout(this).apply {
