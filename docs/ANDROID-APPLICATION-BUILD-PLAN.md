@@ -578,3 +578,12 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Files: `src/runtime/android-runtime-discovery-policy.js`, `android-host/node24-runtime/src/main/assets/node24-entry.mjs`, and `test/android-runtime-discovery-policy.test.js`.
 - Commits: `b51c30071b6f6e5387d4926dcbcc87d5d4324661`, `c49747c965ecfeaec19ee5e6fe2a94a9732aa689`, `43dd3aa921c0b59a5b5c44d225cb9d9aab720cd1`.
 - Verification pending: Node tests and Android runtime bundle generation must be run after pulling these commits. No CI, Gradle task, APK build, install, or live external connection was started.
+
+
+### 35. Accurate partial-availability status in the home screen — 2026-12-08
+
+- Source review found the native home status mapped every `degraded` runtime to a generic total-failure label, even when provider isolation had preserved healthy connectors and tools.
+- Updated the status label to show partial availability and the surviving connector/tool counts when the runtime is degraded but usable. Full failure continues to show the failure label.
+- File: `android-host/app/src/main/java/io/ali/connector/AliConnectorApplication.kt`.
+- Source commit: `c8357ccbe49937879ecfd06fc091694e84cfe78c`.
+- Verification pending: Kotlin compilation after pull. No Gradle task, instrumentation, CI, APK build, or install was run for this text/status mapping change.
