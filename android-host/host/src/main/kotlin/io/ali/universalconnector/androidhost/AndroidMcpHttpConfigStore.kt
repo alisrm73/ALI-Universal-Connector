@@ -47,7 +47,7 @@ class AndroidMcpHttpConfigStore(context: Context) {
         val host = uri.host?.lowercase()
             ?: throw IllegalArgumentException("MCP endpoint must contain a valid DNS hostname.")
         require(HOST_PATTERN.matches(host) && host.contains('.') &&
-            !host.matches("^[0-9.]+$") &&
+            !Regex("^[0-9.]+$").matches(host) &&
             host != "localhost" && !host.endsWith(".local") &&
             !host.endsWith(".localhost") && !host.endsWith(".internal")
         ) { "MCP hostname must be a public DNS name, not a local host." }
