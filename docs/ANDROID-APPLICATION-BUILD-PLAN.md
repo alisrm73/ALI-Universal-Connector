@@ -549,3 +549,14 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Verification pending: Node tests, Kotlin compilation, Android instrumentation, and a real authenticated MCP endpoint have not yet been run after these edits. No CI, APK build, install, or external connection was started.
 
 - Additional security hardening after the 232-test run: re-approving an existing MCP profile ID with a different HTTPS endpoint is now rejected while the old profile may have a stored Bearer credential. The owner must revoke the old profile (which removes its credential) before approving a different endpoint. Android instrumentation coverage was extended for this case. This Kotlin-only hardening has not yet been compiled or run on Android.
+
+
+#### Verification addendum — 2026-12-08 (Kotlin compilation and JVM tests)
+
+- Owner ran all four compile-only tasks: `:host:compileDebugKotlin`, `:host:compileDebugAndroidTestKotlin`, `:app:compileDebugKotlin`, and `:app:compileDebugAndroidTestKotlin`.
+- Result: **BUILD SUCCESSFUL** (57 actionable tasks: 7 executed, 50 up-to-date). Main Kotlin sources and Android instrumentation-test sources compiled.
+- Owner then ran `:host:testDebugUnitTest` and `:app:testDebugUnitTest`.
+- Result: **BUILD SUCCESSFUL** (53 actionable tasks: 7 executed, 46 up-to-date). The host JVM unit-test task completed successfully; Gradle reported `:app:testDebugUnitTest` as `NO-SOURCE`, so no app JVM unit tests exist in that source set and no app test coverage is claimed.
+- Non-fatal warnings remain for deprecated Android system-bar APIs, the experimental Termux AAPT2 override, Gradle daemon environment integration, and Gradle features deprecated ahead of Gradle 10.
+- These results do not execute Android instrumentation tests, validate Android Keystore behavior on a device, or prove a live authenticated MCP connection.
+- No APK assemble/build, install, CI workflow, or external provider connection was performed. APK remains blocked pending full integration verification and separate owner approval.
