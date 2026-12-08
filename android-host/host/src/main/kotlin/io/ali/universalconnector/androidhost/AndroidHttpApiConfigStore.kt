@@ -44,6 +44,7 @@ class AndroidHttpApiConfigStore(context: Context) {
         val host = uri.host?.lowercase()
             ?: throw IllegalArgumentException("API base URL must contain a valid DNS hostname.")
         require(HOST_PATTERN.matches(host) && host.contains('.') &&
+            !host.matches("^[0-9.]+$") &&
             host != "localhost" && !host.endsWith(".local") &&
             !host.endsWith(".localhost") && !host.endsWith(".internal")
         ) { "API hostname must be a public DNS name, not a local host." }
@@ -66,8 +67,9 @@ class AndroidHttpApiConfigStore(context: Context) {
             }
             require(method in ALLOWED_METHODS) { "Unsupported HTTP method." }
             require(path.startsWith("/") && !path.startsWith("//") &&
-                !path.contains('\\\\') && !path.contains('#') && !path.contains('\\u0000') &&
-                !path.contains("://") && path.length <= 2048
+                path.indexOf('\\') < 0 && path.indexOf(0.toChar()) < 0 &&
+                !path.contains('#') && !path.contains("://") && !path.contains('?') &&
+                path.length <= 2048
             ) { "API operation path is invalid." }
             for (field in listOf("pathParams", "queryParams")) {
                 if (operation.has(field)) {
