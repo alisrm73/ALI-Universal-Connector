@@ -28,17 +28,30 @@ class IntegrationInterfaceDeclarationParserTest {
     }
 
     @Test
-    fun `host trust policy is required to verify a declared interface`() {
+    fun `unsupported Android transport cannot become verified through trust policy alone`() {
         val result = IntegrationInterfaceDeclarationParser.parse(
             packageName = "example.reader",
             rawMetadata = """[{"id":"reader-api","protocol":"https-json"}]""",
+            isTrusted = { _, _, _ -> true }
+        )
+
+        assertFalse(result.single()["supported"] as Boolean)
+        assertFalse(result.single()["verified"] as Boolean)
+    }
+
+    @Test
+    fun `supported messenger transport can be verified by host trust policy`() {
+        val result = IntegrationInterfaceDeclarationParser.parse(
+            packageName = "example.reader",
+            rawMetadata = """[{"id":"reader-mcp","protocol":"android-messenger-mcp","serviceClass":"example.reader.McpService"}]""",
             isTrusted = { packageName, interfaceId, protocol ->
                 packageName == "example.reader" &&
-                    interfaceId == "reader-api" &&
-                    protocol == "https-json"
+                    interfaceId == "reader-mcp" &&
+                    protocol == "android-messenger-mcp"
             }
         )
 
+        assertTrue(result.single()["supported"] as Boolean)
         assertTrue(result.single()["verified"] as Boolean)
     }
 
