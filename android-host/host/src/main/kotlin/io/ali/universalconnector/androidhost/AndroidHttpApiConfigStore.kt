@@ -17,7 +17,7 @@ class AndroidHttpApiConfigStore(context: Context) {
         Context.MODE_PRIVATE
     )
 
-    data class Profile(val id: String, val name: String, val host: String)
+    data class Profile(val id: String, val name: String, val host: String, val hasBearerAuth: Boolean)
 
     @Synchronized
     fun approve(rawDefinition: String): Profile {
@@ -125,6 +125,11 @@ class AndroidHttpApiConfigStore(context: Context) {
         }
 
         val normalized = JSONObject(definition.toString())
+        val existingRaw = preferences.getString(profileKey(id), null)
+        if (id in preferences.getStringSet(KEY_IDS, emptySet()).orEmpty() && existingRaw != null) {
+            val existingAuth = JSONObject(existingRaw).optJSONObject("config")?.optJSONObject("auth")
+            if (existingAuth != null) normalized.getJSONObject("config").put("auth", existingAuth)
+        }
         val serialized = normalized.toString()
         val current = preferences.getStringSet(KEY_IDS, emptySet()).orEmpty()
         require(id in current || current.size < MAX_PROFILES) { "The approved API profile limit has been reached." }
@@ -134,7 +139,34 @@ class AndroidHttpApiConfigStore(context: Context) {
             .putStringSet(KEY_IDS, current + id)
             .commit()
         ) { "Could not save the approved API profile." }
-        return Profile(id, name, host)
+        return Profile(id, name, host, normalized.getJSONObject("config").has("auth"))
+    }
+
+    @Synchronized
+    fun setBearerAuth(id: String) {
+        require(ID_PATTERN.matches(id)) { "Invalid API identifier." }
+        val raw = preferences.getString(profileKey(id), null)
+            ?: throw IllegalArgumentException("Approved API profile was not found.")
+        val definition = JSONObject(raw)
+        val reference = "http-api:" + id
+        definition.getJSONObject("config").put(
+            "auth",
+            JSONObject().put("type", "bearer").put("credentialReference", reference)
+        )
+        check(preferences.edit().putString(profileKey(id), definition.toString()).commit()) {
+            "Could not enable bearer authentication for this API."
+        }
+    }
+
+    @Synchronized
+    fun clearBearerAuth(id: String) {
+        require(ID_PATTERN.matches(id)) { "Invalid API identifier." }
+        val raw = preferences.getString(profileKey(id), null) ?: return
+        val definition = JSONObject(raw)
+        definition.getJSONObject("config").remove("auth")
+        check(preferences.edit().putString(profileKey(id), definition.toString()).commit()) {
+            "Could not disable bearer authentication for this API."
+        }
     }
 
     @Synchronized
@@ -152,7 +184,8 @@ class AndroidHttpApiConfigStore(context: Context) {
     @Synchronized
     fun list(): List<Profile> = readDefinitions().map { definition ->
         val uri = URI(definition.getJSONObject("config").getString("baseUrl"))
-        Profile(definition.getString("id"), definition.getString("name"), uri.host.lowercase())
+        Profile(definition.getString("id"), definition.getString("name"), uri.host.lowercase(),
+            definition.getJSONObject("config").has("auth"))
     }.sortedBy { it.id }
 
     /** Returns the exact host-owned definitions consumed by the embedded runtime. */
