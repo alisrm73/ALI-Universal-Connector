@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
+import android.text.InputFilter
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
@@ -58,6 +59,7 @@ class MainActivity : Activity() {
     private var fdroidSearchError: String? = null
     private var isFdroidSearching = false
     private var fdroidResultsView: LinearLayout? = null
+    private var fdroidSearchButton: TextView? = null
     private var appResults: LinearLayout? = null
     private var integrationResults: LinearLayout? = null
     private var systemStatusText: TextView? = null
@@ -301,10 +303,18 @@ class MainActivity : Activity() {
             textDirection = View.TEXT_DIRECTION_RTL
             setPadding(dp(14), 0, dp(14), 0)
         }
+        onlineSearch.setText(fdroidSearchQuery)
+        onlineSearch.filters = arrayOf(InputFilter.LengthFilter(100))
         content.addView(onlineSearch, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) })
-        content.addView(actionButton("بحث على الإنترنت") {
+        val searchButton = actionButton(
+            if (isFdroidSearching) "جارٍ البحث..." else "بحث على الإنترنت"
+        ) {
             searchFdroidApps(onlineSearch.text?.toString().orEmpty())
-        }, marginBottom(10))
+        } as TextView
+        fdroidSearchButton = searchButton
+        searchButton.isEnabled = !isFdroidSearching
+        searchButton.alpha = if (isFdroidSearching) 0.6f else 1f
+        content.addView(searchButton, marginBottom(10))
         fdroidResultsView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -362,6 +372,7 @@ class MainActivity : Activity() {
         fdroidSearchError = null
         fdroidResults = emptyList()
         isFdroidSearching = true
+        updateFdroidSearchButton()
         renderFdroidResults()
         discoveryExecutor.execute {
             try {
@@ -371,9 +382,10 @@ class MainActivity : Activity() {
                     fdroidResults = results
                     fdroidSearchError = null
                     isFdroidSearching = false
+                    updateFdroidSearchButton()
                     renderFdroidResults()
                 }
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 mainHandler.post {
                     if (isFinishing || isDestroyed) return@post
                     fdroidResults = emptyList()
@@ -382,6 +394,14 @@ class MainActivity : Activity() {
                     renderFdroidResults()
                 }
             }
+        }
+    }
+
+    private fun updateFdroidSearchButton() {
+        fdroidSearchButton?.apply {
+            isEnabled = !isFdroidSearching
+            text = if (isFdroidSearching) "جارٍ البحث..." else "بحث على الإنترنت"
+            alpha = if (isFdroidSearching) 0.6f else 1f
         }
     }
 
