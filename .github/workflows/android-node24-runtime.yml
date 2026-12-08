@@ -86,7 +86,7 @@ jobs:
         with:
           node-version: '24'
       - name: Test Node 24 loopback channel contract
-        run: node --test test/android-node24-tcp-channel.test.js
+        run: node --check android-host/node24-runtime/src/main/assets/node24-entry.mjs && node --test test/android-node24-tcp-channel.test.js test/android-node24-host-bridge.integration.test.js
       - name: Upload compiled runtime AAR
         uses: actions/upload-artifact@v4
         with:

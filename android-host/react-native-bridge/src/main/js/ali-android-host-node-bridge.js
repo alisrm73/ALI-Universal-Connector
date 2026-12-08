@@ -88,6 +88,9 @@ export function createAndroidHostNodeBridge({
     deleteCredential(reference, principalId, connectorId) {
       return request("deleteCredential", { reference, principalId, connectorId });
     },
+    reportRuntimeStatus(status) {
+      return request("reportRuntimeStatus", status);
+    },
     close() {
       if (closed) return;
       closed = true;

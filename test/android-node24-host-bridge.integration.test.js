@@ -23,13 +23,16 @@ async function withAndroidProtocolServer(token, callback) {
         }
         if (frame.type === "message" && frame.event === "ali-android-host-request") {
           const message = frame.message;
+          const result = message.operation === "reportRuntimeStatus"
+            ? { accepted: true }
+            : [{ packageName: "example.connector", label: "Example Connector" }];
           socket.write(JSON.stringify({
             type: "message",
             event: "ali-android-host-response",
             message: {
               id: message.id,
               ok: true,
-              result: [{ packageName: "example.connector", label: "Example Connector" }]
+              result
             }
           }) + "\n");
         }
@@ -58,6 +61,12 @@ test("Node 24 TCP channel connects the transport-neutral Android host bridge", a
         packageName: "example.connector",
         label: "Example Connector"
       }]);
+      assert.deepEqual(await bridge.reportRuntimeStatus({
+        state: "connected",
+        approvedServices: 0,
+        connectors: 0,
+        tools: 0
+      }), { accepted: true });
     } finally {
       bridge.close();
       channel.close();

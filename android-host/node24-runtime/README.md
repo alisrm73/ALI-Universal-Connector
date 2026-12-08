@@ -1,41 +1,62 @@
-# Native Node.js Mobile 24 runtime module
+# Embedded Node.js Mobile 24 runtime
 
-This module embeds the pinned Node.js Mobile runtime through JNI and exposes a plain Kotlin API. It deliberately has **no React Native dependency** and is not included in the default Android build until explicitly enabled. The app currently declares minSdk 23 while this runtime module declares minSdk 24; that compatibility boundary must be resolved explicitly before the app depends on this module.
+This module embeds the pinned Node.js Mobile runtime through JNI. It has no React Native dependency and is now part of the Android application build.
 
 ## Pinned runtime
 
-- Mobile runtime: `24.22.1-0` (pre-release mobile build)
-- Upstream Node.js: `24.22.1` (official security release)
-- Flavor: full ICU build, selected for complete locale support including Arabic
-- Android ABI: `arm64-v8a`
-- Minimum Android API for this native runtime module: 24
+- Mobile runtime: `24.22.1-0` (pre-release mobile packaging)
+- Upstream Node.js: `24.22.1`
+- Full ICU build for Arabic and other locale support
+- Native ABI: `arm64-v8a` only
+- Native runtime minimum: Android API 24
 - Archive SHA-256: `d6fd9f610fe5d81fede8f0d400c5a62723247725a19831835f15abf4f0604250`
-- License: MIT (upstream Node.js and mobile build recipe)
+- License: MIT
 
-The mobile packaging is still pre-release even though it is based on an official upstream security release. It must pass the app-level startup and bridge checks before release use.
+The mobile packaging is still pre-release. It must pass a physical ARM64 device smoke test before a release build is approved.
 
-## Prepare and compile
+## Android compatibility
+
+The application keeps its existing minimum SDK 23. The manifest explicitly overrides this library's API-24 minimum, and the application starts the Node runtime only when both conditions are met:
+
+- Android API 24 or newer
+- Device supports `arm64-v8a`
+
+On API 23 or non-ARM64 devices, the native application and discovery UI remain available; the embedded Node runtime is not loaded. Do not remove this runtime guard or the manifest compatibility declaration without reviewing this boundary.
+
+## Build
 
 From the repository root:
 
 ```bash
 bash android-host/node24-runtime/scripts/fetch-libnode-arm64.sh
 cd android-host
-gradle -PincludeNode24Runtime=true :node24-runtime:assembleDebug
+gradle :app:assembleDebug
 ```
 
-The runtime archive and extracted native library are downloaded only during the build and are not committed.
+The pinned archive is downloaded and SHA-256 verified during the build. The native runtime is large (approximately 112 MB before APK packaging); it is not committed to Git. CI installs the matching Android NDK and CMake toolchain.
 
-## Kotlin API
+## App startup and bridge
 
-`Node24RuntimeEngine(context)` provides:
-- `stageRuntimeAssets()`: copies the authenticated loopback channel client into app-private storage.
-- `start(entryScriptRelativePath, extraArguments, onExit, onFailure)`: starts one Node.js instance on a dedicated background thread.
-- Entry scripts must be existing files inside the app's private `filesDir`; paths outside it are rejected.
-- Startup arguments are bounded and string-only.
+At app-process startup, `AliConnectorApplication`:
 
-Node.js runs in-process. The app must own the entry script, its ESM files and its npm runtime dependencies. The engine does not install packages, fetch remote code, or start a connector automatically.
+1. Starts `AndroidHostTcpBridgeServer` on `127.0.0.1` and an ephemeral port.
+2. Writes the one-time 256-bit bridge token to app-private startup configuration.
+3. Stages the connector JavaScript sources, TCP channel, and transport-neutral Android bridge into app-private storage.
+4. Starts one in-process Node runtime.
 
-## Current boundary
+The Node entrypoint deletes the startup configuration after reading it, authenticates to the loopback server, and uses the existing Android bridge for application discovery, integration inspection, Messenger MCP sessions, and Keystore credentials. No package installation or remote code download occurs at runtime.
 
-This commit adds and compiles the native runtime foundation only. It does not yet connect the runtime to the Android host TCP dispatcher, package the complete connector engine, configure trusted integrations, or prove end-to-end MCP operation. The app's default-deny trust and approval rules remain unchanged.
+## Trust and execution boundaries
+
+- Only interfaces explicitly approved in the app's integrations screen are passed to the MCP runtime.
+- Discovery metadata alone never grants trust.
+- The trust record is bound to the Android package, exported service component, and signing-certificate SHA-256.
+- The host revalidates trust and signer identity on every MCP exchange; revocation blocks subsequent calls immediately.
+- The runtime polls for approved integrations and discovers their MCP tools.
+- Tool execution remains deny-by-default. The runtime's approval callback currently rejects write/admin requests, and the app UI does not yet expose per-operation grants or execution controls.
+
+A connected runtime or discovered tool count is not proof that tool execution is enabled.
+
+## Verification boundary
+
+CI can verify the archive digest, compile the ARM64 native library and app, run host tests, and test the Node/TCP bridge contract. The standard x86_64 emulator does not execute the ARM64 Node native library. A physical ARM64 device smoke test is still required to prove in-app Node startup, live host discovery, approval, MCP tool discovery, and immediate revocation before release.

@@ -36,7 +36,7 @@ jobs:
         with:
           packages: platform-tools
       - name: Install Android SDK platform
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -62,6 +62,8 @@ jobs:
       - name: Compile React Native Android bridge library
         working-directory: android-host
         run: gradle :react-native-bridge:assembleDebug
+      - name: Download and verify pinned Node.js Mobile ARM64 runtime
+        run: bash android-host/node24-runtime/scripts/fetch-libnode-arm64.sh
       - name: Build Ali Connector Android application
         working-directory: android-host
         run: gradle :app:assembleDebug

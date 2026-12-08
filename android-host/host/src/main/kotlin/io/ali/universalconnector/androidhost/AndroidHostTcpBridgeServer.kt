@@ -25,7 +25,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * peer at a time. Discovery, sessions, trust and credentials remain owned by
  * the existing Android host classes.
  */
-class AndroidHostTcpBridgeServer(context: Context) : Closeable {
+class AndroidHostTcpBridgeServer(
+    context: Context,
+    private val onRuntimeStatusChanged: (Map<String, Any?>) -> Unit = {}
+) : Closeable {
     data class Endpoint(val port: Int, val token: String)
 
     private data class SessionKey(val serverId: String, val sessionId: String)
@@ -215,8 +218,29 @@ class AndroidHostTcpBridgeServer(context: Context) : Closeable {
                 )
                 mapOf("deleted" to true)
             }
+            "reportRuntimeStatus" -> reportRuntimeStatus(payload)
             else -> throw IllegalArgumentException("Unsupported Android host operation.")
         }
+    }
+
+    private fun reportRuntimeStatus(payload: JSONObject): Map<String, Any?> {
+        val state = payload.getString("state")
+        require(state == "connected" || state == "degraded") {
+            "Invalid Node runtime status."
+        }
+        fun count(key: String): Int {
+            val value = payload.getInt(key)
+            require(value in 0..1000) { "Invalid Node runtime status count." }
+            return value
+        }
+        val status = mapOf(
+            "state" to state,
+            "approvedServices" to count("approvedServices"),
+            "connectors" to count("connectors"),
+            "tools" to count("tools")
+        )
+        onRuntimeStatusChanged(status)
+        return mapOf("accepted" to true)
     }
 
     private fun storeCredential(payload: JSONObject): Map<String, Any?> {

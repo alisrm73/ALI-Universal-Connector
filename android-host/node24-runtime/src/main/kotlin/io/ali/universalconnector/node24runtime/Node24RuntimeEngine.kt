@@ -8,17 +8,22 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Starts the embedded Node.js Mobile runtime without React Native.
  *
- * The app owns the JavaScript entrypoint and all runtime dependencies. This
- * class only stages the small native-channel asset and starts one in-process
- * Node instance from app-private storage.
+ * The app-owned JavaScript runtime and the native host bridge are copied into
+ * app-private storage before Node is started. No package installation or
+ * network code download is performed at runtime.
  */
 class Node24RuntimeEngine(context: Context) {
     companion object {
         private const val MAX_ARGUMENTS = 32
         private const val MAX_ARGUMENT_LENGTH = 4096
         private const val MAX_ARGUMENT_BYTES = 32768
-        private const val CHANNEL_ASSET = "node24-tcp-channel.mjs"
         private const val RUNTIME_DIRECTORY = "ali-connector-runtime"
+        private val ROOT_ASSETS = listOf(
+            "node24-tcp-channel.mjs",
+            "node24-entry.mjs",
+            "ali-android-host-node-bridge.js"
+        )
+        private val SOURCE_DIRECTORIES = listOf("core", "providers", "runtime", "transports")
 
         init {
             System.loadLibrary("c++_shared")
@@ -42,8 +47,8 @@ class Node24RuntimeEngine(context: Context) {
     ): Int
 
     /**
-     * Copies the Node TCP channel client into a private runtime directory.
-     * The returned directory is under filesDir and is not shared with other apps.
+     * Stages the reviewed connector core and bridge sources under filesDir.
+     * Each file is written atomically; the destination is never shared.
      */
     fun stageRuntimeAssets(): File {
         val directory = File(appContext.filesDir, RUNTIME_DIRECTORY).canonicalFile
@@ -51,31 +56,81 @@ class Node24RuntimeEngine(context: Context) {
             "Unable to prepare private Node.js runtime storage."
         }
 
-        val destination = File(directory, CHANNEL_ASSET)
+        ROOT_ASSETS.forEach { asset ->
+            copyAssetTree(asset, File(directory, asset))
+        }
+        SOURCE_DIRECTORIES.forEach { assetDirectory ->
+            copyAssetTree(assetDirectory, File(directory, assetDirectory))
+        }
+        writeAtomic(
+            File(directory, "package.json"),
+            """{"type":"module"}""".toByteArray(Charsets.UTF_8)
+        )
+        return directory
+    }
+
+    private fun copyAssetTree(assetPath: String, destination: File) {
+        require(assetPath.isNotBlank() && !assetPath.startsWith("/") &&
+            !assetPath.split('/').any { it == "." || it == ".." }) {
+            "Invalid packaged runtime asset path."
+        }
+        val children = appContext.assets.list(assetPath)?.toList().orEmpty()
+        if (children.isNotEmpty()) {
+            check(destination.isDirectory || destination.mkdirs()) {
+                "Unable to prepare a private runtime asset directory."
+            }
+            children.forEach { child ->
+                require(child.isNotBlank() && child != "." && child != ".." &&
+                    '/' !in child && '\\' !in child) {
+                    "Invalid packaged runtime asset entry."
+                }
+                copyAssetTree("$assetPath/$child", File(destination, child))
+            }
+            return
+        }
+
+        val canonicalRoot = File(appContext.filesDir, RUNTIME_DIRECTORY).canonicalFile
+        val canonicalDestination = destination.canonicalFile
+        check(canonicalDestination.path.startsWith(canonicalRoot.path + File.separator)) {
+            "Runtime asset destination escaped app-private storage."
+        }
+        appContext.assets.open(assetPath).use { input ->
+            val temporary = File(destination.parentFile, destination.name + ".stage")
+            temporary.outputStream().use { output ->
+                input.copyTo(output)
+                output.flush()
+                output.fd.sync()
+            }
+            check(temporary.renameTo(destination) || run {
+                destination.delete()
+                temporary.renameTo(destination)
+            }) {
+                temporary.delete()
+                "Unable to commit a staged runtime asset."
+            }
+        }
+    }
+
+    private fun writeAtomic(destination: File, bytes: ByteArray) {
         val atomicFile = AtomicFile(destination)
         var output: java.io.FileOutputStream? = null
         try {
-            appContext.assets.open(CHANNEL_ASSET).use { input ->
-                val stream = atomicFile.startWrite()
-                output = stream
-                input.copyTo(stream)
-                stream.fd.sync()
-                atomicFile.finishWrite(stream)
-                output = null
-            }
+            val stream = atomicFile.startWrite()
+            output = stream
+            stream.write(bytes)
+            stream.fd.sync()
+            atomicFile.finishWrite(stream)
+            output = null
         } catch (failure: Throwable) {
             output?.let(atomicFile::failWrite)
             throw failure
         }
-        return directory
     }
 
     /**
      * Starts Node once per app process. The entry script must already exist
-     * inside filesDir. Callbacks run on the dedicated Node thread.
-     *
-     * A true return value means the native start thread was launched, not that
-     * the JavaScript application or any integration is ready.
+     * inside filesDir. A true return means the native thread launched; readiness
+     * is reported later through the authenticated host bridge.
      */
     fun start(
         entryScriptRelativePath: String,
@@ -138,5 +193,4 @@ class Node24RuntimeEngine(context: Context) {
         }
         return true
     }
-
 }

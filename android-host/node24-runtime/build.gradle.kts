@@ -36,5 +36,9 @@ android {
         }
     }
 
-    sourceSets.getByName("main").jniLibs.srcDir("libnode/bin")
+    sourceSets.getByName("main").apply {
+        jniLibs.srcDir("libnode/bin")
+        assets.srcDir("../react-native-bridge/src/main/js")
+        assets.srcDir("../../src")
+    }
 }

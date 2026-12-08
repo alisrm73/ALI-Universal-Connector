@@ -27,4 +27,5 @@ android {
 
 dependencies {
     implementation(project(":host"))
+    implementation(project(":node24-runtime"))
 }

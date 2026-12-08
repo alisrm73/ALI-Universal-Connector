@@ -53,9 +53,21 @@ class MainActivity : Activity() {
     private var appSearchQuery = ""
     private var appResults: LinearLayout? = null
     private var integrationResults: LinearLayout? = null
+    private var systemStatusText: TextView? = null
+    private var systemStatusDot: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AliConnectorApplication.statusListener = { value ->
+            mainHandler.post {
+                val color = if (value.contains("متصل") || value.contains("موثوق")) teal else amber
+                systemStatusText?.apply {
+                    text = value
+                    setTextColor(color)
+                }
+                systemStatusDot?.background = rounded(color, 4)
+            }
+        }
         window.statusBarColor = page
         window.navigationBarColor = Color.WHITE
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
@@ -63,6 +75,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        AliConnectorApplication.statusListener = null
         discoveryExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -183,14 +196,20 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(232, 248, 244), 20)
             setPadding(dp(10), dp(7), dp(10), dp(7))
         }
-        pill.addView(dot(amber), LinearLayout.LayoutParams(dp(8), dp(8)))
-        pill.addView(label("قيد التجهيز", 11f, teal, true, Gravity.CENTER).apply {
+        val runtimeLabel = AliConnectorApplication.runtimeStatusLabel
+        val runtimeColor = if (runtimeLabel.contains("متصل") || runtimeLabel.contains("موثوق")) teal else amber
+        val runtimeDot = dot(runtimeColor)
+        systemStatusDot = runtimeDot
+        pill.addView(runtimeDot, LinearLayout.LayoutParams(dp(8), dp(8)))
+        val runtimeText = label(runtimeLabel, 11f, runtimeColor, true, Gravity.CENTER).apply {
             setPadding(dp(6), 0, 0, 0)
-        })
+        }
+        systemStatusText = runtimeText
+        pill.addView(runtimeText)
         status.addView(pill)
         val spacer = View(this)
         status.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
-        status.addView(dot(amber), LinearLayout.LayoutParams(dp(8), dp(8)))
+        status.addView(dot(runtimeColor), LinearLayout.LayoutParams(dp(8), dp(8)))
         status.addView(label("حالة النظام", 14f, navy, true, Gravity.END).apply {
             setPadding(dp(8), 0, 0, 0)
         })
