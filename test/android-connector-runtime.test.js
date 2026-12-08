@@ -234,3 +234,38 @@ test("embedded Android HTTPS JSON transport defaults to read-only methods", asyn
     await runtime.close();
   }
 });
+
+test("embedded Android runtime registers remote MCP only with an explicit HTTPS host allowlist", async () => {
+  const nativeModule = createNativeModule();
+  const runtime = createAndroidConnectorRuntime({
+    nativeModule,
+    mcpStreamableHttp: {
+      allowedHosts: ["mcp.example.test"],
+      servers: [{
+        id: "remote.mcp.fixture",
+        name: "Remote MCP Fixture",
+        version: "1.0.0",
+        config: { url: "https://mcp.example.test/mcp" }
+      }]
+    }
+  });
+
+  try {
+    assert.deepEqual(runtime.providerIds, ["mcp.streamable-http"]);
+  } finally {
+    await runtime.close();
+  }
+
+  assert.throws(() => createAndroidConnectorRuntime({
+    nativeModule: createNativeModule(),
+    mcpStreamableHttp: {
+      allowedHosts: ["MCP.EXAMPLE.TEST"],
+      servers: [{
+        id: "remote.mcp.invalid",
+        name: "Invalid Remote MCP",
+        version: "1.0.0",
+        config: { url: "https://mcp.example.test/mcp" }
+      }]
+    }
+  }), /lowercase MCP HTTPS host/);
+});
