@@ -79,7 +79,7 @@ class AndroidHttpApiConfigStore(context: Context) {
                 (0 until params.length()).map { params.getString(it) }
             }.orEmpty()
             require(pathParams.all { path.contains("{$it}") } &&
-                Regex("\\{([A-Za-z][A-Za-z0-9_]*)}").findAll(path).map { it.groupValues[1] }.toSet() == pathParams.toSet()
+                Regex("\\{([A-Za-z][A-Za-z0-9_]*)\\}").findAll(path).map { it.groupValues[1] }.toSet() == pathParams.toSet()
             ) { "API operation path parameters do not match the path template." }
             if (operation.has("bodyParam")) {
                 val bodyParam = operation.getString("bodyParam")
