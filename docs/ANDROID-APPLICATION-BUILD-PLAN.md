@@ -54,16 +54,17 @@ Design rules:
 
 Create a real Android application host that consumes the existing Android libraries and existing JavaScript connector engine.
 
-Preferred integration direction:
-1. Add a dedicated Android application module with `com.android.application`; keep the current `:host` and `:react-native-bridge` modules as libraries.
-2. Use the existing React Native bridge as the Kotlin-to-JavaScript boundary. The host app must register the existing native package and install the Node bridge exactly as documented in `android-host/react-native-bridge/README.md`.
-3. Package and initialize the existing Node.js Mobile runtime through an explicitly pinned, compatibility-tested version. The current experimental smoke result is not sufficient by itself; prove startup, module loading, shutdown, and error handling inside the actual host app before relying on it.
-4. Inject a configured `AndroidMessengerMcpSessionHost` and host-owned trust resolver. Never trust discovered package metadata as approval.
-5. Connect the existing discovery adapters, connector manager, permission policy, transport lifecycle, and credential-vault provider through explicit host interfaces. Do not duplicate their policy in the UI.
-6. Keep credential material in Android Keystore-backed storage. Never place tokens, passwords, private keys, or credentials in source code, assets, logs, ordinary preferences, or backups.
-7. Keep package visibility scoped to the existing manifest queries. Do not request broad package visibility.
+Selected integration direction — 2026-12-08 (implementation in progress):
+1. Keep `:app` as the existing native Kotlin Android application. Do not introduce a React Native application runtime or rewrite the approved screens.
+2. Embed Node.js Mobile `24.22.1-0` through JNI behind a plain Kotlin API. This mobile build is a pre-release package based on the official Node.js `v24.22.1` security release; it is not represented as a stable mobile release.
+3. Use the full-ICU ARM64 runtime flavor, pinned to archive SHA-256 `d6fd9f610fe5d81fede8f0d400c5a62723247725a19831835f15abf4f0604250`. Full ICU is selected for complete locale support, including Arabic. The upstream Node.js and mobile build recipe are MIT-licensed and free; the archive is fetched at build time and must pass SHA-256 verification.
+4. Use a native Kotlin TCP host on `127.0.0.1` as the Node boundary: one authenticated local peer, a fresh 256-bit in-memory token per start, JSON-line framing, and a strict 2 MiB message limit. No remote listener or cloud relay is involved.
+5. Reuse the existing Node-side `createAndroidHostNodeBridge` contract over that channel. It does not require React Native itself. Keep `:react-native-bridge` in the repository for its existing compatibility/tests, but do not package it into `:app` or add React Native to the application runtime.
+6. The native dispatcher must call the existing `AndroidDiscoveryHost`, `AndroidKeystoreCredentialProvider`, `AndroidMcpServiceTrustStore`, and `AndroidMessengerMcpSessionHost`. Trust remains deny-by-default; discovery does not grant trust or connect automatically.
+7. Package the existing JavaScript engine and its production dependencies into app-private storage at build time. Do not install packages at runtime or fetch executable code from a remote service. A reproducible dependency lockfile is required before this packaging step; the repository currently has no `package-lock.json`.
+8. Do not add a new Maven or npm dependency for the bridge. The native Node runtime is the only selected external runtime component; NDK and CMake are build toolchains, not app services. No paid SDK, subscription, or cloud dependency is permitted.
 
-Before adding or changing any dependency, record its purpose, exact version, license, compatibility, free/open-source status, and impact. No paid SDK, subscription, cloud dependency, or new dependency is approved by this plan alone.
+Compatibility gate: the native runtime module currently declares minSdk 24, while the app still declares minSdk 23. Do not wire the module into the app until API 23 compatibility is proven or the app's minimum API is deliberately aligned to 24. The owner's Android 13 device is API 33.
 
 Approved application ID: `io.ali.connector` (owner-approved on 2026-12-07; use this exact ID for the application module and do not change it without fresh approval).
 
@@ -119,7 +120,7 @@ No chat assistant, AI features, social feeds, unnecessary dashboards, or extra n
 | 0. Plan and baseline | Preserve current main; confirm app ID, palette, logo treatment, runtime version and dependency review | Owner-approved decisions; baseline commit recorded |
 | 1. Brand assets | Replace only the old logo wordmark; prepare source logo, splash artwork, adaptive icon foreground/background and launcher density resources | Image dimensions, visual review, asset inventory and checksums |
 | 2. Android app shell | Add application module, launcher activity, app label, theme, splash, RTL setup and four-tab navigation | Debug APK builds and installs; launcher icon/name verified on emulator |
-| 3. Runtime and bridge | Register current native bridge; package Node runtime; initialize/shutdown safely; connect existing engine | In-app runtime smoke tests, bridge contract tests, failure/restart tests |
+| 3. Runtime and bridge | Embed the pinned Node 24 runtime through JNI; connect it to a native authenticated loopback TCP dispatcher; load the existing engine from app-private storage | Native AAR build, in-app Node startup/module-load/shutdown tests, bridge contract tests, failure/restart tests |
 | 4. Discovery and integrations UI | Connect package/interface discovery and render truthful states/details | Tests for visibility limits, malformed metadata, duplicates and no auto-connect |
 | 5. Trust, approvals and vault | Wire trust store, certificate pinning, permission approvals, revocation and Keystore provider | Positive/negative security tests; secrets absent from logs and app data exports |
 | 6. Stabilization | RTL/accessibility checks, lifecycle/network/error handling, regression suite and release configuration | Full test report, device/emulator evidence, APK artifact and release checklist |
@@ -247,3 +248,17 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Android Discovery Host run `47944954120` on the same commit: Android host unit tests, host library compilation, React Native bridge compilation, app debug APK assembly, and APK artifact upload completed successfully. API 35 Keystore instrumentation was still running when this entry was recorded.
 - APK artifact `16114454653`, `app-debug.apk` size 888,039 bytes; SHA-256 `6b1d1091b16a10e0b07d82e71e37e550fbf863b79e7f068200db226e72546dae`. Artifact extracted and verified in the working container. No physical-device install or discovery scan has been performed for this build.
 - The full Node.js Mobile runtime is not yet integrated. The published `nodejs-mobile-react-native` package currently reports Node.js 18.20.4, while the separately tested ARM64 runtime is 24.22.1-0; it was not added. The next runtime-bootstrap step must preserve the native UI and use a compatible, pinned route; the 24.22.1-0 runtime remains experimental.
+
+
+## 12. Runtime integration work log — 2026-12-08
+
+- Starting point: `main` at `b8c614302244be78da908b381e6c1bf531132b31`.
+- Reviewed the existing Android application, host library, JavaScript runtime factory, credential provider, session host, and optional React Native bridge. The current app is Kotlin-native and is not wired to a Node runtime.
+- Reviewed the isolated Node 24 foundation branch. It is 8 commits ahead and 46 behind current `main`, and its runtime and TCP modules depend on React Native. It was not merged or copied wholesale.
+- Selected the direct Kotlin/JNI route to preserve the approved native app architecture and avoid adding React Native to the app.
+- Added an opt-in `:node24-runtime` Android library module under `android-host/node24-runtime`: pinned Node.js Mobile 24.22.1-0 ARM64 full-ICU archive, SHA-256 verification script, CMake/JNI startup, plain Kotlin `Node24RuntimeEngine`, and a loopback TCP client asset. The module is deliberately excluded from the default app build.
+- Added `test/android-node24-tcp-channel.test.js` covering loopback-only configuration, token handshake, message exchange, and frame limits. Added a dedicated Android runtime AAR workflow and path filters. These commits do not yet prove the workflow ran or that the native AAR compiled.
+- No app dependency, React Native runtime, npm dependency, Android permission, minSdk change, UI change, APK build, or physical-device action has been made.
+- Confirmed `package-lock.json` is absent. Reproducible packaging of the existing JavaScript engine is blocked until a lockfile is generated and reviewed.
+- Current code remains a runtime foundation only: the Kotlin TCP server/dispatcher, app lifecycle wiring, connector bootstrap, trusted integration configuration, and app-level tests are not yet implemented. No end-to-end integration is claimed.
+- Next: implement and test the native Kotlin TCP dispatcher against the existing bridge contract, then resolve the minSdk and lockfile gates before wiring the runtime into the app.
