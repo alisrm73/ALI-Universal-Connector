@@ -55,7 +55,7 @@ class AliConnectorApplication : Application() {
             writeStartupConfiguration(configFile, endpoint.port, endpoint.token)
 
             val started = engine.start(
-                entryScriptRelativePath = "ali-connector-runtime/node24-entry.mjs",
+                entryScriptRelativePath = "ali-connector-runtime/node24-entry.bundle.mjs",
                 extraArguments = listOf(configFile.absolutePath),
                 onExit = {
                     publishStatus("توقف المحرك")
