@@ -24,6 +24,16 @@ class AliConnectorApplication : Application() {
         }
     }
 
+    fun executeTool(
+        connectorId: String,
+        operation: String,
+        principalId: String,
+        input: Map<String, Any?>
+    ): Any? {
+        val bridge = hostBridge ?: throw IllegalStateException("المحرك غير متصل حالياً.")
+        return bridge.invokeTool(connectorId, operation, principalId, input)
+    }
+
     private fun startEmbeddedRuntime() {
         if (Build.VERSION.SDK_INT < 24 || Build.SUPPORTED_ABIS.none { it == "arm64-v8a" }) {
             publishStatus("المحرك غير متاح على هذا الجهاز")
