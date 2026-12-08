@@ -21,6 +21,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.UUID
 
 /**
  * Authenticated, app-local TCP boundary between the embedded Node runtime and
@@ -38,6 +40,18 @@ class AndroidHostTcpBridgeServer(
 
     private data class SessionKey(val serverId: String, val sessionId: String)
 
+    private class PendingToolInvocation(
+        val requestId: String,
+        val connectorId: String,
+        val operation: String,
+        val principalId: String,
+        val input: Map<String, Any?>
+    ) {
+        val completed = CountDownLatch(1)
+        @Volatile var result: Any? = null
+        @Volatile var failure: String? = null
+    }
+
     private val appContext = context.applicationContext
     private val trustStore = AndroidMcpServiceTrustStore(appContext)
     private val discoveryHost = AndroidDiscoveryHost(appContext) { packageName, interfaceId, protocol ->
@@ -49,6 +63,8 @@ class AndroidHostTcpBridgeServer(
     private val operationPermissions = AndroidOperationPermissionStore(appContext)
     private val sessionHost = AndroidMessengerMcpSessionHost(appContext, trustStore)
     private val sessions = ConcurrentHashMap.newKeySet<SessionKey>()
+    private val toolInvocationQueue = LinkedBlockingQueue<PendingToolInvocation>()
+    private val pendingToolInvocations = ConcurrentHashMap<String, PendingToolInvocation>()
     private val started = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
 
@@ -167,6 +183,77 @@ class AndroidHostTcpBridgeServer(
         }
     }
 
+
+    /**
+     * Queues one user-approved UI invocation for the embedded Node runtime.
+     * The Node side polls the queue and executes through ConnectorManager, so
+     * the existing permission and per-call approval gates remain authoritative.
+     */
+    fun invokeTool(
+        connectorId: String,
+        operation: String,
+        principalId: String,
+        input: Map<String, Any?>
+    ): Any? {
+        require(connectorId.matches(Regex("^[a-z0-9][a-z0-9._-]{1,63}$"))) { "Invalid connector identifier." }
+        require(operation.matches(Regex("^[a-z][a-zA-Z0-9._-]{0,63}$"))) { "Invalid operation identifier." }
+        require(principalId.isNotBlank() && principalId.length <= 128) { "Invalid principal identifier." }
+        check(!closed.get()) { "Android host bridge is closed." }
+        val encoded = JSONObject(input).toString().toByteArray(Charsets.UTF_8)
+        require(encoded.size <= MAX_MESSAGE_BYTES) { "Tool input exceeds the 2 MiB limit." }
+        val requestId = UUID.randomUUID().toString()
+        val pending = PendingToolInvocation(requestId, connectorId, operation, principalId, input)
+        check(pendingToolInvocations.putIfAbsent(requestId, pending) == null)
+        check(toolInvocationQueue.offer(pending)) {
+            pendingToolInvocations.remove(requestId)
+            "Unable to queue the tool invocation."
+        }
+        try {
+            if (!pending.completed.await(TOOL_INVOCATION_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                throw IllegalStateException("Tool execution timed out.")
+            }
+            pending.failure?.let { throw IllegalStateException(it) }
+            return pending.result
+        } finally {
+            pendingToolInvocations.remove(requestId)
+            toolInvocationQueue.remove(pending)
+        }
+    }
+
+    private fun pollToolCommands(): List<Map<String, Any?>> {
+        val commands = ArrayList<Map<String, Any?>>(MAX_PENDING_TOOL_BATCH)
+        repeat(MAX_PENDING_TOOL_BATCH) {
+            val pending = toolInvocationQueue.poll() ?: return@repeat
+            if (pendingToolInvocations.containsKey(pending.requestId)) {
+                commands.add(mapOf(
+                    "requestId" to pending.requestId,
+                    "connectorId" to pending.connectorId,
+                    "operation" to pending.operation,
+                    "principalId" to pending.principalId,
+                    "input" to pending.input
+                ))
+            }
+        }
+        return commands
+    }
+
+    private fun reportToolResult(payload: JSONObject): Map<String, Any?> {
+        val requestId = payload.getString("requestId")
+        require(requestId.length in 1..64) { "Invalid tool result request identifier." }
+        val pending = pendingToolInvocations[requestId]
+            ?: return mapOf("accepted" to false)
+        if (payload.optBoolean("ok", false)) {
+            val result = payload.opt("result")
+            val resultBytes = JSONObject(mapOf("result" to result)).toString().toByteArray(Charsets.UTF_8)
+            require(resultBytes.size <= MAX_MESSAGE_BYTES) { "Tool result exceeds the 2 MiB limit." }
+            pending.result = fromJsonValue(result)
+        } else {
+            pending.failure = payload.optString("error", "Tool execution failed.").take(MAX_ERROR_LENGTH)
+        }
+        pending.completed.countDown()
+        return mapOf("accepted" to true)
+    }
+
     private fun authenticate(suppliedToken: String): Boolean {
         if (suppliedToken.isBlank() || suppliedToken.length > MAX_TOKEN_CHARS) return false
         val expected = bridgeToken ?: return false
@@ -245,6 +332,8 @@ class AndroidHostTcpBridgeServer(
             )
             "requestOperationApproval" -> requestOperationApproval(payload)
             "reportRuntimeStatus" -> reportRuntimeStatus(payload)
+            "pollToolCommands" -> pollToolCommands()
+            "reportToolResult" -> reportToolResult(payload)
             else -> throw IllegalArgumentException("Unsupported Android host operation.")
         }
     }
@@ -488,6 +577,12 @@ class AndroidHostTcpBridgeServer(
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        pendingToolInvocations.values.forEach { pending ->
+            pending.failure = "Android host bridge closed."
+            pending.completed.countDown()
+        }
+        pendingToolInvocations.clear()
+        toolInvocationQueue.clear()
         bridgeToken?.fill(0)
         bridgeToken = null
         try {
@@ -517,6 +612,8 @@ class AndroidHostTcpBridgeServer(
         private const val MAX_ERROR_LENGTH = 256
         private const val HANDSHAKE_TIMEOUT_MS = 10_000
         private const val APPROVAL_TIMEOUT_SECONDS = 60L
+        private const val TOOL_INVOCATION_TIMEOUT_SECONDS = 120L
+        private const val MAX_PENDING_TOOL_BATCH = 8
         private const val MAX_CONNECTORS = 100
         private const val MAX_OPERATIONS_PER_CONNECTOR = 100
         private const val MAX_TOTAL_OPERATIONS = 1000
