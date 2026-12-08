@@ -270,3 +270,39 @@ test("embedded Android runtime registers remote MCP only with an explicit HTTPS 
     }
   }), /lowercase MCP HTTPS host/);
 });
+
+
+test("embedded Android runtime isolates a failed remote provider from a healthy Android Messenger provider", async () => {
+  const nativeModule = createNativeModule();
+  const runtime = createAndroidConnectorRuntime({
+    nativeModule,
+    servers: [{
+      id: "android.healthy",
+      name: "Healthy Android Provider",
+      version: "1.0.0",
+      config: { serverId: "healthy.server", protocol: "mcp" }
+    }],
+    mcpStreamableHttp: {
+      allowedHosts: ["mcp.example.test"],
+      fetchImpl: async () => { throw new Error("remote endpoint unavailable"); },
+      servers: [{
+        id: "remote.unavailable",
+        name: "Unavailable Remote MCP",
+        version: "1.0.0",
+        config: { url: "https://mcp.example.test/mcp" }
+      }]
+    }
+  });
+
+  try {
+    const results = await runtime.discover();
+    assert.equal(results.length, 2);
+    assert.equal(results[0].providerId, "android.host.mcp");
+    assert.equal(results[0].registered[0].id, "android.healthy");
+    assert.equal(results[1].providerId, "mcp.streamable-http");
+    assert.match(results[1].error, /remote endpoint unavailable|MCP HTTP request failed/i);
+    assert.equal(runtime.connectorRegistry.get("android.healthy").id, "android.healthy");
+  } finally {
+    await runtime.close();
+  }
+});
