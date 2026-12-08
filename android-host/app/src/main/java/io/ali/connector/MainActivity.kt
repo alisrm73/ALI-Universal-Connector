@@ -351,6 +351,80 @@ class MainActivity : Activity() {
         settingRow("حول التطبيق", "الإصدار ومعلومات الترخيص", "settings", navy)
     }
 
+    private fun searchFdroidApps(rawQuery: String) {
+        val query = rawQuery.trim()
+        if (query.isEmpty()) {
+            android.widget.Toast.makeText(this, "اكتب اسم التطبيق أو كلمة للبحث.", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (isFdroidSearching) return
+        fdroidSearchQuery = query
+        fdroidSearchError = null
+        fdroidResults = emptyList()
+        isFdroidSearching = true
+        renderFdroidResults()
+        discoveryExecutor.execute {
+            try {
+                val results = FdroidSearchClient.search(query)
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    fdroidResults = results
+                    fdroidSearchError = null
+                    isFdroidSearching = false
+                    renderFdroidResults()
+                }
+            } catch (_: Throwable) {
+                mainHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    fdroidResults = emptyList()
+                    fdroidSearchError = "تعذر الاتصال بخدمة البحث. تحقق من الإنترنت وحاول مجدداً."
+                    isFdroidSearching = false
+                    renderFdroidResults()
+                }
+            }
+        }
+    }
+
+    private fun renderFdroidResults() {
+        val target = fdroidResultsView ?: return
+        target.removeAllViews()
+        if (isFdroidSearching) {
+            target.addView(label("جارٍ البحث عبر الإنترنت...", 12f, blue, true, Gravity.CENTER).apply {
+                setPadding(0, dp(14), 0, dp(14))
+            })
+            return
+        }
+        if (fdroidSearchError != null) {
+            target.addView(label(fdroidSearchError!!, 11f, red, false, Gravity.RIGHT).apply {
+                setPadding(0, dp(8), 0, dp(12))
+            })
+            return
+        }
+        if (fdroidSearchQuery.isNotBlank() && fdroidResults.isEmpty()) {
+            target.addView(label("لا توجد نتائج لهذا البحث.", 11f, muted, false, Gravity.CENTER).apply {
+                setPadding(0, dp(12), 0, dp(12))
+            })
+            return
+        }
+        fdroidResults.forEach { app ->
+            target.addView(
+                resultCard(
+                    app.name,
+                    app.summary.ifBlank { "لا يوجد وصف متاح." },
+                    "عرض صفحة التطبيق على F-Droid",
+                    blue
+                ) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(app.url)))
+                    } catch (_: Throwable) {
+                        android.widget.Toast.makeText(this, "تعذر فتح صفحة التطبيق.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                },
+                marginBottom(8)
+            )
+        }
+    }
+
     private fun performDiscovery() {
         if (isDiscovering) return
         isDiscovering = true
