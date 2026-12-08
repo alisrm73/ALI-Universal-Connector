@@ -127,7 +127,16 @@ class AndroidMcpHttpConfigStore(context: Context) {
                     "id" to definition.getString("id"),
                     "name" to definition.getString("name"),
                     "version" to definition.getString("version"),
-                    "config" to mapOf("url" to definition.getJSONObject("config").getString("url"))
+                    "config" to buildMap<String, Any?> {
+                        put("url", definition.getJSONObject("config").getString("url"))
+                        val auth = definition.getJSONObject("config").optJSONObject("auth")
+                        if (auth != null) {
+                            put("auth", mapOf(
+                                "type" to auth.getString("type"),
+                                "credentialReference" to auth.getString("credentialReference")
+                            ))
+                        }
+                    }
                 )
             }
         )
