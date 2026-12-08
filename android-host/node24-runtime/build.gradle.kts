@@ -60,10 +60,15 @@ val bundleAndroidRuntime by tasks.registering(Exec::class) {
     inputs.file(repositoryRoot.resolve(
         "android-host/node24-runtime/src/main/assets/node24-entry.mjs"
     ))
+    inputs.file(repositoryRoot.resolve(
+        "android-host/node24-runtime/src/main/assets/node24-tcp-channel.mjs"
+    ))
+    inputs.file(repositoryRoot.resolve(
+        "android-host/react-native-bridge/src/main/js/ali-android-host-node-bridge.js"
+    ))
     outputs.dir(runtimeBundleDirectory)
 }
 
 tasks.named("preBuild").configure {
     dependsOn(bundleAndroidRuntime)
 }
-
