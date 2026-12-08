@@ -71,6 +71,35 @@ class AndroidHttpApiConfigStore(context: Context) {
                 !path.contains('#') && !path.contains("://") && !path.contains('?') &&
                 path.length <= 2048
             ) { "API operation path is invalid." }
+            val pathParams = operation.optJSONArray("pathParams")?.let { params ->
+                (0 until params.length()).map { params.getString(it) }
+            }.orEmpty()
+            val queryParams = operation.optJSONArray("queryParams")?.let { params ->
+                (0 until params.length()).map { params.getString(it) }
+            }.orEmpty()
+            require(pathParams.all { path.contains("{$it}") } &&
+                Regex("\\{([A-Za-z][A-Za-z0-9_]*)}").findAll(path).map { it.groupValues[1] }.toSet() == pathParams.toSet()
+            ) { "API operation path parameters do not match the path template." }
+            if (operation.has("bodyParam")) {
+                val bodyParam = operation.getString("bodyParam")
+                val schema = operation.optJSONObject("inputSchema")
+                val bodyType = schema?.optJSONObject("properties")?.optJSONObject(bodyParam)?.optString("type")
+                require(PARAMETER_PATTERN.matches(bodyParam) &&
+                    method !in setOf("GET", "HEAD", "DELETE") &&
+                    bodyParam !in pathParams && bodyParam !in queryParams &&
+                    schema?.optString("type") == "object" &&
+                    bodyType in setOf("object", "array")
+                ) { "API operation bodyParam must reference an object/array input property on a write method." }
+            }
+            if (operation.has("description")) {
+                val description = operation.getString("description")
+                require(description.length <= 2048) { "API operation description is too long." }
+            }
+            if (operation.has("outputSchema")) {
+                require(operation.getJSONObject("outputSchema").toString().toByteArray(Charsets.UTF_8).size <= MAX_SCHEMA_BYTES) {
+                    "API operation output schema exceeds 16 KiB."
+                }
+            }
             for (field in listOf("pathParams", "queryParams")) {
                 if (operation.has(field)) {
                     val params = operation.getJSONArray(field)
