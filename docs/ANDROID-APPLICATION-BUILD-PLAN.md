@@ -527,3 +527,12 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Source commits: `9a23ed2b912c772ed49a13e59251df41c428446a`, `419ad2aefefa50fe9c5f0219f21fae4b54775a74`, `2d22d50c56f8bfac2bab972502c920bb6e0e1809`, `6694be2c3fa57733c34ddaafad7904620714e153`, and `bf5c52ae08820a9628a3398a5ac277a760b9dfaa`.
 - Verification status: source edits and the regression test are committed on `main`; the test has **not yet been executed**. No CI, Gradle task, Android instrumentation, APK build, install, or real external connection was started.
 - Next: owner pulls the source and runs the Node test suite. If it passes, continue auditing remote MCP authentication and the real Android provider lifecycle without starting APK/CI workflows.
+
+
+#### Verification addendum — 2026-12-08
+
+- Owner pulled the provider-isolation changes and ran `npm test`.
+- Result: **230 tests passed, 0 failed, 0 skipped, 0 cancelled** (12,681.513798 ms).
+- The new regression test for a failed remote MCP provider alongside a healthy Android Messenger provider passed as part of this suite.
+- This verifies Node-level discovery isolation and registry retention in the test fixture only. It does not verify Android runtime startup, a real Android Messenger service, a live remote endpoint, credentials, or device execution.
+- No APK build, install, Android instrumentation, Gradle task, or CI workflow was started for this verification.
