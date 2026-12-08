@@ -417,3 +417,77 @@ test("HTTP API provider rejects unsafe write method/body parameter combinations"
     }]
   }), /invalid bodyParam/);
 });
+
+
+test("HTTP API provider injects only a scoped Keystore bearer credential", async () => {
+  const transportManager = fakeTransportManager();
+  let credentialScope;
+  let receivedRequest;
+  let secretBytes;
+  const credentialVault = {
+    async withCredential(scope, callback) {
+      credentialScope = scope;
+      secretBytes = new TextEncoder().encode("test-token-123");
+      try { return await callback(secretBytes); }
+      finally { secretBytes.fill(0); }
+    }
+  };
+  const provider = new HttpApiConnectorProvider({
+    transportManager,
+    credentialVault,
+    apis: [{
+      id: "secure.api",
+      name: "Secure API",
+      version: "1.0.0",
+      config: {
+        baseUrl: "https://api.example.test",
+        auth: { type: "bearer", credentialReference: "http-api:secure.api" }
+      },
+      operations: [{
+        name: "read_profile",
+        method: "GET",
+        path: "/profile",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false }
+      }]
+    }]
+  });
+  await provider.discover();
+  const definition = await provider.load("secure.api");
+  await definition.handlers.read_profile({}, {
+    principalId: "user:default",
+    invokeTransport: async (channelId, request) => {
+      receivedRequest = { channelId, request };
+      return { ok: true };
+    }
+  });
+  assert.deepEqual(credentialScope, {
+    reference: "http-api:secure.api",
+    principalId: "user:default",
+    connectorId: "secure.api"
+  });
+  assert.equal(receivedRequest.request.headers.Authorization, "Bearer test-token-123");
+  assert.ok([...secretBytes].every(byte => byte === 0));
+  await provider.close();
+});
+
+test("HTTP API provider rejects bearer auth without a credential vault or with a mismatched reference", () => {
+  const transportManager = fakeTransportManager();
+  const base = {
+    id: "secure.api",
+    name: "Secure API",
+    version: "1.0.0",
+    config: { baseUrl: "https://api.example.test", auth: {
+      type: "bearer", credentialReference: "http-api:secure.api"
+    }},
+    operations: [{ name: "read_profile", method: "GET", path: "/profile" }]
+  };
+  assert.throws(() => new HttpApiConnectorProvider({ transportManager, apis: [base] }),
+    /credential vault/);
+  assert.throws(() => new HttpApiConnectorProvider({
+    transportManager,
+    credentialVault: { withCredential: async () => null },
+    apis: [{ ...base, config: { ...base.config, auth: {
+      type: "bearer", credentialReference: "http-api:other.api"
+    }}}]
+  }), /configuration is invalid/);
+});
