@@ -77,6 +77,7 @@ export function createAndroidConnectorRuntime({
     const httpAdapter = new HttpJsonTransportAdapter({
       allowedHosts: httpJson.allowedHosts,
       allowedMethods: httpJson.allowedMethods ?? ["GET", "HEAD"],
+      allowAuthorizationHeader: httpJson.apis.some(api => api.config?.auth?.type === "bearer"),
       ...(httpJson.timeoutMs === undefined ? {} : { timeoutMs: httpJson.timeoutMs }),
       ...(httpJson.maxResponseBytes === undefined ? {} : { maxResponseBytes: httpJson.maxResponseBytes }),
       ...(httpJson.maxRequestBytes === undefined ? {} : { maxRequestBytes: httpJson.maxRequestBytes }),
@@ -122,7 +123,8 @@ export function createAndroidConnectorRuntime({
     const provider = new HttpApiConnectorProvider({
       transportManager,
       transportId: ANDROID_HTTP_JSON_TRANSPORT_ID,
-      apis: httpJson.apis
+      apis: httpJson.apis,
+      credentialVault
     });
     discovery.registerProvider(ANDROID_HTTP_JSON_PROVIDER_ID, provider);
     providers.set(ANDROID_HTTP_JSON_PROVIDER_ID, provider);
