@@ -119,3 +119,10 @@ The owner approved using esbuild solely as a free build-time development depende
 - Commits: 6013d81 (MCP adapter pinned-fetch integration), 3e0f99b (default transport selection), ce1878a (DNS/pinning tests), and 7d83653 (bundle inclusion assertion).
 - Verification remains pending: no tests or Android bundle build have been run after these changes. The shared secure HTTPS helper already has unit tests for public/private IPv4/IPv6 classification, mixed DNS answers, socket pinning, and TLS hostname preservation; the new adapter-level tests still need execution.
 - Custom `fetchImpl` injection remains available for controlled tests/embedding and intentionally replaces the default pinned transport; the Android runtime does not supply such an override.
+
+#### Verification update — 2026-12-08
+
+- After the DNS-pinning integration and adapter test correction, the owner ran `npm test`: **229 passed, 0 failed**.
+- The owner ran `npm run build:android-runtime`: successful; bundle **1,038,281 bytes**, 7 third-party packages, 30,701 bytes of license notices, 177 input modules.
+- The private/mixed DNS adapter test now asserts the security invariant that no socket is opened; the MCP SDK wraps the low-level DNS rejection in a generic network error, so the test intentionally does not assert the internal error text.
+- This verifies Node tests and bundle generation only. No Gradle task, Android instrumentation, physical-device runtime test, external MCP connection, APK build, install, or release was performed as part of this verification.
