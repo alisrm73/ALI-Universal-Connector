@@ -134,3 +134,13 @@ The owner approved using esbuild solely as a free build-time development depende
 - The first compile exposed an out-of-class Bearer-auth test; the test was moved into `AndroidHttpApiConfigStoreTest` in commit `1d10c18b1008abb36bb2a29d124115bda71c353d`.
 - Second run result: **BUILD SUCCESSFUL**, 47 actionable tasks (1 executed, 46 up-to-date).
 - This confirms compilation only, not execution of Android tests or real-device connectivity. No APK was built or installed.
+
+
+#### Optional Bearer authentication — 2026-12-08
+
+- Remote MCP profiles may opt into Bearer authentication after endpoint approval. The bearer secret is entered separately in the Arabic Integrations screen and stored through the existing Android Keystore credential provider; it is never accepted in the JSON definition.
+- The host profile stores only `{type: "bearer", credentialReference: "mcp-http:<profile-id>"}`. The embedded runtime resolves the secret through the OS-backed CredentialVault using principal `user:default` and the matching MCP connector ID.
+- The MCP HTTPS transport adds the Authorization header only after validating that the request remains on the exact approved HTTPS origin. Existing HTTPS DNS pinning, TLS validation, redirect rejection, timeout, and bounded request/response protections remain in force.
+- UI supports replacing and removing the token. Removing the token disables Bearer auth; revoking the MCP profile deletes the scoped credential before removing the profile.
+- OAuth, arbitrary headers, URL-embedded credentials, query-string tokens, and cross-origin authorization forwarding remain unsupported.
+- Node regression tests and Android config-store instrumentation coverage were added. They have not yet been executed after this change; no Android compile, instrumentation run, live endpoint connection, APK build, install, or CI workflow has been started.
