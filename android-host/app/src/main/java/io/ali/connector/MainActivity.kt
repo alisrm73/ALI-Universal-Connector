@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.Editable
 import android.text.InputFilter
+import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
@@ -29,6 +30,7 @@ import org.json.JSONObject
 import io.ali.universalconnector.androidhost.AndroidDiscoveryHost
 import io.ali.universalconnector.androidhost.AndroidMcpServiceTrustStore
 import io.ali.universalconnector.androidhost.AndroidHttpApiConfigStore
+import io.ali.universalconnector.androidhost.AndroidKeystoreCredentialProvider
 import io.ali.universalconnector.androidhost.trustStoreProtocolForDeclaration
 import java.security.MessageDigest
 import java.util.concurrent.Executors
@@ -46,6 +48,7 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private val trustStore by lazy { AndroidMcpServiceTrustStore(applicationContext) }
     private val httpApiConfigStore by lazy { AndroidHttpApiConfigStore(applicationContext) }
+    private val httpApiCredentialProvider by lazy { AndroidKeystoreCredentialProvider(applicationContext) }
     private val operationPermissionStore by lazy {
         io.ali.universalconnector.androidhost.AndroidOperationPermissionStore(applicationContext)
     }
@@ -505,7 +508,86 @@ class MainActivity : Activity() {
                 },
                 marginBottom(8)
             )
+            content.addView(
+                actionButton(if (profile.hasBearerAuth) "تغيير رمز الدخول" else "إعداد رمز دخول آمن") {
+                    showBearerCredentialDialog(profile)
+                },
+                marginBottom(6)
+            )
+            if (profile.hasBearerAuth) {
+                content.addView(
+                    actionButton("إزالة رمز الدخول") {
+                        AlertDialog.Builder(this)
+                            .setTitle("إزالة رمز الدخول")
+                            .setMessage("سيُحذف الرمز من Android Keystore ويعود الاتصال دون مصادقة.")
+                            .setNegativeButton("إبقاء", null)
+                            .setPositiveButton("إزالة") { _, _ ->
+                                try {
+                                    httpApiCredentialProvider.delete(
+                                        "http-api:" + profile.id, "user:default", profile.id
+                                    )
+                                    httpApiConfigStore.clearBearerAuth(profile.id)
+                                    showScreen(2)
+                                } catch (failure: Exception) {
+                                    android.widget.Toast.makeText(this,
+                                        failure.message ?: "تعذر إزالة رمز الدخول.",
+                                        android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }
+                            .show()
+                    },
+                    marginBottom(10)
+                )
+            }
         }
+    }
+
+    private fun showBearerCredentialDialog(profile: AndroidHttpApiConfigStore.Profile) {
+        val secretInput = EditText(this).apply {
+            hint = "رمز الدخول"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            textDirection = View.TEXT_DIRECTION_LTR
+            gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
+            isSingleLine = true
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            filters = arrayOf(InputFilter.LengthFilter(8192))
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(label("سيُحفظ الرمز مشفراً داخل Android Keystore. لن يدخل تعريف API أو السجلات أو النسخ الاحتياطية.", 12f, muted, false, Gravity.RIGHT))
+            addView(secretInput, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(12) })
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("إعداد Bearer Token — " + profile.name)
+            .setView(panel)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ آمن", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val secret = secretInput.text.toString().toByteArray(Charsets.UTF_8)
+                if (secret.isEmpty()) {
+                    android.widget.Toast.makeText(this, "أدخل رمز الدخول أولاً.", android.widget.Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                try {
+                    val reference = "http-api:" + profile.id
+                    httpApiCredentialProvider.store(reference, "user:default", profile.id, secret)
+                    httpApiConfigStore.setBearerAuth(profile.id)
+                    recordActivitySafely("trust_approved", profile.id, "https_bearer_auth")
+                    dialog.dismiss()
+                    showScreen(2)
+                } catch (failure: Exception) {
+                    android.widget.Toast.makeText(this,
+                        failure.message ?: "تعذر حفظ رمز الدخول.",
+                        android.widget.Toast.LENGTH_LONG).show()
+                } finally {
+                    secret.fill(0)
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun showHttpApiApprovalDialog() {
