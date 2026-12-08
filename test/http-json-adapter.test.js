@@ -351,3 +351,36 @@ test("removes caller abort listeners after a successful HTTP request without Abo
     AbortSignal.prototype.removeEventListener = originalRemove;
   }
 });
+
+
+test("allows only an internally supplied bounded Authorization header when explicitly enabled", async () => {
+  let sentHeaders;
+  const adapter = createAdapter(async (_url, options) => {
+    sentHeaders = options.headers;
+    return jsonResponse({ ok: true });
+  }, { allowAuthorizationHeader: true });
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  assert.deepEqual(await adapter.invoke(channel, {
+    method: "GET",
+    path: "/user",
+    headers: { Authorization: "Bearer safe-token" }
+  }), { ok: true });
+  assert.equal(sentHeaders.authorization, "Bearer safe-token");
+  await assert.rejects(adapter.invoke(channel, {
+    method: "GET", path: "/user", headers: { "X-Other": "value" }
+  }), /Authorization header/);
+  await assert.rejects(adapter.invoke(channel, {
+    method: "GET", path: "/user", headers: { Authorization: "Bearer bad\\r\\nInjected: yes" }
+  }), /Authorization header/);
+});
+
+test("rejects Authorization headers unless the adapter was explicitly configured for vault-backed auth", async () => {
+  const adapter = createAdapter(async () => jsonResponse({ ok: true }));
+  const channel = await adapter.connect({ baseUrl: "https://api.github.com" });
+  await assert.rejects(adapter.invoke(channel, {
+    method: "GET", path: "/user", headers: { Authorization: "Bearer token" }
+  }), /Authorization header/);
+  assert.throws(() => new HttpJsonTransportAdapter({
+    allowedHosts: ["api.github.com"], allowAuthorizationHeader: "yes"
+  }), /allowAuthorizationHeader/);
+});
