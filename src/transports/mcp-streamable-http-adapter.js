@@ -1,4 +1,5 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { createPinnedHttpsResponse } from "./secure-https-fetch.js";
 
 const MAX_MESSAGE_BYTES = 2 * 1024 * 1024;
 const TOOL_NAME = /^[a-z][a-zA-Z0-9._-]{0,119}$/;
@@ -106,7 +107,9 @@ export class McpStreamableHttpTransportAdapter {
     timeoutMs = 15000,
     maxMessageBytes = MAX_MESSAGE_BYTES,
     maxTools = 64,
-    fetchImpl = globalThis.fetch
+    fetchImpl,
+    lookupImpl,
+    requestImpl
   } = {}) {
     if (!Array.isArray(allowedHosts) || allowedHosts.length === 0 ||
         allowedHosts.some(host => typeof host !== "string" ||
@@ -133,6 +136,8 @@ export class McpStreamableHttpTransportAdapter {
     this.maxMessageBytes = maxMessageBytes;
     this.maxTools = maxTools;
     this.fetchImpl = fetchImpl;
+    this.lookupImpl = lookupImpl;
+    this.requestImpl = requestImpl;
 
     for (const method of ["validateConfig", "connect", "describe", "invoke", "health", "close"]) {
       this[method] = this[method].bind(this);
@@ -184,11 +189,17 @@ export class McpStreamableHttpTransportAdapter {
       const combined = combineSignals(init.signal, timeoutSignal);
       let response;
       try {
-        response = await this.fetchImpl(target, {
+        const requestOptions = {
           ...init,
           redirect: "error",
           signal: combined.signal
-        });
+        };
+        response = this.fetchImpl
+          ? await this.fetchImpl(target, requestOptions)
+          : await createPinnedHttpsResponse(target, requestOptions, {
+              ...(this.lookupImpl ? { lookupImpl: this.lookupImpl } : {}),
+              ...(this.requestImpl ? { requestImpl: this.requestImpl } : {})
+            });
       } catch (cause) {
         combined.dispose();
         const error = new Error(cause?.name === "TimeoutError" || cause?.name === "AbortError"
