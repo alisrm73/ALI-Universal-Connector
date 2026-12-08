@@ -501,6 +501,11 @@ class MainActivity : Activity() {
                         .setNegativeButton("إبقاء", null)
                         .setPositiveButton("إلغاء الاعتماد") { _, _ ->
                             try {
+                                if (profile.hasBearerAuth) {
+                                    httpApiCredentialProvider.delete(
+                                        "mcp-http:" + profile.id, "user:default", profile.id
+                                    )
+                                }
                                 mcpHttpConfigStore.revoke(profile.id)
                                 recordActivitySafely("trust_revoked", profile.id, "mcp_streamable_http")
                                 showScreen(2)
@@ -514,7 +519,95 @@ class MainActivity : Activity() {
                 },
                 marginBottom(8)
             )
+            content.addView(
+                actionButton(if (profile.hasBearerAuth) "تغيير رمز دخول MCP" else "إعداد رمز دخول آمن") {
+                    showMcpBearerCredentialDialog(profile)
+                },
+                marginBottom(6)
+            )
+            if (profile.hasBearerAuth) {
+                content.addView(
+                    actionButton("إزالة رمز الدخول") {
+                        AlertDialog.Builder(this)
+                            .setTitle("إزالة رمز دخول MCP")
+                            .setMessage("سيُحذف الرمز من Android Keystore ويعود الخادم للاتصال دون مصادقة.")
+                            .setNegativeButton("إبقاء", null)
+                            .setPositiveButton("إزالة") { _, _ ->
+                                try {
+                                    httpApiCredentialProvider.delete(
+                                        "mcp-http:" + profile.id, "user:default", profile.id
+                                    )
+                                    mcpHttpConfigStore.clearBearerAuth(profile.id)
+                                    showScreen(2)
+                                } catch (failure: Exception) {
+                                    android.widget.Toast.makeText(this,
+                                        failure.message ?: "تعذر إزالة رمز الدخول.",
+                                        android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }
+                            .show()
+                    },
+                    marginBottom(10)
+                )
+            }
         }
+    }
+
+    private fun showMcpBearerCredentialDialog(profile: AndroidMcpHttpConfigStore.Profile) {
+        val secretInput = EditText(this).apply {
+            hint = "رمز الدخول"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            textDirection = View.TEXT_DIRECTION_LTR
+            gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
+            isSingleLine = true
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            filters = arrayOf(InputFilter.LengthFilter(8192))
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(label("سيُحفظ الرمز داخل Android Keystore، ولن يدخل تعريف MCP أو السجلات أو النسخ الاحتياطية. يُرسل فقط إلى عنوان HTTPS المعتمد.", 12f, muted, false, Gravity.RIGHT))
+            addView(secretInput, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(12) })
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("إعداد Bearer Token — " + profile.name)
+            .setView(panel)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ آمن", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val secret = secretInput.text.toString().toByteArray(Charsets.UTF_8)
+                if (secret.isEmpty()) {
+                    android.widget.Toast.makeText(this, "أدخل رمز الدخول أولاً.", android.widget.Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val reference = "mcp-http:" + profile.id
+                var stored = false
+                try {
+                    httpApiCredentialProvider.store(reference, "user:default", profile.id, secret)
+                    stored = true
+                    mcpHttpConfigStore.setBearerAuth(profile.id)
+                    recordActivitySafely("trust_approved", profile.id, "mcp_bearer_auth")
+                    dialog.dismiss()
+                    showScreen(2)
+                } catch (failure: Exception) {
+                    if (stored) {
+                        try {
+                            httpApiCredentialProvider.delete(reference, "user:default", profile.id)
+                        } catch (_: Exception) {
+                            // Preserve the original failure; do not expose credential material.
+                        }
+                    }
+                    android.widget.Toast.makeText(this,
+                        failure.message ?: "تعذر حفظ رمز الدخول.",
+                        android.widget.Toast.LENGTH_LONG).show()
+                } finally {
+                    secret.fill(0)
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun showMcpHttpApprovalDialog() {
@@ -536,7 +629,7 @@ class MainActivity : Activity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
-            addView(label("أدخل عنوان MCP الرسمي بعد مراجعته. يجب أن يكون HTTPS وعلى المنفذ القياسي. هذا القالب توضيحي فقط. لا ندعم حالياً OAuth أو Bearer أو Headers لخوادم MCP.", 12f, muted, false, Gravity.RIGHT))
+            addView(label("أدخل عنوان MCP الرسمي بعد مراجعته. يجب أن يكون HTTPS وعلى المنفذ القياسي. هذا القالب توضيحي فقط. يمكن إعداد Bearer Token اختيارياً بعد اعتماد الخادم، ويُحفظ في Android Keystore.", 12f, muted, false, Gravity.RIGHT))
             addView(definition, LinearLayout.LayoutParams(-1, dp(210)).apply { topMargin = dp(10) })
         }
         val dialog = AlertDialog.Builder(this)
