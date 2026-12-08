@@ -62,6 +62,7 @@ class AndroidHostTcpBridgeServer(
     }
     private val credentialProvider = AndroidKeystoreCredentialProvider(appContext)
     private val httpApiConfigStore = AndroidHttpApiConfigStore(appContext)
+    private val mcpHttpConfigStore = AndroidMcpHttpConfigStore(appContext)
     private val operationPermissions = AndroidOperationPermissionStore(appContext)
     private val sessionHost = AndroidMessengerMcpSessionHost(appContext, trustStore)
     private val sessions = ConcurrentHashMap.newKeySet<SessionKey>()
@@ -324,6 +325,15 @@ class AndroidHostTcpBridgeServer(
                 mapOf("closed" to true)
             }
             "listApprovedHttpApis" -> httpApiConfigStore.runtimeConfiguration()
+            "listApprovedMcpHttpServers" -> mcpHttpConfigStore.runtimeConfiguration()
+            "approveMcpHttpServer" -> {
+                val profile = mcpHttpConfigStore.approve(payload.getString("definition"))
+                mapOf("id" to profile.id, "name" to profile.name, "host" to profile.host)
+            }
+            "revokeMcpHttpServer" -> {
+                mcpHttpConfigStore.revoke(payload.getString("id"))
+                mapOf("revoked" to true)
+            }
             "approveHttpApiProfile" -> {
                 val profile = httpApiConfigStore.approve(payload.getString("definition"))
                 mapOf("id" to profile.id, "name" to profile.name, "host" to profile.host)
