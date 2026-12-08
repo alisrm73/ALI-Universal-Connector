@@ -28,6 +28,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import io.ali.universalconnector.androidhost.AndroidDiscoveryHost
 import io.ali.universalconnector.androidhost.AndroidMcpServiceTrustStore
+import io.ali.universalconnector.androidhost.AndroidHttpApiConfigStore
 import io.ali.universalconnector.androidhost.trustStoreProtocolForDeclaration
 import java.security.MessageDigest
 import java.util.concurrent.Executors
@@ -44,6 +45,7 @@ class MainActivity : Activity() {
     private var selectedTab = 0
     private lateinit var content: LinearLayout
     private val trustStore by lazy { AndroidMcpServiceTrustStore(applicationContext) }
+    private val httpApiConfigStore by lazy { AndroidHttpApiConfigStore(applicationContext) }
     private val operationPermissionStore by lazy {
         io.ali.universalconnector.androidhost.AndroidOperationPermissionStore(applicationContext)
     }
@@ -457,6 +459,10 @@ class MainActivity : Activity() {
         header()
         pageHeading("التكاملات", "الواجهات التي أعلنت عنها التطبيقات الظاهرة.")
         infoCard("حالة التكاملات", "الإعلان لا يثبت الثقة ولا يسمح بالاتصال تلقائياً.", amber, "shield")
+        addText("واجهات HTTPS المعتمدة يدوياً", 15f, navy, true, marginBottom(6))
+        addText("أضف تعريف API الرسمي بعد مراجعته. حالياً ندعم الاتصالات العامة دون مفاتيح دخول أو Headers؛ لا تضع أي أسرار هنا.", 11f, muted, false, marginBottom(10))
+        content.addView(actionButton("إضافة واجهة HTTPS") { showHttpApiApprovalDialog() }, marginBottom(10))
+        renderApprovedHttpApis()
         content.addView(actionButton("فحص التكاملات") { performDiscovery() }, marginBottom(14))
         integrationResults = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -464,6 +470,99 @@ class MainActivity : Activity() {
         }
         content.addView(integrationResults)
         renderIntegrations()
+    }
+
+    private fun renderApprovedHttpApis() {
+        val profiles = try {
+            httpApiConfigStore.list()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (profiles.isEmpty()) {
+            content.addView(label("لا توجد واجهات HTTPS معتمدة.", 11f, muted, false, Gravity.RIGHT),
+                marginBottom(12))
+            return
+        }
+        profiles.forEach { profile ->
+            content.addView(
+                resultCard(profile.name, profile.host, "معتمد — اضغط لإلغاء الاتصال", teal) {
+                    AlertDialog.Builder(this)
+                        .setTitle("إلغاء اعتماد " + profile.name)
+                        .setMessage("سيُوقف التطبيق استخدام هذا التعريف ويُسحب من المحرك.")
+                        .setNegativeButton("إبقاء", null)
+                        .setPositiveButton("إلغاء الاعتماد") { _, _ ->
+                            try {
+                                httpApiConfigStore.revoke(profile.id)
+                                recordActivitySafely("trust_revoked", profile.id, "https_api")
+                                showScreen(2)
+                            } catch (failure: Exception) {
+                                android.widget.Toast.makeText(this,
+                                    failure.message ?: "تعذر إلغاء الاعتماد.",
+                                    android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        .show()
+                },
+                marginBottom(8)
+            )
+        }
+    }
+
+    private fun showHttpApiApprovalDialog() {
+        val definition = EditText(this).apply {
+            hint = """{
+  "id": "example.api",
+  "name": "Example API",
+  "version": "1.0.0",
+  "config": { "baseUrl": "https://api.example.com" },
+  "operations": [
+    {
+      "name": "read_status",
+      "method": "GET",
+      "path": "/status",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    }
+  ]
+}"""
+            textDirection = View.TEXT_DIRECTION_LTR
+            gravity = Gravity.TOP or Gravity.START
+            minLines = 10
+            maxLines = 16
+            setTextSize(11f)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            filters = arrayOf(InputFilter.LengthFilter(64 * 1024))
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(label("الصق تعريف API من وثائقه الرسمية بعد التأكد من العنوان والعمليات. المثال الظاهر مجرد قالب ولا يمثل خدمة حقيقية.", 12f, muted, false, Gravity.RIGHT))
+            addView(definition, LinearLayout.LayoutParams(-1, dp(260)).apply { topMargin = dp(10) })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("اعتماد واجهة HTTPS")
+            .setView(panel)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("مراجعة واعتماد") { _, _ ->
+                try {
+                    val profile = httpApiConfigStore.approve(definition.text.toString())
+                    recordActivitySafely("trust_approved", profile.id, "https_api")
+                    android.widget.Toast.makeText(this,
+                        "تم اعتماد تعريف " + profile.name + ". سيحاول المحرك اكتشاف عملياته.",
+                        android.widget.Toast.LENGTH_LONG).show()
+                    showScreen(2)
+                } catch (failure: Exception) {
+                    AlertDialog.Builder(this)
+                        .setTitle("تعذر اعتماد التعريف")
+                        .setMessage(failure.message ?: "تعريف API غير صالح.")
+                        .setPositiveButton("حسناً", null)
+                        .show()
+                }
+            }
+            .show()
     }
 
 
