@@ -206,6 +206,7 @@ test("embedded Android HTTPS JSON transport defaults to read-only methods", asyn
   const nativeModule = createNativeModule();
   const runtime = createAndroidConnectorRuntime({
     nativeModule,
+    requestApproval: async () => true,
     httpJson: {
       allowedHosts: ["api.example.test"],
       apis: [{
