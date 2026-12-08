@@ -80,6 +80,40 @@ test("Node bridge exposes open, exchange, and close session operations", async (
   bridge.close();
 });
 
+
+test("Node bridge checks persistent operation grants and forwards one-time approval requests", async () => {
+  const channel = new FakeChannel();
+  const bridge = createAndroidHostNodeBridge({ channel });
+  const posted = [];
+  channel.on("posted", ({ event, message }) => {
+    if (event !== "ali-android-host-request") return;
+    posted.push(message);
+    channel.emit("ali-android-host-response", {
+      id: message.id,
+      ok: true,
+      result: message.operation === "hasOperationPermission"
+        ? true
+        : message.operation === "requestOperationApproval"
+          ? true
+          : null
+    });
+  });
+  assert.equal(await bridge.hasOperationPermission("user:default", "android.sample", "read_status"), true);
+  assert.equal(await bridge.requestOperationApproval({
+    requestId: "approval-01",
+    principalId: "user:default",
+    connectorId: "android.sample",
+    connectorName: "Sample",
+    operation: "write_status",
+    access: "write"
+  }), true);
+  assert.deepEqual(posted.map(item => item.operation), [
+    "hasOperationPermission",
+    "requestOperationApproval"
+  ]);
+  bridge.close();
+});
+
 test("React Native dispatcher forwards session operations and rejects unknown operations", async () => {
   const listeners = new Map();
   const sent = [];

@@ -462,7 +462,6 @@ class MainActivity : Activity() {
         activeApprovalRequestId = requestId
         val connectorName = approval["connectorName"] as? String ?: "تكامل غير معروف"
         val operation = approval["operation"] as? String ?: "عملية غير معروفة"
-        val access = if (approval["access"] == "admin") "إدارة" else "كتابة"
         val access = when (approval["access"]) {
             "admin" -> "إدارة"
             "read" -> "قراءة"
