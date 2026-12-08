@@ -12,7 +12,7 @@ import android.os.Build
  * Maps the declared Android integration protocol to the host session protocol.
  * Other declared protocols are not trusted through the Messenger service store.
  */
-internal fun trustStoreProtocolForDeclaration(protocol: String): String? =
+fun trustStoreProtocolForDeclaration(protocol: String): String? =
     if (protocol == "android-messenger-mcp") "mcp" else null
 
 /**
