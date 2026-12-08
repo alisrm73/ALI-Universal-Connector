@@ -99,3 +99,13 @@ The owner approved using esbuild solely as a free build-time development depende
 **Verification state:** source edits are committed, but the bundler has not yet been executed, the npm lockfile has not yet been generated, and the new test has not run. No Gradle task, CI workflow, APK build, install, or real remote MCP connection has been run as part of this implementation.
 
 **Still required before activation:** host-owned persistent MCP endpoint configuration and approval/revocation UI, a clear authentication policy (the current remote MCP adapter has no OAuth/Bearer credential integration), host allowlist enforcement at configuration time, offline/reproducible dependency installation from a committed lockfile, successful bundle and unit-test results, and a real Android ARM64 runtime smoke test. Do not mark remote MCP connected before these gates pass.
+
+### Native Android endpoint configuration and activation — 2026-12-08
+
+- The Android host now persists explicitly approved remote MCP endpoint definitions in app-private preferences and exposes list/approve/revoke through the authenticated loopback bridge.
+- The Arabic Integrations screen can add, display, and revoke remote MCP endpoint definitions. Runtime synchronization passes only the host-approved server list and exact host allowlist to the existing official MCP adapter/provider.
+- Only unauthenticated remote MCP endpoints are supported at this stage. OAuth, Bearer tokens, and custom headers are explicitly rejected by the host configuration store and are not implemented in the adapter.
+- The user must verify the server owner, official endpoint, and expected operations before approval. The example endpoint in the UI is documentation-only.
+- Security limitation: exact hostname allowlisting and HTTPS are implemented, but DNS resolution/address pinning for this remote MCP transport still requires review and hardening. Do not treat arbitrary endpoint entry as production-safe until that gate is closed.
+- Android instrumentation tests for approval, invalid endpoint rejection, and revocation have been added but not run. No Android compile, instrumentation run, CI, APK build/install, or real remote endpoint connection has yet verified this milestone.
+- The remote MCP provider is now wired in source, but it is not considered operationally connected until a real approved endpoint completes initialization, tool discovery, and a permitted read operation.
