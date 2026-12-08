@@ -172,8 +172,11 @@ export class HttpApiConnectorProvider {
                   token = new TextDecoder("utf-8", { fatal: true }).decode(secret);
                 } catch {
                   throw new Error("Stored API credential is not valid UTF-8.");
-                }
-                if (!/^[\\x21-\\x7E]{1,8192}$/.test(token)) {
+                if (token.length < 1 || token.length > 8192 ||
+                    [...token].some(character => {
+                      const code = character.charCodeAt(0);
+                      return code < 33 || code > 126;
+                    })) {
                   throw new Error("Stored API bearer credential has an invalid format.");
                 }
                 return context.invokeTransport(channelId, {
