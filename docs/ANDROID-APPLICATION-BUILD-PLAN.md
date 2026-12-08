@@ -516,3 +516,14 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Updated the Arabic guidance in `MainActivity.kt` to accurately state that public HTTPS APIs and optional Bearer Token are supported, while custom headers are not.
 - Remote MCP Streamable HTTP remains unauthenticated in the current UI/runtime; OAuth, Bearer and custom headers are not supported for that protocol.
 - This is a UI/documentation accuracy correction only; no new protocol or authentication behavior was added.
+
+
+### 31. Independent provider discovery and partial availability — 2026-12-08
+
+- Source audit confirmed that Android runtime discovery previously awaited providers in sequence without isolating failures. A single provider rejection stopped discovery of all providers; the Android Node entry then discarded the candidate runtime and reported zero connectors/tools.
+- Updated `src/runtime/android-connector-runtime.js` so aggregate discovery catches and records each provider failure independently, then continues to the next provider. Explicit single-provider discovery retains its existing behavior.
+- Updated `android-host/node24-runtime/src/main/assets/node24-entry.mjs` to activate a candidate runtime when at least one provider is healthy, preserve the successful connectors/tools, and report runtime state as `degraded` when one or more providers failed. The degraded state persists across refreshes until a later configuration/discovery cycle succeeds.
+- Added a Node regression test combining a healthy Android Messenger fixture with an unavailable remote MCP endpoint; it asserts that the healthy connector remains registered while the remote provider failure is captured.
+- Source commits: `9a23ed2b912c772ed49a13e59251df41c428446a`, `419ad2aefefa50fe9c5f0219f21fae4b54775a74`, `2d22d50c56f8bfac2bab972502c920bb6e0e1809`, `6694be2c3fa57733c34ddaafad7904620714e153`, and `bf5c52ae08820a9628a3398a5ac277a760b9dfaa`.
+- Verification status: source edits and the regression test are committed on `main`; the test has **not yet been executed**. No CI, Gradle task, Android instrumentation, APK build, install, or real external connection was started.
+- Next: owner pulls the source and runs the Node test suite. If it passes, continue auditing remote MCP authentication and the real Android provider lifecycle without starting APK/CI workflows.
