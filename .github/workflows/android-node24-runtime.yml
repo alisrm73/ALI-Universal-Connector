@@ -8,7 +8,6 @@ on:
       - 'android-host/node24-runtime/**'
       - 'android-host/settings.gradle.kts'
       - 'test/android-node24-tcp-channel.test.js'
-      - 'test/android-node24-tcp-channel.test.js'
       - '.github/workflows/android-node24-runtime.yml'
   pull_request:
     branches:
@@ -16,6 +15,7 @@ on:
     paths:
       - 'android-host/node24-runtime/**'
       - 'android-host/settings.gradle.kts'
+      - 'test/android-node24-tcp-channel.test.js'
       - '.github/workflows/android-node24-runtime.yml'
   workflow_dispatch:
 
