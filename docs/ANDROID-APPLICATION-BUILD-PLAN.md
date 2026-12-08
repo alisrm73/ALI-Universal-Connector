@@ -568,3 +568,13 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Corrected the sentence to describe the actual supported behavior: public endpoints or optional Bearer Token stored in Android Keystore and sent only to the approved HTTPS endpoint; OAuth and custom headers remain unsupported.
 - Source commit: `73ce4dee0fdfb028e7e4a945114153466798d4f3`.
 - This was a text-only UI correction. No runtime/authentication code, dependency, Android setting, CI workflow, or APK task was changed or run.
+
+
+### 34. Retry recovery for degraded provider discovery — 2026-12-08
+
+- Follow-up source audit found that the Node entry refreshed provider discovery only when the approved-configuration fingerprint changed. A transient provider failure therefore remained degraded indefinitely if the same approved configuration stayed in place.
+- Added a bounded retry policy: configuration changes trigger immediate refresh; degraded provider discovery retries after 15 seconds; healthy runtimes are not periodically rebuilt.
+- Added focused Node unit tests for changed configuration, retry deadline, healthy no-rebuild behavior, and retry scheduling.
+- Files: `src/runtime/android-runtime-discovery-policy.js`, `android-host/node24-runtime/src/main/assets/node24-entry.mjs`, and `test/android-runtime-discovery-policy.test.js`.
+- Commits: `b51c30071b6f6e5387d4926dcbcc87d5d4324661`, `c49747c965ecfeaec19ee5e6fe2a94a9732aa689`, `43dd3aa921c0b59a5b5c44d225cb9d9aab720cd1`.
+- Verification pending: Node tests and Android runtime bundle generation must be run after pulling these commits. No CI, Gradle task, APK build, install, or live external connection was started.
