@@ -17,7 +17,7 @@ export function createAndroidHostNodeBridge({
   maxPending = 16
 } = {}) {
   if (!channel || typeof channel.on !== "function" || typeof channel.post !== "function") {
-    throw new TypeError("A Node.js Mobile React Native channel is required.");
+    throw new TypeError("A Node.js event channel is required.");
   }
   if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 120000) {
     throw new TypeError("timeoutMs must be between 100 and 120000.");
