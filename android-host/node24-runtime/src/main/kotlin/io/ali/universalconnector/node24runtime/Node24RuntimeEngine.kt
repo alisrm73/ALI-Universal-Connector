@@ -20,10 +20,10 @@ class Node24RuntimeEngine(context: Context) {
         private const val RUNTIME_DIRECTORY = "ali-connector-runtime"
         private val ROOT_ASSETS = listOf(
             "node24-tcp-channel.mjs",
-            "node24-entry.mjs",
-            "ali-android-host-node-bridge.js"
+            "node24-entry.bundle.mjs",
+            "ali-android-host-node-bridge.js",
+            "THIRD_PARTY_LICENSES.txt"
         )
-        private val SOURCE_DIRECTORIES = listOf("core", "providers", "runtime", "transports")
 
         init {
             System.loadLibrary("c++_shared")
@@ -58,9 +58,6 @@ class Node24RuntimeEngine(context: Context) {
 
         ROOT_ASSETS.forEach { asset ->
             copyAssetTree(asset, File(directory, asset))
-        }
-        SOURCE_DIRECTORIES.forEach { assetDirectory ->
-            copyAssetTree(assetDirectory, File(directory, assetDirectory))
         }
         writeAtomic(
             File(directory, "package.json"),
