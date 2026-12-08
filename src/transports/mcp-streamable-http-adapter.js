@@ -127,8 +127,8 @@ export class McpStreamableHttpTransportAdapter {
     if (!Number.isInteger(maxTools) || maxTools < 1 || maxTools > 256) {
       throw new TypeError("maxTools must be an integer from 1 to 256.");
     }
-    if (typeof fetchImpl !== "function") {
-      throw new TypeError("A Fetch-compatible implementation is required.");
+    if (fetchImpl !== undefined && typeof fetchImpl !== "function") {
+      throw new TypeError("A Fetch-compatible implementation must be a function when supplied.");
     }
 
     this.allowedHosts = new Set(allowedHosts);
