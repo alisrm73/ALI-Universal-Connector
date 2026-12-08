@@ -97,12 +97,10 @@ async function synchronizeApprovedIntegrations() {
     approvedServices = servers.length + (httpJson?.apis.length ?? 0);
     const fingerprint = JSON.stringify({ servers, httpJson });
     if (fingerprint !== activeFingerprint) {
-      if (runtime) {
-        await runtime.close();
-        runtime = null;
-      }
+      const previousRuntime = runtime;
+      let nextRuntime = null;
       if (servers.length > 0 || httpJson !== null) {
-        const nextRuntime = createAndroidConnectorRuntime({
+        nextRuntime = createAndroidConnectorRuntime({
           nativeModule,
           ...(servers.length > 0 ? { servers } : {}),
           ...(httpJson !== null ? { httpJson } : {}),
@@ -110,12 +108,13 @@ async function synchronizeApprovedIntegrations() {
         });
         try {
           await nextRuntime.discover();
-          runtime = nextRuntime;
         } catch (failure) {
           await nextRuntime.close().catch(() => {});
           throw failure;
         }
       }
+      runtime = nextRuntime;
+      if (previousRuntime) await previousRuntime.close().catch(() => {});
       activeFingerprint = fingerprint;
     }
 
