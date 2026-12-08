@@ -1,8 +1,8 @@
 package io.ali.universalconnector.node24runtime
 
 import android.content.Context
+import android.util.AtomicFile
 import java.io.File
-import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -18,6 +18,7 @@ class Node24RuntimeEngine(context: Context) {
         private const val MAX_ARGUMENT_LENGTH = 4096
         private const val MAX_ARGUMENT_BYTES = 32768
         private const val CHANNEL_ASSET = "node24-tcp-channel.mjs"
+        private const val RUNTIME_DIRECTORY = "ali-connector-runtime"
 
         init {
             System.loadLibrary("c++_shared")
@@ -51,22 +52,17 @@ class Node24RuntimeEngine(context: Context) {
         }
 
         val destination = File(directory, CHANNEL_ASSET)
-        val temporary = File(directory, ".$CHANNEL_ASSET.tmp")
+        val atomicFile = AtomicFile(destination)
+        var output: java.io.FileOutputStream? = null
         try {
             appContext.assets.open(CHANNEL_ASSET).use { input ->
-                FileOutputStream(temporary).use { output ->
-                    input.copyTo(output)
-                    output.fd.sync()
-                }
-            }
-            if (destination.exists() && !destination.delete()) {
-                throw IllegalStateException("Unable to replace the staged Node.js channel asset.")
-            }
-            if (!temporary.renameTo(destination)) {
-                throw IllegalStateException("Unable to finalize the staged Node.js channel asset.")
+                output = atomicFile.startWrite()
+                input.copyTo(output!!)
+                output!!.fd.sync()
+                atomicFile.finishWrite(output)
             }
         } catch (failure: Throwable) {
-            temporary.delete()
+            output?.let(atomicFile::failWrite)
             throw failure
         }
         return directory
@@ -141,7 +137,4 @@ class Node24RuntimeEngine(context: Context) {
         return true
     }
 
-    companion object RuntimePaths {
-        private const val RUNTIME_DIRECTORY = "ali-connector-runtime"
-    }
 }
