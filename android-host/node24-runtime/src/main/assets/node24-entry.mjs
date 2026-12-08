@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFile, unlink } from "node:fs/promises";
 import { connectNode24TcpChannel } from "./node24-tcp-channel.mjs";
-import { createAndroidHostNodeBridge } from "./ali-android-host-node-bridge.js";
-import { createAndroidConnectorRuntime } from "./runtime/android-connector-runtime.js";
+import { createAndroidHostNodeBridge } from "../../../../react-native-bridge/src/main/js/ali-android-host-node-bridge.js";
+import { createAndroidConnectorRuntime } from "../../../../../src/runtime/android-connector-runtime.js";
 
 const startupPath = process.argv[2];
 if (typeof startupPath !== "string" || startupPath.length === 0) {
