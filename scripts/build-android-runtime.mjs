@@ -92,12 +92,11 @@ for (const [id, item] of [...packages.entries()].sort(([a], [b]) => a.localeComp
 if (licenseSections.length === 0) {
   throw new Error("No third-party package licenses were collected for the Android bundle.");
 }
-await writeFile(
-  licensesPath,
-  "Third-party notices for the bundled Android Node.js runtime.\\n\\n" +
-    licenseSections.join("\n\\n========================================\\n\\n") + "\\n",
-  "utf8"
-);
+const licenseDocument = [
+  "Third-party notices for the bundled Android Node.js runtime.",
+  ...licenseSections
+].join("\n\n========================================\n\n");
+await writeFile(licensesPath, licenseDocument + "\n", "utf8");
 
 const bundleBytes = (await stat(bundlePath)).size;
 const licenseBytes = (await stat(licensesPath)).size;
