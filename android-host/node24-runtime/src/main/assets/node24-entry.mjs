@@ -89,17 +89,23 @@ async function synchronizeApprovedIntegrations() {
   let approvedServices = 0;
   try {
     const servers = await approvedServerDefinitions();
-    approvedServices = servers.length;
-    const fingerprint = JSON.stringify(servers);
+    const httpJson = await bridge.listApprovedHttpApis();
+    if (httpJson !== null && (!httpJson || !Array.isArray(httpJson.apis) ||
+        !Array.isArray(httpJson.allowedHosts))) {
+      throw new TypeError("Android host returned an invalid approved HTTPS API configuration.");
+    }
+    approvedServices = servers.length + (httpJson?.apis.length ?? 0);
+    const fingerprint = JSON.stringify({ servers, httpJson });
     if (fingerprint !== activeFingerprint) {
       if (runtime) {
         await runtime.close();
         runtime = null;
       }
-      if (servers.length > 0) {
+      if (servers.length > 0 || httpJson !== null) {
         const nextRuntime = createAndroidConnectorRuntime({
           nativeModule,
-          servers,
+          ...(servers.length > 0 ? { servers } : {}),
+          ...(httpJson !== null ? { httpJson } : {}),
           requestApproval: async approval => bridge.requestOperationApproval(approval)
         });
         try {
