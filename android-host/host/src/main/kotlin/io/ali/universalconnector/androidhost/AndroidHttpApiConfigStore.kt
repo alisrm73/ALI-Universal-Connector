@@ -115,6 +115,9 @@ class AndroidHttpApiConfigStore(context: Context) {
             }
             if (operation.has("inputSchema")) {
                 val schema = operation.getJSONObject("inputSchema")
+                require(schema.optString("type") == "object") {
+                    "API operation inputSchema must describe a JSON object."
+                }
                 require(schema.toString().toByteArray(Charsets.UTF_8).size <= MAX_SCHEMA_BYTES) {
                     "API operation input schema exceeds 16 KiB."
                 }
