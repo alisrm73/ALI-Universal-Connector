@@ -72,6 +72,11 @@ export function createAndroidConnectorRuntime({
     throw new TypeError("requestApproval must be a function.");
   }
 
+  const credentialProvider = createAndroidKeystoreCredentialProvider({
+    credentialBridge: nativeModule
+  });
+  const credentialVault = new CredentialVault({ provider: credentialProvider });
+
   const transportRegistry = new TransportRegistry();
   const adapter = new AndroidHostMcpTransportAdapter({
     openSession: ({ serverId, protocol }) => nativeModule.openSession(serverId, protocol),
@@ -90,7 +95,8 @@ export function createAndroidConnectorRuntime({
       ...(mcpStreamableHttp.timeoutMs === undefined ? {} : { timeoutMs: mcpStreamableHttp.timeoutMs }),
       ...(mcpStreamableHttp.maxMessageBytes === undefined ? {} : { maxMessageBytes: mcpStreamableHttp.maxMessageBytes }),
       ...(mcpStreamableHttp.maxTools === undefined ? {} : { maxTools: mcpStreamableHttp.maxTools }),
-      ...(mcpStreamableHttp.fetchImpl === undefined ? {} : { fetchImpl: mcpStreamableHttp.fetchImpl })
+      ...(mcpStreamableHttp.fetchImpl === undefined ? {} : { fetchImpl: mcpStreamableHttp.fetchImpl }),
+      credentialVault
     });
     transportRegistry.register(ANDROID_MCP_STREAMABLE_HTTP_TRANSPORT_ID, remoteMcpAdapter);
   }
@@ -124,11 +130,7 @@ export function createAndroidConnectorRuntime({
       return granted;
     }
   });
-
-  const credentialProvider = createAndroidKeystoreCredentialProvider({
-    credentialBridge: nativeModule
-  });
-  const credentialVault = new CredentialVault({ provider: credentialProvider });
+ 
   const providers = new Map();
 
   if (servers?.length) {
