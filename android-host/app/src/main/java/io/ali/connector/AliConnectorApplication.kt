@@ -18,6 +18,13 @@ class AliConnectorApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Thread({ startEmbeddedRuntime() }, "ali-connector-bootstrap").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun startEmbeddedRuntime() {
         if (Build.VERSION.SDK_INT < 24 || Build.SUPPORTED_ABIS.none { it == "arm64-v8a" }) {
             publishStatus("المحرك غير متاح على هذا الجهاز")
             return
