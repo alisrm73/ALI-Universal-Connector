@@ -56,10 +56,12 @@ class Node24RuntimeEngine(context: Context) {
         var output: java.io.FileOutputStream? = null
         try {
             appContext.assets.open(CHANNEL_ASSET).use { input ->
-                output = atomicFile.startWrite()
-                input.copyTo(output!!)
-                output!!.fd.sync()
-                atomicFile.finishWrite(output)
+                val stream = atomicFile.startWrite()
+                output = stream
+                input.copyTo(stream)
+                stream.fd.sync()
+                atomicFile.finishWrite(stream)
+                output = null
             }
         } catch (failure: Throwable) {
             output?.let(atomicFile::failWrite)
