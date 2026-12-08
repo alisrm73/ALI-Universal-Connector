@@ -11,9 +11,11 @@ const tool = {
 
 function createNativeModule() {
   const records = new Map();
+  const grants = new Set();
   const calls = [];
   return {
     records,
+    grants,
     calls,
     async openSession(serverId, protocol) {
       calls.push({ operation: "openSession", serverId, protocol });
@@ -52,6 +54,9 @@ function createNativeModule() {
     async deleteCredential(reference, principalId, connectorId) {
       const item = records.get(reference);
       if (item && item.principalId === principalId && item.connectorId === connectorId) records.delete(reference);
+    },
+    async hasOperationPermission(principalId, connectorId, operation) {
+      return grants.has([principalId, connectorId, operation].join("|"));
     }
   };
 }
@@ -78,11 +83,7 @@ test("embedded Android runtime discovers MCP tools and uses only the native host
       runtime.connectorManager.invoke("android.fixture", "sample_read", {}, { principalId }),
       /Permission denied/
     );
-    runtime.policy.grant({
-      principalId,
-      connectorId: "android.fixture",
-      operations: ["sample_read"]
-    });
+    nativeModule.grants.add([principalId, "android.fixture", "sample_read"].join("|"));
     const result = await runtime.connectorManager.invoke(
       "android.fixture", "sample_read", {}, { principalId }
     );
