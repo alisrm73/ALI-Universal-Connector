@@ -30,6 +30,7 @@ import org.json.JSONObject
 import io.ali.universalconnector.androidhost.AndroidDiscoveryHost
 import io.ali.universalconnector.androidhost.AndroidMcpServiceTrustStore
 import io.ali.universalconnector.androidhost.AndroidHttpApiConfigStore
+import io.ali.universalconnector.androidhost.AndroidMcpHttpConfigStore
 import io.ali.universalconnector.androidhost.AndroidKeystoreCredentialProvider
 import io.ali.universalconnector.androidhost.trustStoreProtocolForDeclaration
 import java.security.MessageDigest
@@ -48,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private val trustStore by lazy { AndroidMcpServiceTrustStore(applicationContext) }
     private val httpApiConfigStore by lazy { AndroidHttpApiConfigStore(applicationContext) }
+    private val mcpHttpConfigStore by lazy { AndroidMcpHttpConfigStore(applicationContext) }
     private val httpApiCredentialProvider by lazy { AndroidKeystoreCredentialProvider(applicationContext) }
     private val operationPermissionStore by lazy {
         io.ali.universalconnector.androidhost.AndroidOperationPermissionStore(applicationContext)
@@ -466,6 +468,10 @@ class MainActivity : Activity() {
         addText("أضف تعريف API الرسمي بعد مراجعته. حالياً ندعم الاتصالات العامة دون مفاتيح دخول أو Headers؛ لا تضع أي أسرار هنا.", 11f, muted, false, marginBottom(10))
         content.addView(actionButton("إضافة واجهة HTTPS") { showHttpApiApprovalDialog() }, marginBottom(10))
         renderApprovedHttpApis()
+        addText("خوادم MCP عبر HTTPS", 15f, navy, true, marginBottom(6))
+        addText("يدعم حالياً الخوادم التي لا تتطلب تسجيل دخول. لا تضع كلمات مرور أو رموز دخول؛ المصادقة لخوادم MCP غير مفعّلة بعد.", 11f, muted, false, marginBottom(10))
+        content.addView(actionButton("إضافة خادم MCP") { showMcpHttpApprovalDialog() }, marginBottom(10))
+        renderApprovedMcpHttpServers()
         content.addView(actionButton("فحص التكاملات") { performDiscovery() }, marginBottom(14))
         integrationResults = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -473,6 +479,90 @@ class MainActivity : Activity() {
         }
         content.addView(integrationResults)
         renderIntegrations()
+    }
+
+    private fun renderApprovedMcpHttpServers() {
+        val profiles = try {
+            mcpHttpConfigStore.list()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (profiles.isEmpty()) {
+            content.addView(label("لا توجد خوادم MCP معتمدة.", 11f, muted, false, Gravity.RIGHT),
+                marginBottom(12))
+            return
+        }
+        profiles.forEach { profile ->
+            content.addView(
+                resultCard(profile.name, profile.host, "خادم معتمد — اضغط لإلغاء الاعتماد", teal) {
+                    AlertDialog.Builder(this)
+                        .setTitle("إلغاء اعتماد " + profile.name)
+                        .setMessage("سيُوقف التطبيق استخدام هذا الخادم وتُزال أدواته من المحرك.")
+                        .setNegativeButton("إبقاء", null)
+                        .setPositiveButton("إلغاء الاعتماد") { _, _ ->
+                            try {
+                                mcpHttpConfigStore.revoke(profile.id)
+                                recordActivitySafely("trust_revoked", profile.id, "mcp_streamable_http")
+                                showScreen(2)
+                            } catch (failure: Exception) {
+                                android.widget.Toast.makeText(this,
+                                    failure.message ?: "تعذر إلغاء اعتماد خادم MCP.",
+                                    android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        .show()
+                },
+                marginBottom(8)
+            )
+        }
+    }
+
+    private fun showMcpHttpApprovalDialog() {
+        val definition = EditText(this).apply {
+            hint = """{
+  "id": "docs.mcp",
+  "name": "Documentation MCP",
+  "version": "1.0.0",
+  "config": { "url": "https://mcp.example.com/mcp" }
+}"""
+            textDirection = View.TEXT_DIRECTION_LTR
+            gravity = Gravity.TOP or Gravity.START
+            minLines = 6
+            maxLines = 10
+            setTextSize(11f)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            filters = arrayOf(InputFilter.LengthFilter(64 * 1024))
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(label("أدخل عنوان MCP الرسمي بعد مراجعته. يجب أن يكون HTTPS وعلى المنفذ القياسي. هذا القالب توضيحي فقط. لا ندعم حالياً OAuth أو Bearer أو Headers لخوادم MCP.", 12f, muted, false, Gravity.RIGHT))
+            addView(definition, LinearLayout.LayoutParams(-1, dp(210)).apply { topMargin = dp(10) })
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("اعتماد خادم MCP عبر HTTPS")
+            .setView(panel)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("مراجعة واعتماد", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                try {
+                    val profile = mcpHttpConfigStore.approve(definition.text.toString())
+                    recordActivitySafely("trust_approved", profile.id, "mcp_streamable_http")
+                    dialog.dismiss()
+                    android.widget.Toast.makeText(this,
+                        "تم اعتماد " + profile.name + ". سيحاول المحرك الاتصال واكتشاف الأدوات.",
+                        android.widget.Toast.LENGTH_LONG).show()
+                    showScreen(2)
+                } catch (failure: Exception) {
+                    android.widget.Toast.makeText(this,
+                        failure.message ?: "تعريف خادم MCP غير صالح.",
+                        android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun renderApprovedHttpApis() {
