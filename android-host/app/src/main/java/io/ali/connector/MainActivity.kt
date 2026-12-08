@@ -248,7 +248,7 @@ class MainActivity : Activity() {
 
     private fun recordActivitySafely(kind: String, connectorId: String, operation: String) {
         try {
-            AliConnectorApplication.activityLogStore.record(kind, connectorId, operation)
+            (application as AliConnectorApplication).activityLogStore.record(kind, connectorId, operation)
             AliConnectorApplication.activityListener?.invoke()
         } catch (_: Exception) {
             // Activity history must not change the result of a security action.
@@ -323,7 +323,7 @@ class MainActivity : Activity() {
             leftMargin = dp(4)
         })
         activity.addView(activityHeader)
-        val recentEvents = AliConnectorApplication.activityLogStore.list(5)
+        val recentEvents = (application as AliConnectorApplication).activityLogStore.list(5)
         if (recentEvents.isEmpty()) {
             activity.addView(label("لا توجد نشاطات بعد.", 11f, muted, false, Gravity.END).apply {
                 setPadding(0, dp(12), 0, 0)
@@ -733,7 +733,7 @@ class MainActivity : Activity() {
 
     private fun showSecuritySettings() {
         val grantedOperations = operationPermissionStore.list().size
-        val recordedEvents = AliConnectorApplication.activityLogStore.list().size
+        val recordedEvents = (application as AliConnectorApplication).activityLogStore.list().size
         val message = listOf(
             "حالة المحرك: ${AliConnectorApplication.runtimeStatusLabel}",
             "صلاحيات العمليات الممنوحة حالياً: $grantedOperations",
