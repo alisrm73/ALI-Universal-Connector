@@ -32,8 +32,8 @@ class AliConnectorApplication : Application() {
 
         val bridge = AndroidHostTcpBridgeServer(
             this,
-            ::onRuntimeStatusChanged,
-            ::onOperationApprovalRequested
+            onOperationApprovalRequested = ::onOperationApprovalRequested,
+            onRuntimeStatusChanged = ::onRuntimeStatusChanged
         )
         try {
             hostBridge = bridge
@@ -100,8 +100,10 @@ class AliConnectorApplication : Application() {
         val catalog = (status["toolCatalog"] as? List<*>)
             ?.mapNotNull { it as? Map<String, Any?> }
             .orEmpty()
-        runtimeToolCatalog = catalog
-        toolCatalogListener?.invoke(catalog)
+        if (runtimeToolCatalog != catalog) {
+            runtimeToolCatalog = catalog
+            toolCatalogListener?.invoke(catalog)
+        }
         val state = status["state"] as? String
         val approvedServices = (status["approvedServices"] as? Number)?.toInt() ?: 0
         val connectors = (status["connectors"] as? Number)?.toInt() ?: 0

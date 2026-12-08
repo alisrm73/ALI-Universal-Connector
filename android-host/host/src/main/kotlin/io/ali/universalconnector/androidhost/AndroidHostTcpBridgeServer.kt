@@ -30,8 +30,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class AndroidHostTcpBridgeServer(
     context: Context,
-    private val onRuntimeStatusChanged: (Map<String, Any?>) -> Unit = {},
-    private val onOperationApprovalRequested: (Map<String, Any?>, (Boolean) -> Unit) -> Unit = { _, respond -> respond(false) }
+    private val onOperationApprovalRequested: (Map<String, Any?>, (Boolean) -> Unit) -> Unit = { _, respond -> respond(false) },
+    private val onRuntimeStatusChanged: (Map<String, Any?>) -> Unit = {}
 ) : Closeable {
     data class Endpoint(val port: Int, val token: String)
 
@@ -240,7 +240,7 @@ class AndroidHostTcpBridgeServer(
         val operation = payload.getString("operation")
         val access = payload.getString("access")
         require(requestId.isNotBlank() && requestId.length <= 128) { "Invalid approval request identifier." }
-        require(access == "write" || access == "admin") { "Only write and admin operations can request interactive approval." }
+        require(access == "read" || access == "write" || access == "admin") { "Invalid operation access classification." }
         require(operationPermissions.has(principalId, connectorId, operation)) {
             "Operation permission was revoked before approval."
         }

@@ -463,8 +463,13 @@ class MainActivity : Activity() {
         val connectorName = approval["connectorName"] as? String ?: "تكامل غير معروف"
         val operation = approval["operation"] as? String ?: "عملية غير معروفة"
         val access = if (approval["access"] == "admin") "إدارة" else "كتابة"
-        val scope = approval["resourceScope"]?.let { "\\nنطاق المورد: $it" }.orEmpty()
-        val message = "$connectorName\\nالعملية: $operation\\nنوع العملية: $access$scope\\n\\nهذه موافقة لمرة واحدة فقط. لن تُمنح صلاحيات إضافية."
+        val access = when (approval["access"]) {
+            "admin" -> "إدارة"
+            "read" -> "قراءة"
+            else -> "كتابة"
+        }
+        val scope = approval["resourceScope"]?.let { "\nنطاق المورد: $it" }.orEmpty()
+        val message = "$connectorName\nالعملية: $operation\nنوع العملية: $access$scope\n\nهذه موافقة لمرة واحدة فقط. لن تُمنح صلاحيات إضافية."
         val dialog = AlertDialog.Builder(this)
             .setTitle("طلب موافقة على تنفيذ عملية")
             .setMessage(message)
