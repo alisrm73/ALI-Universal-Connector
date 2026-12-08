@@ -328,7 +328,7 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 
 ## 18. Native UI-to-runtime tool execution bridge — 2026-12-08
 
-- Added a bounded, request-correlated queue to the authenticated loopback Android host bridge. The native UI submits connector ID, operation ID, principal ID and JSON arguments; the embedded Node runtime polls commands and executes them through the existing ConnectorManager.invoke path.
+- Added a bounded (32 pending requests), request-correlated queue to the authenticated loopback Android host bridge. The native UI submits connector ID, operation ID, principal ID and JSON arguments; the embedded Node runtime polls commands and executes them through the existing ConnectorManager.invoke path.
 - The existing authorization path remains authoritative: persisted per-operation grant is checked by the runtime's native authorization callback, and write/admin calls still invoke the existing one-time native approval dialog before transport execution.
 - Tool results and bounded error messages return to the waiting native request through request IDs. Pending requests are failed when the bridge closes and time out after 120 seconds.
 - The runtime catalog now includes each tool's description and input schema, with a 64 KiB per-schema bound. The native approval screen exposes an execution action and JSON argument editor, then displays the returned result or error.
