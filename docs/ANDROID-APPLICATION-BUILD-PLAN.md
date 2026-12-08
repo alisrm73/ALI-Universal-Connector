@@ -498,3 +498,13 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Second attempt: **BUILD SUCCESSFUL**; 47 actionable tasks, 1 executed, 46 up-to-date. All three requested Kotlin compilation tasks passed.
 - Gradle deprecation and Termux daemon environment warnings remain; they did not fail compilation.
 - No Android instrumentation tests were executed. No APK task, install, physical-device runtime test, or external provider connection was performed in this verification.
+
+
+### 29. JVM unit tests and app instrumentation-test compilation — 2026-12-08
+
+- Owner ran `gradle :host:testDebugUnitTest :app:compileDebugAndroidTestKotlin` from `android-host`.
+- Result: **BUILD SUCCESSFUL** (56 actionable tasks: 9 executed, 47 up-to-date).
+- `:host:testDebugUnitTest` executed successfully. The pasted Gradle output did not include a test count, so no count is asserted here.
+- `:app:compileDebugAndroidTestKotlin` completed successfully, compiling the app's Android instrumentation-test sources without executing them.
+- Gradle/Termux environment and deprecation warnings remained non-fatal.
+- No instrumentation tests were run on a device/emulator; no APK was assembled, installed, or distributed. No live external integration was exercised.
