@@ -442,7 +442,18 @@ class AndroidHostTcpBridgeServer(
                 val access = item.getString("access")
                 require(id.matches(Regex("^[a-z][a-zA-Z0-9._-]{0,63}$"))) { "Invalid runtime operation identifier." }
                 require(access == "read" || access == "write" || access == "admin") { "Invalid runtime operation access classification." }
-                mapOf("id" to id, "access" to access)
+                val description = item.optString("description", "").take(2048)
+                val schema = item.optJSONObject("inputSchema")
+                    ?: throw IllegalArgumentException("Runtime operation is missing its input schema.")
+                require(schema.toString().toByteArray(Charsets.UTF_8).size <= MAX_SCHEMA_BYTES) {
+                    "Runtime operation input schema exceeds its limit."
+                }
+                mapOf(
+                    "id" to id,
+                    "access" to access,
+                    "description" to description,
+                    "inputSchema" to jsonObjectToMap(schema)
+                )
             }
             mapOf("connectorId" to connectorId, "name" to name, "operations" to operations)
         }
@@ -617,6 +628,7 @@ class AndroidHostTcpBridgeServer(
         private const val MAX_CONNECTORS = 100
         private const val MAX_OPERATIONS_PER_CONNECTOR = 100
         private const val MAX_TOTAL_OPERATIONS = 1000
+        private const val MAX_SCHEMA_BYTES = 65536
         private const val NEWLINE = 10
     }
 }
