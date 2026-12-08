@@ -481,3 +481,10 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Verification is pending: no npm tests or Android runtime bundle build have been run after these source changes. The previous 227/227 test and 1,037,877-byte bundle results predate this DNS change.
 - Production Android runtime uses the pinned default. Explicit fetchImpl injection remains for controlled tests/embedding and bypasses the default pinned transport by design.
 - APK remains blocked. After the owner pulls the source, run Node tests and bundle generation only; no Gradle, CI, or APK.
+
+### 27. DNS protection verification results — 2026-12-08
+
+- Owner ran `npm test` after the remote MCP DNS-pinning changes: **229 passed, 0 failed**.
+- Owner ran `npm run build:android-runtime`: success; bundle 1,038,281 bytes; 7 third-party packages; 30,701 bytes of license notices; 177 input modules.
+- The adapter-level mixed public/private DNS test validates that the socket factory is never called. MCP SDK wraps the underlying network error, so the test checks rejection plus zero socket attempts rather than an internal error string.
+- This is Node test and bundle evidence only. Android Gradle/instrumentation, physical-device runtime, real external MCP connectivity, APK build/install/release remain unverified or blocked pending explicit approval.
