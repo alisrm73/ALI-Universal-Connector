@@ -214,3 +214,32 @@ test("Node bridge rejects invalid or oversized credential payloads before forwar
   assert.equal(requests, 0);
   bridge.close();
 });
+
+
+test("Node bridge lists, approves, and revokes host-owned HTTPS API profiles", async () => {
+  const channel = new FakeChannel();
+  const bridge = createAndroidHostNodeBridge({ channel });
+  const posted = [];
+  channel.on("posted", ({ event, message }) => {
+    if (event !== "ali-android-host-request") return;
+    posted.push(message);
+    const result = message.operation === "listApprovedHttpApis"
+      ? { allowedHosts: ["api.example.test"], allowedMethods: ["GET"], apis: [] }
+      : message.operation === "approveHttpApiProfile"
+        ? { id: "sample.api", name: "Sample API", host: "api.example.test" }
+        : { revoked: true };
+    channel.emit("ali-android-host-response", { id: message.id, ok: true, result });
+  });
+  const config = await bridge.listApprovedHttpApis();
+  assert.deepEqual(config.allowedHosts, ["api.example.test"]);
+  assert.deepEqual(await bridge.approveHttpApiProfile('{"id":"sample.api"}'), {
+    id: "sample.api", name: "Sample API", host: "api.example.test"
+  });
+  assert.deepEqual(await bridge.revokeHttpApiProfile("sample.api"), { revoked: true });
+  assert.deepEqual(posted.map(item => item.operation), [
+    "listApprovedHttpApis", "approveHttpApiProfile", "revokeHttpApiProfile"
+  ]);
+  assert.deepEqual(posted[1].payload, { definition: '{"id":"sample.api"}' });
+  assert.deepEqual(posted[2].payload, { id: "sample.api" });
+  bridge.close();
+});
