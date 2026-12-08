@@ -280,3 +280,18 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 
 - Follow-up source-only refinements on `main`: `d7fd107bb57ea99b5208ba2f39711875916c6031` and `54e6b7d7cb6022f0ef802cb5b514034861e8e9d0`. The online-search field now retains its text when navigating away and back, limits input to 100 characters, disables and labels the search button while a request is active, and restores the button on both success and failure. The external-search task catches expected exceptions rather than all `Throwable` values.
 - Both source refinements used GitHub's documented `[skip ci]` commit instruction. The GitHub Actions API returned zero push-triggered workflow runs for the latest source commit. No APK build, app-module compile, or device test was started.
+
+
+## 15. Per-operation permissions and interactive approvals — 2026-12-08
+
+- Starting point: main at cc9d8ebaf31c0d6ee5c3ba13cf349a38b184a869. Implementation commits: 14bd1815776b9b7275de01b5437aa559f230a593, 7821860ac7c11fe9c3df9133e5f72d3583d871ca, 164d26f45d7bbd3e4ffa9004c0ce91b6e70a76bc, 5e4d5309eedf6f42cd3ba637503bcbfb1ffca0a9, and 8eec9346875d0eb8bef67ac26cdad2c630147238.
+- Added AndroidOperationPermissionStore in the existing Android host library. Grants are deny-by-default and persisted per principal, connector, and operation in app-private preferences. Service identity trust remains separate and never creates operation grants.
+- Added a native permission check to every Android connector operation invocation. A missing or revoked grant blocks the operation; the runtime synchronizes its in-memory policy from the native answer before proceeding.
+- Added the hidden approvals subpage reachable from the Home approvals card. It lists the discovered connector operations and lets the user grant or revoke each operation separately. Read operations require an explicit grant. Write/admin operations additionally require a separate one-time approval dialog for each execution.
+- One-time approval is requested through the authenticated loopback bridge, denied by default when no UI responder exists, bounded by a 60-second native wait, and re-checks the persistent permission after the user responds. The dialog displays connector and operation metadata only; operation input values and credentials are not included.
+- The runtime reports a bounded tool catalog containing connector IDs/names and operation IDs/access classifications. No schemas, credentials, or invocation payloads are included in this catalog.
+- Added test coverage for native permission default-deny/grant/revoke, runtime enforcement against the native permission store, and Node bridge permission/approval requests.
+- Compatibility review kept the approval wait on CountDownLatch/atomic primitives rather than CompletableFuture, preserving the existing API 23 host-library boundary.
+- Verification status: source changes and tests are committed, but the new tests have not been executed. No Gradle compile, APK build, emulator run, or physical-device test was performed. No CI workflow was started; the GitHub Actions API returned no push-triggered runs for the source commits marked [skip ci].
+- No dependency, Android permission, package ID, app palette, navigation destination, paid service, or secret was added or changed.
+- Remaining outside this completed source-wiring step: the Home activity-history card is still a static empty state; settings rows remain placeholders; full activity logging and end-to-end runtime verification are not yet implemented. Do not mark the app build-ready until the approved build/test gates in section 7 have actually passed.
