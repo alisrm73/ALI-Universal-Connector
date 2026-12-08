@@ -469,7 +469,7 @@ class MainActivity : Activity() {
         content.addView(actionButton("إضافة واجهة HTTPS") { showHttpApiApprovalDialog() }, marginBottom(10))
         renderApprovedHttpApis()
         addText("خوادم MCP عبر HTTPS", 15f, navy, true, marginBottom(6))
-        addText("يدعم حالياً الخوادم التي لا تتطلب تسجيل دخول. لا تضع كلمات مرور أو رموز دخول؛ المصادقة لخوادم MCP غير مفعّلة بعد.", 11f, muted, false, marginBottom(10))
+        addText("يمكن الاتصال بالخوادم العامة أو إعداد Bearer Token اختيارياً بعد اعتماد الخادم؛ يُحفظ الرمز في Android Keystore ويُرسل فقط إلى عنوان HTTPS المعتمد. لا ندعم OAuth أو Headers مخصصة.", 11f, muted, false, marginBottom(10))
         content.addView(actionButton("إضافة خادم MCP") { showMcpHttpApprovalDialog() }, marginBottom(10))
         renderApprovedMcpHttpServers()
         content.addView(actionButton("فحص التكاملات") { performDiscovery() }, marginBottom(14))
