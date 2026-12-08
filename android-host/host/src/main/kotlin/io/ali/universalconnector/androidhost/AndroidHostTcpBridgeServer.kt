@@ -16,11 +16,11 @@ import java.net.Socket
 import java.net.SocketException
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Authenticated, app-local TCP boundary between the embedded Node runtime and
@@ -253,20 +253,20 @@ class AndroidHostTcpBridgeServer(
             "access" to access
         )
         payload.optJSONObject("resourceScope")?.let { approval["resourceScope"] = jsonObjectToMap(it) }
-        val decision = CompletableFuture<Boolean>()
+        val decision = AtomicReference<Boolean?>(null)
+        val completed = CountDownLatch(1)
         try {
-            onOperationApprovalRequested(approval) { approved -> decision.complete(approved) }
+            onOperationApprovalRequested(approval) { approved ->
+                if (decision.compareAndSet(null, approved)) completed.countDown()
+            }
         } catch (_: Exception) {
-            decision.complete(false)
+            decision.set(false)
+            completed.countDown()
         }
         val approved = try {
-            decision.get(APPROVAL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        } catch (_: TimeoutException) {
-            false
+            completed.await(APPROVAL_TIMEOUT_SECONDS, TimeUnit.SECONDS) && decision.get() == true
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
-            false
-        } catch (_: Exception) {
             false
         }
         return approved && operationPermissions.has(principalId, connectorId, operation)
