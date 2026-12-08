@@ -172,6 +172,7 @@ export class HttpApiConnectorProvider {
                   token = new TextDecoder("utf-8", { fatal: true }).decode(secret);
                 } catch {
                   throw new Error("Stored API credential is not valid UTF-8.");
+                }
                 if (token.length < 1 || token.length > 8192 ||
                     [...token].some(character => {
                       const code = character.charCodeAt(0);
