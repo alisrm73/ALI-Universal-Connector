@@ -208,7 +208,7 @@ export class HttpJsonTransportAdapter {
             const code = character.charCodeAt(0);
             return code < 33 || code > 126;
           })) {
-        throw new TypeError("Only a bounded, internally generated Authorization header is supported.");
+        throw new TypeError("Per-request headers must be a bounded, internally generated Authorization header.");
       }
       authorizationHeader = value;
     }
