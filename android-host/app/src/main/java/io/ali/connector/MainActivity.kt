@@ -1,6 +1,8 @@
 package io.ali.connector
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.app.AlertDialog
 import android.graphics.Canvas
 import android.graphics.Color
@@ -51,6 +53,11 @@ class MainActivity : Activity() {
     private var discoveryError: String? = null
     private var isDiscovering = false
     private var appSearchQuery = ""
+    private var fdroidSearchQuery = ""
+    private var fdroidResults: List<FdroidSearchClient.AppResult> = emptyList()
+    private var fdroidSearchError: String? = null
+    private var isFdroidSearching = false
+    private var fdroidResultsView: LinearLayout? = null
     private var appResults: LinearLayout? = null
     private var integrationResults: LinearLayout? = null
     private var systemStatusText: TextView? = null
@@ -281,6 +288,30 @@ class MainActivity : Activity() {
         searchBox.addView(IconView("search", blue), LinearLayout.LayoutParams(dp(22), dp(22)))
         content.addView(searchBox, marginBottom(14))
         infoCard("اكتشاف آمن", "عرض المعلومات لا يمنح أي صلاحيات ولا يشغّل التطبيقات.", amber, "shield")
+        addText("البحث عبر الإنترنت", 16f, navy, true, marginBottom(8))
+        addText("بحث خارجي في دليل F-Droid المجاني. النتائج معلومات وروابط فقط.", 11f, muted, false, marginBottom(10))
+        val onlineSearch = EditText(this).apply {
+            hint = "ابحث عن تطبيق خارج الهاتف..."
+            textSize = 13f
+            setTextColor(navy)
+            setHintTextColor(muted)
+            background = rounded(Color.WHITE, 15, border)
+            isSingleLine = true
+            gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            textDirection = View.TEXT_DIRECTION_RTL
+            setPadding(dp(14), 0, dp(14), 0)
+        }
+        content.addView(onlineSearch, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) })
+        content.addView(actionButton("بحث على الإنترنت") {
+            searchFdroidApps(onlineSearch.text?.toString().orEmpty())
+        }, marginBottom(10))
+        fdroidResultsView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        content.addView(fdroidResultsView)
+        renderFdroidResults()
+        addText("التطبيقات الموجودة على الهاتف", 16f, navy, true, marginBottom(8))
         content.addView(actionButton("بدء فحص التطبيقات") { performDiscovery() }, marginBottom(14))
         appResults = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
