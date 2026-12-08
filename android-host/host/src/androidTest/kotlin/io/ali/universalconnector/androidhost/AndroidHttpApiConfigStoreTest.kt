@@ -86,8 +86,6 @@ class AndroidHttpApiConfigStoreTest {
             """{"id":"sample.api","name":"Sample API","version":"1.0.0","config":{"baseUrl":"https://api.example.test"},"operations":[{"name":"run_shell","method":"CONNECT","path":"/status"}]}"""
         )
     }
-}
-
 
     @Test
     fun bearerAuthStoresOnlyAnOpaqueCredentialReferenceInTheApiDefinition() {
@@ -106,3 +104,4 @@ class AndroidHttpApiConfigStoreTest {
         store.clearBearerAuth("secure.api")
         assertTrue(!store.list().single().hasBearerAuth)
     }
+}
