@@ -495,6 +495,11 @@ class MainActivity : Activity() {
                         .setNegativeButton("إبقاء", null)
                         .setPositiveButton("إلغاء الاعتماد") { _, _ ->
                             try {
+                                if (profile.hasBearerAuth) {
+                                    httpApiCredentialProvider.delete(
+                                        "http-api:" + profile.id, "user:default", profile.id
+                                    )
+                                }
                                 httpApiConfigStore.revoke(profile.id)
                                 recordActivitySafely("trust_revoked", profile.id, "https_api")
                                 showScreen(2)
