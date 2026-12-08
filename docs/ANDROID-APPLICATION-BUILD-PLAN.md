@@ -560,3 +560,11 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Non-fatal warnings remain for deprecated Android system-bar APIs, the experimental Termux AAPT2 override, Gradle daemon environment integration, and Gradle features deprecated ahead of Gradle 10.
 - These results do not execute Android instrumentation tests, validate Android Keystore behavior on a device, or prove a live authenticated MCP connection.
 - No APK assemble/build, install, CI workflow, or external provider connection was performed. APK remains blocked pending full integration verification and separate owner approval.
+
+
+### 33. Remote MCP authentication guidance consistency — 2026-12-08
+
+- A source audit after the Bearer-authentication implementation found one stale Arabic helper sentence on the Integrations screen that still claimed MCP authentication was disabled.
+- Corrected the sentence to describe the actual supported behavior: public endpoints or optional Bearer Token stored in Android Keystore and sent only to the approved HTTPS endpoint; OAuth and custom headers remain unsupported.
+- Source commit: `73ce4dee0fdfb028e7e4a945114153466798d4f3`.
+- This was a text-only UI correction. No runtime/authentication code, dependency, Android setting, CI workflow, or APK task was changed or run.
