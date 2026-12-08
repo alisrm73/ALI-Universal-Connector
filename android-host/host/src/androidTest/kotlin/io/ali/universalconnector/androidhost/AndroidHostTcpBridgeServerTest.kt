@@ -99,7 +99,13 @@ class AndroidHostTcpBridgeServerTest {
                                     .put("connectorId", "android.testconnector")
                                     .put("name", "Test connector")
                                     .put("operations", JSONArray().put(
-                                        JSONObject().put("id", "readStatus").put("access", "read")
+                                        JSONObject()
+                                            .put("id", "readStatus")
+                                            .put("access", "read")
+                                            .put("description", "Read current status")
+                                            .put("inputSchema", JSONObject()
+                                                .put("type", "object")
+                                                .put("properties", JSONObject()))
                                     ))
                             ))))
 
@@ -113,6 +119,66 @@ class AndroidHostTcpBridgeServerTest {
             }
         } finally {
             server.close()
+        }
+    }
+
+
+    @Test
+    fun queuedToolInvocationReturnsTheNodeExecutionResult() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val server = AndroidHostTcpBridgeServer(context)
+        val endpoint = server.start()
+        val invocation = java.util.concurrent.CompletableFuture.supplyAsync {
+            server.invokeTool(
+                "android.testconnector",
+                "readStatus",
+                "user:default",
+                mapOf("filter" to "active")
+            )
+        }
+
+        try {
+            Socket("127.0.0.1", endpoint.port).use { socket ->
+                socket.soTimeout = 5_000
+                val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))
+                val reader = BufferedReader(InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
+                writeFrame(writer, JSONObject().put("type", "hello").put("token", endpoint.token))
+                assertEquals("ready", JSONObject(reader.readLine()).getString("type"))
+
+                writeFrame(writer, JSONObject()
+                    .put("type", "message")
+                    .put("event", AndroidHostTcpBridgeServer.REQUEST_EVENT)
+                    .put("message", JSONObject()
+                        .put("id", 21)
+                        .put("operation", "pollToolCommands")
+                        .put("payload", JSONObject())))
+                val pollResponse = JSONObject(reader.readLine()).getJSONObject("message")
+                assertTrue(pollResponse.getBoolean("ok"))
+                val command = pollResponse.getJSONArray("result").getJSONObject(0)
+                val requestId = command.getString("requestId")
+                assertEquals("android.testconnector", command.getString("connectorId"))
+                assertEquals("readStatus", command.getString("operation"))
+                assertEquals("active", command.getJSONObject("input").getString("filter"))
+
+                writeFrame(writer, JSONObject()
+                    .put("type", "message")
+                    .put("event", AndroidHostTcpBridgeServer.REQUEST_EVENT)
+                    .put("message", JSONObject()
+                        .put("id", 22)
+                        .put("operation", "reportToolResult")
+                        .put("payload", JSONObject()
+                            .put("requestId", requestId)
+                            .put("ok", true)
+                            .put("result", JSONObject().put("status", "done")))))
+                val resultResponse = JSONObject(reader.readLine()).getJSONObject("message")
+                assertTrue(resultResponse.getBoolean("ok"))
+                assertTrue(resultResponse.getJSONObject("result").getBoolean("accepted"))
+                val result = invocation.get(5, java.util.concurrent.TimeUnit.SECONDS) as Map<*, *>
+                assertEquals("done", result["status"])
+            }
+        } finally {
+            server.close()
+            invocation.cancel(true)
         }
     }
 
