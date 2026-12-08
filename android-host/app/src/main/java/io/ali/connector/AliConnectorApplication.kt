@@ -129,6 +129,10 @@ class AliConnectorApplication : Application() {
         val connectors = (status["connectors"] as? Number)?.toInt() ?: 0
         val tools = (status["tools"] as? Number)?.toInt() ?: 0
         val label = when {
+            state == "degraded" && connectors > 0 && tools > 0 ->
+                "اتصال جزئي • $connectors تكامل • $tools أداة"
+            state == "degraded" && connectors > 0 ->
+                "اتصال جزئي • $connectors تكامل"
             state != "connected" -> "تعذر تحديث الأدوات"
             approvedServices == 0 -> "المحرك متصل"
             tools > 0 -> "متصل • $tools أداة"
