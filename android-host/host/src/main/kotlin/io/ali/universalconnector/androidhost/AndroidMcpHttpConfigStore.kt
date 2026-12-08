@@ -41,7 +41,7 @@ class AndroidMcpHttpConfigStore(context: Context) {
             uri.userInfo == null && uri.query == null && uri.fragment == null &&
             (uri.port == -1 || uri.port == 443) &&
             !uri.rawPath.isNullOrEmpty() && uri.rawPath.startsWith("/") &&
-            !uri.rawPath.startsWith("//") && !uri.rawPath.contains("\\\\") &&
+            !uri.rawPath.startsWith("//") && !uri.rawPath.contains("\\") &&
             !uri.rawPath.contains("\u0000")
         ) { "MCP endpoint must be an HTTPS URL on the standard port without credentials, query, or fragment." }
         val host = uri.host?.lowercase()
