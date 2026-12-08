@@ -81,6 +81,7 @@ async function approvedServerDefinitions() {
 
 let runtime = null;
 let activeFingerprint = null;
+let activeDiscoveryFailures = [];
 let syncing = false;
 
 async function synchronizeApprovedIntegrations() {
@@ -117,7 +118,7 @@ async function synchronizeApprovedIntegrations() {
           const discovery = await nextRuntime.discover();
           discoveryFailures = Array.isArray(discovery)
             ? discovery.filter(result => result && typeof result.error === "string")
-            : [];
+            : (discovery && typeof discovery.error === "string" ? [discovery] : []);
         } catch (failure) {
           await nextRuntime.close().catch(() => {});
           throw failure;
@@ -126,6 +127,7 @@ async function synchronizeApprovedIntegrations() {
       runtime = nextRuntime;
       if (previousRuntime) await previousRuntime.close().catch(() => {});
       activeFingerprint = fingerprint;
+      activeDiscoveryFailures = discoveryFailures;
     }
 
     const manifests = runtime?.connectorRegistry.list() ?? [];
@@ -144,7 +146,7 @@ async function synchronizeApprovedIntegrations() {
       }))
     }));
     await bridge.reportRuntimeStatus({
-      state: discoveryFailures.length > 0 ? "degraded" : "connected",
+      state: activeDiscoveryFailures.length > 0 ? "degraded" : "connected",
       approvedServices,
       connectors: manifests.length,
       tools: toolCount,
