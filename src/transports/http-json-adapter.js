@@ -100,6 +100,7 @@ export class HttpJsonTransportAdapter {
     timeoutMs = 10000,
     maxResponseBytes = 1024 * 1024,
     maxRequestBytes = 1024 * 1024,
+    allowAuthorizationHeader = false,
     fetchImpl
   } = {}) {
     if (!Array.isArray(allowedHosts) || allowedHosts.length === 0 ||
@@ -123,10 +124,14 @@ export class HttpJsonTransportAdapter {
         maxRequestBytes > 10 * 1024 * 1024) {
       throw new TypeError("maxRequestBytes must be an integer from 1 to 10485760.");
     }
+    if (typeof allowAuthorizationHeader !== "boolean") {
+      throw new TypeError("allowAuthorizationHeader must be a boolean.");
+    }
     if (fetchImpl !== undefined && typeof fetchImpl !== "function") {
       throw new TypeError("A Fetch-compatible implementation must be provided when fetchImpl is explicitly set.");
     }
 
+    this.allowAuthorizationHeader = allowAuthorizationHeader;
     this.allowedHosts = new Set(allowedHosts);
     this.allowedMethods = new Set(allowedMethods);
     this.timeoutMs = timeoutMs;
@@ -192,8 +197,20 @@ export class HttpJsonTransportAdapter {
         request.path.includes("#")) {
       throw new TypeError("HTTP request path must be a same-origin absolute path.");
     }
+    let authorizationHeader;
     if (request.headers !== undefined) {
-      throw new TypeError("Per-request headers are not supported by this adapter.");
+      const headerKeys = isPlainObject(request.headers) ? Object.keys(request.headers) : [];
+      const value = request.headers?.Authorization;
+      if (!this.allowAuthorizationHeader || headerKeys.length !== 1 ||
+          headerKeys[0] !== "Authorization" || typeof value !== "string" ||
+          value.length < 1 || value.length > 8192 ||
+          [...value].some(character => {
+            const code = character.charCodeAt(0);
+            return code < 33 || code > 126;
+          })) {
+        throw new TypeError("Only a bounded, internally generated Authorization header is supported.");
+      }
+      authorizationHeader = value;
     }
     const bodyAllowed = ["POST", "PUT", "PATCH"].includes(method);
     if (request.body !== undefined && !bodyAllowed) {
@@ -224,7 +241,8 @@ export class HttpJsonTransportAdapter {
       try {
         const headers = {
           accept: "application/json",
-          "user-agent": "ALI-Universal-Connector/0.1.0"
+          "user-agent": "ALI-Universal-Connector/0.1.0",
+          ...(authorizationHeader !== undefined ? { authorization: authorizationHeader } : {})
         };
         if (serializedBody !== undefined) headers["content-type"] = "application/json";
         const fetchOptions = {
