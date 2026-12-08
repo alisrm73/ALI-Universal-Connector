@@ -672,3 +672,21 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Sections 37 and earlier entries describe the evidence available when those entries were written. Their statements that Android instrumentation or the embedded Node runtime had not yet been executed are historical and are superseded for the tested commit by the successful workflow 293 evidence in section 38.
 - The successful workflow 293 does not retroactively validate source changes made after that workflow's checked-out commit. Re-run only the relevant tests if later source changes affect the tested paths.
 - The temporary debug APK artifact exists as a CI artifact (ID **16224958934**). Its existence is not permission to distribute it or to proceed with a final APK.
+
+
+
+### 41. Android live-provider instrumentation verification — 2026-12-09
+
+- Tested source commit: `c712ad5fa6ddedf7d3f5c0fe69fb8d23e29d64e4`.
+- Android workflow: **Android Discovery Host**, run **295**, ID **48182860445**; final conclusion **success**.
+- Android job: **Test Android discovery, Keystore, and React Native bridge**, job ID **147890214270**; final conclusion **success**. All workflow steps completed successfully.
+- Android host instrumentation: ` :host:connectedDebugAndroidTest ` completed successfully; emulator output reported **22 tests finished**.
+- App instrumentation: ` :app:connectedDebugAndroidTest ` completed successfully; emulator output reported **6 tests finished**, with **0 skipped** and **0 failed**. The six-test run includes the three methods in `EmbeddedNodeRuntimeSmokeTest`: native-bridge startup, approved remote MCP discover/deny/grant/invoke/revoke, and approved HTTPS JSON API discover/deny/grant/read/revoke. The new MCP and HTTPS tests therefore executed on the API 35 emulator, not merely compiled.
+- The two new end-to-end instrumentation checks used the configured public read-only MCP echo fixture and JSONPlaceholder HTTPS GET fixture. They exercised the Android-owned config store, embedded Node runtime discovery, native permission enforcement, invocation result, and permission revocation. They did not use an owner-controlled private endpoint or credentials, and did not perform a remote write.
+- Embedded ARM64 Node 24 runtime smoke-test workflow step: **completed / success**.
+- Android debug artifact: `ali-connector-debug-apk`, artifact ID **16226633268**, uploaded size **36,964,401 bytes**; uploaded archive SHA-256 `d6fd9f610fe5d81fede8f0d400c5a62723247725a19831835f15abf4f0604250`. The digest is for the uploaded archive, not the extracted APK.
+- Parallel Connector Tests workflow: run **572**, ID **48182860774**, conclusion **success**.
+- Result: Android build, host instrumentation, app instrumentation (including live MCP/HTTPS read-only flows), Android Keystore coverage, and embedded ARM64 Node runtime smoke test are verified for the tested commit on the API 35 emulator.
+- Remaining limitations: no physical-device validation; no owner-controlled private MCP/HTTPS endpoint or credentials test; no remote write test; Telegram is not verified as integrated; launcher/in-app branding has not been visually confirmed on a physical device.
+- This remains an owner-approved temporary debug/instrumentation artifact only. It is not a release build, does not authorize distribution, and does not change the separate approval requirement for any final APK.
+- This run supersedes the earlier open status for Android emulator MCP/HTTPS read-only integration tests recorded in sections 38–40. It does not supersede the outstanding physical-device and owner-controlled endpoint limitations.
