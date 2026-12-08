@@ -471,3 +471,13 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Remaining security gate: review and harden DNS resolution/address pinning for the remote MCP transport before treating arbitrary user-entered public hostnames as production-safe. Endpoint approval and exact hostname allowlisting are present, but they are not a substitute for safe DNS resolution. Remote MCP authentication remains unsupported.
 - A server is not considered connected until the bundled runtime successfully connects to an explicitly approved real endpoint, completes MCP initialization, discovers tools, and passes a permitted read operation. Write/admin operations remain subject to the existing per-operation grant and per-call approval.
 - APK remains blocked pending source tests, Android compile/instrumentation, DNS hardening, and real-device runtime verification, followed by separate owner approval for APK build.
+## 26. Remote MCP DNS rebinding protection — 2026-12-08
+
+- Replaced the remote MCP adapter's default use of global fetch with the shared pinned HTTPS transport in src/transports/secure-https-fetch.js.
+- For every MCP HTTP request, the helper resolves all DNS answers and rejects the request if any answer is invalid or non-public. It pins the socket lookup to one validated address while preserving the original hostname for TLS SNI and certificate verification. Each request/reconnection repeats the resolution and validation; redirects remain rejected.
+- Added adapter-level tests for mixed public/private DNS rejection before socket creation and for the pinned lookup/TLS hostname behavior. Existing shared-helper tests cover public/private IPv4 and IPv6 classification, DNS answer validation, and socket pinning.
+- Android bundle script now asserts that secure-https-fetch.js is included.
+- Commits: 6013d81e60fd853319d0c520d0c238696ca1f3aa, 3e0f99bfa7dee41e2f580eea45f298b66a1eabb5, ce1878ae511243acda7f20772d5f43ed9711b15f, 7d83653dd7b3bb1517b95fec6b214e2796961960, and docs f248f98fe270693b6d8d7ab97cc477d662042cd5.
+- Verification is pending: no npm tests or Android runtime bundle build have been run after these source changes. The previous 227/227 test and 1,037,877-byte bundle results predate this DNS change.
+- Production Android runtime uses the pinned default. Explicit fetchImpl injection remains for controlled tests/embedding and bypasses the default pinned transport by design.
+- APK remains blocked. After the owner pulls the source, run Node tests and bundle generation only; no Gradle, CI, or APK.
