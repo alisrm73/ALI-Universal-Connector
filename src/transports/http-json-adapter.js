@@ -206,7 +206,7 @@ export class HttpJsonTransportAdapter {
           value.length < 1 || value.length > 8192 ||
           [...value].some(character => {
             const code = character.charCodeAt(0);
-            return code < 33 || code > 126;
+            return code < 32 || code > 126;
           })) {
         throw new TypeError("Per-request headers must be a bounded, internally generated Authorization header.");
       }
