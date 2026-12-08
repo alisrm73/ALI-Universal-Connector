@@ -488,3 +488,13 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Owner ran `npm run build:android-runtime`: success; bundle 1,038,281 bytes; 7 third-party packages; 30,701 bytes of license notices; 177 input modules.
 - The adapter-level mixed public/private DNS test validates that the socket factory is never called. MCP SDK wraps the underlying network error, so the test checks rejection plus zero socket attempts rather than an internal error string.
 - This is Node test and bundle evidence only. Android Gradle/instrumentation, physical-device runtime, real external MCP connectivity, APK build/install/release remain unverified or blocked pending explicit approval.
+
+
+### 28. Android Kotlin compilation verification — 2026-12-08
+
+- After fixing hostname numeric-pattern validation in `AndroidHttpApiConfigStore.kt` and `AndroidMcpHttpConfigStore.kt`, the owner ran `:host:compileDebugKotlin`, `:host:compileDebugAndroidTestKotlin`, and `:app:compileDebugKotlin`.
+- First attempt compiled main host/app Kotlin but failed Android test compilation because the Bearer-auth test was outside `AndroidHttpApiConfigStoreTest` class scope (`store` and `hasBearerAuth` unresolved).
+- Corrected test placement in commit `1d10c18b1008abb36bb2a29d124115bda71c353d`.
+- Second attempt: **BUILD SUCCESSFUL**; 47 actionable tasks, 1 executed, 46 up-to-date. All three requested Kotlin compilation tasks passed.
+- Gradle deprecation and Termux daemon environment warnings remain; they did not fail compilation.
+- No Android instrumentation tests were executed. No APK task, install, physical-device runtime test, or external provider connection was performed in this verification.
