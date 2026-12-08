@@ -104,6 +104,7 @@ async function synchronizeApprovedIntegrations() {
     if (fingerprint !== activeFingerprint) {
       const previousRuntime = runtime;
       let nextRuntime = null;
+      let discoveryFailures = [];
       if (servers.length > 0 || httpJson !== null || mcpStreamableHttp !== null) {
         nextRuntime = createAndroidConnectorRuntime({
           nativeModule,
@@ -113,7 +114,10 @@ async function synchronizeApprovedIntegrations() {
           requestApproval: async approval => bridge.requestOperationApproval(approval)
         });
         try {
-          await nextRuntime.discover();
+          const discovery = await nextRuntime.discover();
+          discoveryFailures = Array.isArray(discovery)
+            ? discovery.filter(result => result && typeof result.error === "string")
+            : [];
         } catch (failure) {
           await nextRuntime.close().catch(() => {});
           throw failure;
@@ -140,7 +144,7 @@ async function synchronizeApprovedIntegrations() {
       }))
     }));
     await bridge.reportRuntimeStatus({
-      state: "connected",
+      state: discoveryFailures.length > 0 ? "degraded" : "connected",
       approvedServices,
       connectors: manifests.length,
       tools: toolCount,
