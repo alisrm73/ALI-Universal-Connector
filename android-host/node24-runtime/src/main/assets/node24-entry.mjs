@@ -123,7 +123,9 @@ async function synchronizeApprovedIntegrations() {
       name: manifest.name,
       operations: Object.entries(manifest.operations ?? {}).map(([id, definition]) => ({
         id,
-        access: definition.access
+        access: definition.access,
+        description: definition.description ?? "",
+        inputSchema: definition.inputSchema
       }))
     }));
     await bridge.reportRuntimeStatus({
@@ -148,12 +150,53 @@ async function synchronizeApprovedIntegrations() {
 // Exercise the native discovery path before reporting the runtime as connected.
 await bridge.listInstalledApplications();
 await synchronizeApprovedIntegrations();
+
+let processingToolCommands = false;
+
+async function processToolCommands() {
+  if (processingToolCommands || !runtime) return;
+  processingToolCommands = true;
+  try {
+    const commands = await bridge.pollToolCommands();
+    if (!Array.isArray(commands)) throw new TypeError("Android host returned an invalid tool command batch.");
+    for (const command of commands) {
+      if (!command || typeof command.requestId !== "string" ||
+          typeof command.connectorId !== "string" || typeof command.operation !== "string" ||
+          typeof command.principalId !== "string" ||
+          !command.input || typeof command.input !== "object" || Array.isArray(command.input)) continue;
+      try {
+        const result = await runtime.connectorManager.invoke(
+          command.connectorId,
+          command.operation,
+          command.input,
+          { principalId: command.principalId }
+        );
+        await bridge.reportToolResult({ requestId: command.requestId, ok: true, result });
+      } catch (failure) {
+        await bridge.reportToolResult({
+          requestId: command.requestId,
+          ok: false,
+          error: (failure instanceof Error ? failure.message : "Tool execution failed.").slice(0, 256)
+        }).catch(() => {});
+      }
+    }
+  } catch {
+    // A transient poll failure is retried on the next bounded interval.
+  } finally {
+    processingToolCommands = false;
+  }
+}
+
 const refreshTimer = setInterval(() => {
   void synchronizeApprovedIntegrations();
 }, 4000);
+const toolCommandTimer = setInterval(() => {
+  void processToolCommands();
+}, 250);
 
 process.on("SIGTERM", () => {
   clearInterval(refreshTimer);
+  clearInterval(toolCommandTimer);
   void (async () => {
     await runtime?.close().catch(() => {});
     bridge.close();
