@@ -3,6 +3,7 @@ import { readFile, unlink } from "node:fs/promises";
 import { connectNode24TcpChannel } from "./node24-tcp-channel.mjs";
 import { createAndroidHostNodeBridge } from "../../../../react-native-bridge/src/main/js/ali-android-host-node-bridge.js";
 import { createAndroidConnectorRuntime } from "../../../../../src/runtime/android-connector-runtime.js";
+import { nextAndroidRuntimeRetryAt, shouldRefreshAndroidRuntime } from "../../../../../src/runtime/android-runtime-discovery-policy.js";
 
 const startupPath = process.argv[2];
 if (typeof startupPath !== "string" || startupPath.length === 0) {
@@ -82,6 +83,7 @@ async function approvedServerDefinitions() {
 let runtime = null;
 let activeFingerprint = null;
 let activeDiscoveryFailures = [];
+let nextDiscoveryRetryAt = 0;
 let syncing = false;
 
 async function synchronizeApprovedIntegrations() {
@@ -102,7 +104,13 @@ async function synchronizeApprovedIntegrations() {
     }
     approvedServices = servers.length + (httpJson?.apis.length ?? 0) + (mcpStreamableHttp?.servers.length ?? 0);
     const fingerprint = JSON.stringify({ servers, httpJson, mcpStreamableHttp });
-    if (fingerprint !== activeFingerprint) {
+    if (shouldRefreshAndroidRuntime({
+      fingerprint,
+      activeFingerprint,
+      hasFailures: activeDiscoveryFailures.length > 0,
+      nextRetryAt: nextDiscoveryRetryAt,
+      now: Date.now()
+    })) {
       const previousRuntime = runtime;
       let nextRuntime = null;
       let discoveryFailures = [];
@@ -128,6 +136,10 @@ async function synchronizeApprovedIntegrations() {
       if (previousRuntime) await previousRuntime.close().catch(() => {});
       activeFingerprint = fingerprint;
       activeDiscoveryFailures = discoveryFailures;
+      nextDiscoveryRetryAt = nextAndroidRuntimeRetryAt({
+        hasFailures: discoveryFailures.length > 0,
+        now: Date.now()
+      });
     }
 
     const manifests = runtime?.connectorRegistry.list() ?? [];
