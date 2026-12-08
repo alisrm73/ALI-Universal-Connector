@@ -130,8 +130,13 @@ class AndroidHttpApiConfigStore(context: Context) {
         val hosts = definitions.map {
             URI(it.getJSONObject("config").getString("baseUrl")).host.lowercase()
         }.distinct().sorted()
+        val methods = definitions.flatMap { definition ->
+            val operations = definition.getJSONArray("operations")
+            (0 until operations.length()).map { operations.getJSONObject(it).getString("method") }
+        }.distinct().sorted()
         return mapOf(
             "allowedHosts" to hosts,
+            "allowedMethods" to methods,
             "apis" to definitions.map { jsonToNative(it) }
         )
     }
