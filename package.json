@@ -4,16 +4,22 @@
   "private": true,
   "description": "A free, modular and permission-first connector core for external applications and services.",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node src/host/render-server.js",
     "test": "node --test",
-    "test:integration": "node --test integration-tests/*.integration.js"
+    "test:integration": "node --test integration-tests/*.integration.js",
+    "build:android-runtime": "node scripts/build-android-runtime.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/node": "2.1.2",
     "@modelcontextprotocol/server": "2.4.0",
     "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }
