@@ -576,14 +576,23 @@ class MainActivity : Activity() {
                     android.widget.Toast.makeText(this, "أدخل رمز الدخول أولاً.", android.widget.Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
+                val reference = "http-api:" + profile.id
+                var stored = false
                 try {
-                    val reference = "http-api:" + profile.id
                     httpApiCredentialProvider.store(reference, "user:default", profile.id, secret)
+                    stored = true
                     httpApiConfigStore.setBearerAuth(profile.id)
                     recordActivitySafely("trust_approved", profile.id, "https_bearer_auth")
                     dialog.dismiss()
                     showScreen(2)
                 } catch (failure: Exception) {
+                    if (stored) {
+                        try {
+                            httpApiCredentialProvider.delete(reference, "user:default", profile.id)
+                        } catch (_: Exception) {
+                            // Keep the original error; the credential remains inaccessible unless its profile is enabled.
+                        }
+                    }
                     android.widget.Toast.makeText(this,
                         failure.message ?: "تعذر حفظ رمز الدخول.",
                         android.widget.Toast.LENGTH_LONG).show()
