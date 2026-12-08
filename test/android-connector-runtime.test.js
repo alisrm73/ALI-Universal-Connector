@@ -116,3 +116,121 @@ test("embedded Android runtime requires an authenticated native host and an appr
     /approved Android MCP server is required/
   );
 });
+
+
+test("embedded Android runtime can register an explicitly allowlisted HTTPS JSON API with read grants and per-write approval", async () => {
+  const nativeModule = createNativeModule();
+  const requests = [];
+  const approvals = [];
+  const runtime = createAndroidConnectorRuntime({
+    nativeModule,
+    httpJson: {
+      allowedHosts: ["api.example.test"],
+      allowedMethods: ["GET", "POST"],
+      fetchImpl: async (target, options) => {
+        requests.push({ url: target.toString(), method: options.method });
+        return new Response(JSON.stringify({ ok: true, method: options.method }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      },
+      apis: [{
+        id: "remote.api",
+        name: "Remote API",
+        version: "1.0.0",
+        config: { baseUrl: "https://api.example.test" },
+        operations: [
+          {
+            name: "read_item",
+            method: "GET",
+            path: "/items/{itemId}",
+            pathParams: ["itemId"],
+            inputSchema: {
+              type: "object",
+              properties: { itemId: { type: "string" } },
+              required: ["itemId"],
+              additionalProperties: false
+            }
+          },
+          {
+            name: "create_item",
+            method: "POST",
+            path: "/items",
+            bodyParam: "body",
+            inputSchema: {
+              type: "object",
+              properties: { body: { type: "object" } },
+              required: ["body"],
+              additionalProperties: false
+            }
+          }
+        ]
+      }]
+    },
+    requestApproval: async approval => {
+      approvals.push({ operation: approval.operation, access: approval.access });
+      return true;
+    }
+  });
+
+  const principalId = "test:android-http";
+  const connectorId = "remote.api";
+  try {
+    assert.deepEqual(runtime.providerIds, ["http.json"]);
+    const discovery = await runtime.discover();
+    assert.equal(discovery.registered[0].id, connectorId);
+
+    await assert.rejects(
+      runtime.connectorManager.invoke(connectorId, "read_item", { itemId: "42" }, { principalId }),
+      /Permission denied/
+    );
+    nativeModule.grants.add([principalId, connectorId, "read_item"].join("|"));
+    const readResult = await runtime.connectorManager.invoke(
+      connectorId, "read_item", { itemId: "42" }, { principalId }
+    );
+    assert.deepEqual(readResult, { ok: true, method: "GET" });
+    assert.equal(requests[0].url, "https://api.example.test/items/42");
+
+    nativeModule.grants.add([principalId, connectorId, "create_item"].join("|"));
+    const writeResult = await runtime.connectorManager.invoke(
+      connectorId, "create_item", { body: { title: "sample" } }, { principalId }
+    );
+    assert.deepEqual(writeResult, { ok: true, method: "POST" });
+    assert.deepEqual(approvals, [{ operation: "create_item", access: "write" }]);
+  } finally {
+    await runtime.close();
+  }
+});
+
+test("embedded Android HTTPS JSON transport defaults to read-only methods", async () => {
+  const nativeModule = createNativeModule();
+  const runtime = createAndroidConnectorRuntime({
+    nativeModule,
+    httpJson: {
+      allowedHosts: ["api.example.test"],
+      apis: [{
+        id: "read.only",
+        name: "Read Only API",
+        version: "1.0.0",
+        config: { baseUrl: "https://api.example.test" },
+        operations: [{
+          name: "create_item",
+          method: "POST",
+          path: "/items",
+          inputSchema: { type: "object", properties: {}, additionalProperties: false }
+        }]
+      }]
+    }
+  });
+  try {
+    await runtime.discover();
+    const principalId = "test:android-http";
+    nativeModule.grants.add([principalId, "read.only", "create_item"].join("|"));
+    await assert.rejects(
+      runtime.connectorManager.invoke("read.only", "create_item", {}, { principalId }),
+      /not allowlisted: POST/
+    );
+  } finally {
+    await runtime.close();
+  }
+});
