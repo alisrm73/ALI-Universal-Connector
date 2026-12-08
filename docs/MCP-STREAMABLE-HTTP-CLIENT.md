@@ -126,3 +126,11 @@ The owner approved using esbuild solely as a free build-time development depende
 - The owner ran `npm run build:android-runtime`: successful; bundle **1,038,281 bytes**, 7 third-party packages, 30,701 bytes of license notices, 177 input modules.
 - The private/mixed DNS adapter test now asserts the security invariant that no socket is opened; the MCP SDK wraps the low-level DNS rejection in a generic network error, so the test intentionally does not assert the internal error text.
 - This verifies Node tests and bundle generation only. No Gradle task, Android instrumentation, physical-device runtime test, external MCP connection, APK build, install, or release was performed as part of this verification.
+
+
+#### Android compilation verification — 2026-12-08
+
+- `:host:compileDebugKotlin`, `:host:compileDebugAndroidTestKotlin`, and `:app:compileDebugKotlin` completed successfully on the owner's Termux environment.
+- The first compile exposed an out-of-class Bearer-auth test; the test was moved into `AndroidHttpApiConfigStoreTest` in commit `1d10c18b1008abb36bb2a29d124115bda71c353d`.
+- Second run result: **BUILD SUCCESSFUL**, 47 actionable tasks (1 executed, 46 up-to-date).
+- This confirms compilation only, not execution of Android tests or real-device connectivity. No APK was built or installed.
