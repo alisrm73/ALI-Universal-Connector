@@ -424,3 +424,27 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
   - `308192b6d059dda6843154208f3b5ebe75bece4d` — add runtime permission/transport tests.
 - Important remaining boundary: `node24-entry.mjs` still constructs runtime only from approved Android Messenger declarations. There is not yet a native, user-approved remote API configuration store or UI, so the new HTTPS provider is a reusable runtime capability and is **not yet activated by the Android app**. Credential vault integration with per-request HTTP authentication is also not implemented. No third-party HTTPS API is considered connected.
 - Next: add a host-owned, persistent remote API configuration/approval flow, then pass only approved definitions into the Node runtime. Keep unauthenticated public API support distinct from authenticated APIs; do not invent or store secrets in endpoint definitions.
+
+
+## 23. Host-owned HTTPS API approval and runtime activation — 2026-12-08
+
+- Scope: source-only implementation; no Gradle task, instrumentation run, CI workflow, APK build, install, or distribution was started.
+- Added `AndroidHttpApiConfigStore` under the native host. It persists only explicitly approved API definitions in app-private preferences; it does not store tokens, passwords, authorization headers, or other secrets.
+- Validation is deny-by-default: HTTPS only; standard HTTPS port; root-only base URL; exact lowercase DNS host allowlist; local names and numeric IP literals rejected; embedded credentials, query/fragment, custom headers, unknown config fields, unsafe paths, unsupported methods, duplicate operations, oversized definitions/schemas, and invalid path/body parameter declarations rejected.
+- Runtime configuration derives its exact allowed host set and HTTP method set from approved definitions. The existing pinned HTTPS transport still validates public DNS answers, pins the selected address, rejects redirects, and enforces response/request bounds.
+- Added native bridge operations to list/approve/revoke API profiles. The Node runtime now refreshes host-approved definitions, creates the HTTPS provider alongside approved Android Messenger integrations, and replaces a live runtime only after the replacement configuration successfully discovers. A bad new definition therefore does not immediately tear down the previously active runtime.
+- Added an Arabic-first Integrations screen entry to paste an API definition from its official documentation, explicitly approve it, list approved profiles, and revoke them. The editor warns that the sample is a template, not a working endpoint.
+- Current limitation is explicit: this flow supports public, unauthenticated HTTPS JSON APIs only. Authentication headers and credential-vault injection are not yet wired to HTTP requests; no secrets should be pasted into API definitions. MCP Streamable HTTP is not yet activated in the Android app.
+- Tests added but not executed:
+  - Node bridge test for listing, approving, and revoking profiles.
+  - Android instrumentation tests for host persistence, exact host/method derivation, revocation, and rejection of cleartext, embedded credentials, custom headers, numeric IPs, and unsupported methods.
+  - Earlier Android runtime tests cover the HTTPS provider's read-grant and per-write approval behavior.
+- Verification performed: relevant source files were fetched back from GitHub after changes and inspected for bridge, runtime synchronization, UI, and host-store wiring. No test result is claimed.
+- Source commits:
+  - `f8eb3c3475589300344da1ee34e386ad1482e9a7` — add host-owned HTTPS API approval store.
+  - `e976b18a3d557294da125c5db416807b9258f6f1`, `3d4850da9fe96c59b6edd6a6b69e2431bca7af3f`, `e14ec056c9b7d99b5378f449564c59e886ac732e` — tighten endpoint and operation validation.
+  - `9d44a34dac10a54831a48d91df379cd95461a6c8`, `6549794f97273104642c5d1c6703b92f25c4d775` — expose host-owned profile operations through the bridge.
+  - `04ea60831a48cae2a5d96578a6c069da93881f52`, `ad3c813887f22c8c4bac3651b7c432832a9dd6c0`, `9edaff97e5aba8030c3c7d41b85bc2b9cf8332b8` — synchronize approved profiles into the Node runtime and preserve the active runtime during replacement.
+  - `137d577d2b3a61d5a349b76b064e914dbb9ff626`, `1bdd3d4ff856e0a827626d6f328e6fa1072d8705` — add the manual approval/revocation UI and keep validation errors editable.
+  - `52771e893224f0e21311b496963527abadcab581`, `c6f3e0c44f107be3f317f81f71dc0a7de6e1cc30`, `cb35f872aac166def6a21f58e70a074f684a6ce6` — add Node bridge and Android host-store test coverage.
+- Next: connect the existing Keystore-backed credential vault to authenticated HTTPS requests through a user-visible credential setup/rotation/revoke flow, without ever embedding secrets in endpoint definitions. Then implement the Android Streamable HTTP session path. Continue to prohibit APK builds until all integrations are completed and the owner explicitly approves a build.
