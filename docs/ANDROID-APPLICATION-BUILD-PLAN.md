@@ -621,3 +621,54 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
   - No Telegram connector implementation was found in the inspected current Android integration path; do not claim Telegram is integrated or active.
   - F-Droid remains search/open only; Sharesheet exchange remains text-only. Neither capability installs applications or accesses arbitrary private app data.
 - Decision: the source-level wiring audit is closed. Device/instrumentation and real external integration validation remain open and are hard gates before APK authorization. Do not start CI, assemble/install APKs, change Android settings, add paid services, or add dependencies as part of this audit.
+
+
+
+### 38. Android emulator verification completion — 2026-12-09
+
+- Evidence source: GitHub Actions workflow run **48180313390** (run number **293**), job **147881198463**, job name `Test Android discovery, Keystore, and React Native bridge`.
+- Final workflow job status: **completed / success**. Every numbered job step completed successfully, including:
+  1. Android host unit tests.
+  2. Android host library compilation.
+  3. React Native Android bridge library compilation.
+  4. Node.js 24 setup and installation of the repository's existing runtime-bundle dependencies (no new package dependency was introduced by this workflow change).
+  5. Download and verification of the pinned Node.js Mobile **24.22.1-0 ARM64** runtime.
+  6. Android application debug build.
+  7. Upload of the installable debug APK artifact.
+  8. Android Keystore instrumentation tests on the API 35 emulator.
+  9. Embedded ARM64 Node 24 runtime smoke test using API 35 ARM translation.
+- The earlier runtime-bundle failure caused by declaring a nonexistent root `package-lock.json` as a Gradle input was addressed by removing that nonexistent input. CI now sets up Node.js 24 and installs the already-declared runtime bundle dependencies with `npm install --ignore-scripts --no-audit --no-fund --package-lock=false` before bundling. This does not add or approve a new application dependency and does not create a lockfile.
+- The Android endpoint-template regex compilation/runtime defect found by the preceding instrumentation attempt was corrected by escaping the closing brace in `AndroidHttpApiConfigStore.kt`. Workflow 293 subsequently completed the Keystore instrumentation step successfully.
+- Debug artifact evidence: artifact name `ali-connector-debug-apk`; artifact ID **16224958934**; uploaded ZIP size **36,964,400 bytes**; SHA-256 of the uploaded artifact ZIP **5798f8dfad0713c08ece1bebfb0b6d4d7a95047b454e42dc03043315df73a368**. This digest identifies the uploaded ZIP artifact, not the extracted APK file.
+- Authorization boundary: this was the owner-approved **temporary debug/instrumentation build** needed for emulator verification. It is not a release APK, was not approved for distribution, and does not constitute approval to build a final APK.
+- What this run proves: successful CI build of the Android app, successful Keystore instrumentation job, and successful embedded ARM64 Node runtime smoke-test step on the API 35 emulator.
+- What this run does not prove: physical-device installation/operation; visual confirmation of the launcher icon or in-app logo; connection from the Android app to an owner-controlled live MCP/HTTPS endpoint; real third-party credentials; successful end-to-end remote tool invocation; or integration of Telegram.
+- Non-fatal emulator/ADB console warnings appeared in the job log. They did not prevent the listed build and test steps from completing successfully.
+- No paid service, new application dependency, Android permission, account setting, or final-release action was introduced as part of this verification.
+
+
+### 39. Consolidated protocol and integration test evidence — 2026-12-09
+
+- Previously recorded Node test-suite result: **237 passed, 0 failed, 0 skipped/cancelled**. This is a Node test-suite result for the source state at that time; it must not be presented as an Android device test.
+- Previously recorded integration-test result: **5 passed, 0 failed, 0 skipped/cancelled**. The integration checks exercised:
+  - permission-gated retrieval of Node.js GitHub metadata over HTTP;
+  - denial before an explicit grant;
+  - connection to a stateless MCP test service;
+  - connection to a Streamable HTTP MCP test service;
+  - HTTPS JSON API access after an explicit grant.
+- These tests demonstrate the tested Node transport/provider behavior against their test services. They do not prove that the Android UI has connected to a user-owned remote service or that every provider is live and configured in the app.
+- A public/sample MCP service used by an integration test is not the same as a local in-process MCP fixture. The current evidence reviewed for this update does not establish a dedicated local MCP server fixture being run end-to-end through the Android application. Do not describe the public MCP test as a local-server test.
+- The Android source has host-owned approval/configuration paths for HTTPS JSON API and remote MCP Streamable HTTP, optional Bearer credentials scoped through Android Keystore, and provider activation through the embedded Node runtime. Source presence and emulator smoke success do not replace a real remote endpoint test.
+- No owner-controlled endpoint or credentials were supplied for a full live test of endpoint approval, connection initialization, tool discovery, permitted read, denied write, and one-time approved write. That end-to-end remote-service verification remains open.
+- Remote MCP OAuth and custom headers remain unsupported. Optional Bearer credentials are supported as documented in the implementation sections above. HTTPS JSON API custom headers/arbitrary authentication schemes are not supported.
+- No Telegram connector implementation was found in the Android integration path inspected for the source-level audit. Telegram is therefore **not verified as integrated or active**.
+- F-Droid support remains metadata search and opening the official result link; it does not install or manage applications. Android Sharesheet support remains text-only.
+- The app's language/appearance/settings and About screens should be described according to their implemented current behavior, not as full preference controls where no actual switch exists.
+- Current verification boundary: source-level wiring audit closed; Node/provider tests recorded; Android emulator build, Keystore instrumentation and embedded Node runtime smoke test now successful in workflow 293; physical-device visual/runtime validation and a real owner-controlled remote MCP/HTTPS end-to-end test remain open. The final APK remains blocked until the remaining integration checks are reviewed and the owner separately approves that final build.
+
+
+### 40. Correction to earlier verification status
+
+- Sections 37 and earlier entries describe the evidence available when those entries were written. Their statements that Android instrumentation or the embedded Node runtime had not yet been executed are historical and are superseded for the tested commit by the successful workflow 293 evidence in section 38.
+- The successful workflow 293 does not retroactively validate source changes made after that workflow's checked-out commit. Re-run only the relevant tests if later source changes affect the tested paths.
+- The temporary debug APK artifact exists as a CI artifact (ID **16224958934**). Its existence is not permission to distribute it or to proceed with a final APK.
