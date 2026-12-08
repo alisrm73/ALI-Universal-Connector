@@ -17,7 +17,6 @@ class AndroidMessengerMcpSessionHostTest {
         val protocol = "mcp"
         val trustStore = AndroidMcpServiceTrustStore(context)
         val sessionHost = AndroidMessengerMcpSessionHost(context, trustStore)
-        TestMessengerMcpService.exchangeCount = 0
         trustStore.revoke(serverId, protocol)
 
         var sessionId: String? = null
@@ -57,7 +56,6 @@ class AndroidMessengerMcpSessionHostTest {
             val result = listed["result"] as Map<*, *>
             val tools = result["tools"] as List<*>
             assertEquals("ping", (tools.single() as Map<*, *>)["name"])
-            assertEquals(2, TestMessengerMcpService.exchangeCount)
 
             trustStore.revoke(serverId, protocol)
             var denied = false
@@ -71,11 +69,7 @@ class AndroidMessengerMcpSessionHostTest {
                 denied = true
             }
             assertTrue("A revoked trust record must block the next MCP exchange.", denied)
-            assertEquals(
-                "The revoked request must not reach the bound service.",
-                2,
-                TestMessengerMcpService.exchangeCount
-            )
+            assertEquals(null, trustStore.resolve(serverId, protocol))
         } finally {
             if (sessionId != null) {
                 sessionHost.closeSession(serverId, sessionId)

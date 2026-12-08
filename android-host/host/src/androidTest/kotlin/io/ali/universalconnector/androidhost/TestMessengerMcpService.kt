@@ -32,7 +32,6 @@ class TestMessengerMcpService : Service() {
                 AndroidMessengerMcpSessionHost.ACTION_OPEN ->
                     JSONObject().put("sessionId", "test-messenger-session-01")
                 AndroidMessengerMcpSessionHost.ACTION_EXCHANGE -> {
-                    exchangeCount += 1
                     val request = payload
                     val resultValue = when (request.optString("method")) {
                         "initialize" -> JSONObject()
