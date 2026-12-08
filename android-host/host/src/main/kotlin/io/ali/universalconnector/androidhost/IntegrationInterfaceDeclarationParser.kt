@@ -7,7 +7,7 @@ internal object IntegrationInterfaceDeclarationParser {
     const val METADATA_KEY = "io.ali.universalconnector.interfaces"
     private const val MAX_METADATA_CHARS = 16 * 1024
     private const val MAX_INTERFACES = 20
-    private val idPattern = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+    private val idPattern = Regex("^[a-z0-9][a-z0-9._-]{1,127}$")
     private val serviceClassPattern = Regex("^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+$")
     private val supportedProtocols = setOf(
         "mcp-stdio",

@@ -1,6 +1,7 @@
 package io.ali.connector
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -20,6 +21,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import io.ali.universalconnector.androidhost.AndroidDiscoveryHost
+import io.ali.universalconnector.androidhost.AndroidMcpServiceTrustStore
+import io.ali.universalconnector.androidhost.trustStoreProtocolForDeclaration
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -33,7 +36,14 @@ class MainActivity : Activity() {
     private val border = Color.rgb(229, 234, 242)
     private var selectedTab = 0
     private lateinit var content: LinearLayout
-    private val discoveryHost by lazy { AndroidDiscoveryHost(applicationContext) }
+    private val trustStore by lazy { AndroidMcpServiceTrustStore(applicationContext) }
+    private val discoveryHost by lazy {
+        AndroidDiscoveryHost(applicationContext) { packageName, interfaceId, protocol ->
+            val hostProtocol = trustStoreProtocolForDeclaration(protocol)
+            hostProtocol != null &&
+                trustStore.resolve(interfaceId, hostProtocol)?.packageName == packageName
+        }
+    }
     private val discoveryExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var discoveredApplications: List<Map<String, Any?>> = emptyList()
@@ -421,22 +431,84 @@ class MainActivity : Activity() {
             val protocol = declaration["protocol"] as? String ?: "بروتوكول غير معروف"
             val detail = declaration["detail"] as? String
             val verified = declaration["verified"] as? Boolean ?: false
+            val serviceClass = declaration["serviceClass"] as? String
             val subtitle = listOfNotNull(
                 packageName,
                 "المعرّف: $interfaceId",
                 "البروتوكول: $protocol",
                 detail
             ).joinToString(" • ")
+            val trustAction: (() -> Unit)? =
+                if (protocol == "android-messenger-mcp" && !serviceClass.isNullOrBlank()) {
+                    { manageMcpTrust(packageName, interfaceId, serviceClass) }
+                } else {
+                    null
+                }
             target.addView(
                 resultCard(
                     appName,
                     subtitle,
-                    if (verified) "تم التحقق وفق سياسة المضيف" else "غير معتمد — لا يوجد اتصال",
-                    if (verified) teal else amber
+                    if (verified) "موثوق — اضغط لإدارة الثقة" else if (trustAction != null) {
+                        "غير موثوق — اضغط لمراجعة الهوية"
+                    } else {
+                        "غير معتمد — لا يوجد اتصال"
+                    },
+                    if (verified) teal else amber,
+                    trustAction
                 ),
                 marginBottom(10)
             )
         }
+    }
+
+    private fun manageMcpTrust(packageName: String, serverId: String, serviceClass: String) {
+        val candidate = try {
+            trustStore.inspectCandidate(serverId, "mcp", packageName, serviceClass)
+        } catch (failure: Throwable) {
+            android.widget.Toast.makeText(
+                this,
+                failure.message ?: "تعذر التحقق من هوية الخدمة.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        val approved = trustStore.resolve(serverId, "mcp")?.packageName == packageName
+        val message = buildString {
+            append("الحزمة: ").append(packageName)
+            append("\nالخدمة: ").append(serviceClass)
+            append("\n\nبصمة شهادة التوقيع SHA-256:")
+            append("\n").append(candidate.signingCertificateSha256)
+            append("\n\n").append(
+                if (approved) {
+                    "إلغاء الثقة سيمنع طلبات MCP الجديدة فوراً."
+                } else {
+                    "الموافقة تثق بهذه الخدمة وبصمة توقيعها فقط. لا تمنح هذه الخطوة صلاحيات تشغيل الأدوات."
+                }
+            )
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (approved) "إدارة الثقة" else "مراجعة هوية الخدمة")
+            .setMessage(message)
+            .setNegativeButton("إغلاق", null)
+            .setPositiveButton(if (approved) "إلغاء الثقة" else "الموافقة على الثقة") { _, _ ->
+                try {
+                    if (approved) trustStore.revoke(serverId, "mcp")
+                    else trustStore.approve(candidate)
+                    performDiscovery()
+                    android.widget.Toast.makeText(
+                        this,
+                        if (approved) "تم إلغاء الثقة." else "تم حفظ الموافقة على هوية الخدمة.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                } catch (failure: Throwable) {
+                    android.widget.Toast.makeText(
+                        this,
+                        failure.message ?: "تعذر حفظ تغيير الثقة.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            .show()
     }
 
     private fun actionButton(title: String, onClick: () -> Unit): View =
@@ -454,12 +526,23 @@ class MainActivity : Activity() {
             setOnClickListener { onClick() }
         }
 
-    private fun resultCard(title: String, subtitle: String, status: String, statusColor: Int): View =
+    private fun resultCard(
+        title: String,
+        subtitle: String,
+        status: String,
+        statusColor: Int,
+        onClick: (() -> Unit)? = null
+    ): View =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             background = rounded(Color.WHITE, 17, border)
             setPadding(dp(15), dp(14), dp(15), dp(14))
+            if (onClick != null) {
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onClick() }
+            }
             addView(label(title, 14f, navy, true, Gravity.RIGHT))
             addView(label(subtitle, 10.5f, muted, false, Gravity.RIGHT).apply {
                 setPadding(0, dp(7), 0, 0)

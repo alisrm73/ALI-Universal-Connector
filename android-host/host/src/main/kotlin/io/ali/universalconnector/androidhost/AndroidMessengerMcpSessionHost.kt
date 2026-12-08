@@ -65,7 +65,7 @@ class AndroidMessengerMcpSessionHost(
             ?: throw SecurityException("No trusted Android MCP service is configured for this integration.")
         verifyTarget(target)
 
-        val connection = BoundSession(target, serverId)
+        val connection = BoundSession(target, serverId, protocol)
         connection.bind()
         try {
             val response = connection.request(
@@ -98,6 +98,12 @@ class AndroidMessengerMcpSessionHost(
         val session = sessions[sessionId]
             ?: throw IllegalStateException("Android MCP session is not open.")
         require(session.serverId == serverId) { "Android MCP session belongs to a different integration." }
+        val currentTarget = targetResolver.resolve(serverId, session.protocol)
+            ?: throw SecurityException("Android MCP service trust was revoked.")
+        require(currentTarget == session.target) {
+            "Android MCP service identity changed during the session."
+        }
+        verifyTarget(currentTarget)
         val response = session.request(ACTION_EXCHANGE, serverId, null, sessionId, request)
         require(response["jsonrpc"] == "2.0") { "Android MCP service returned an invalid JSON-RPC response." }
         return response
@@ -166,7 +172,7 @@ class AndroidMessengerMcpSessionHost(
         if (!trusted) throw SecurityException("Android MCP service signing certificate is not trusted.")
     }
 
-    private inner class BoundSession(val target: AndroidMcpServiceTarget, val serverId: String) {
+    private inner class BoundSession(val target: AndroidMcpServiceTarget, val serverId: String, val protocol: String) {
         private val connected = CountDownLatch(1)
         @Volatile private var remote: Messenger? = null
         @Volatile private var connectionError: Throwable? = null

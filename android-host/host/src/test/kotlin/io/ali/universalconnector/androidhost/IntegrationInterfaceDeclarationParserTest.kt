@@ -55,6 +55,14 @@ class IntegrationInterfaceDeclarationParserTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun `uppercase interface identifiers are rejected before trust lookup`() {
+        IntegrationInterfaceDeclarationParser.parse(
+            "example.reader",
+            """[{"id":"Reader-MCP","protocol":"android-messenger-mcp","serviceClass":"example.reader.McpService"}]"""
+        ) { _, _, _ -> false }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun `android messenger protocol requires a fully qualified service class`() {
         IntegrationInterfaceDeclarationParser.parse(
             "example.reader",
