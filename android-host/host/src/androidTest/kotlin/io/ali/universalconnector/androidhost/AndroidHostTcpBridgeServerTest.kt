@@ -107,7 +107,7 @@ class AndroidHostTcpBridgeServerTest {
                                                 .put("type", "object")
                                                 .put("properties", JSONObject()))
                                     ))
-                            ))))
+                            )))))
 
                 val response = JSONObject(reader.readLine()).getJSONObject("message")
                 assertTrue(response.getBoolean("ok"))
