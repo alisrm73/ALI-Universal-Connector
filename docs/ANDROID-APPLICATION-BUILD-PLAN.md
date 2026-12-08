@@ -587,3 +587,15 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - File: `android-host/app/src/main/java/io/ali/connector/AliConnectorApplication.kt`.
 - Source commit: `c8357ccbe49937879ecfd06fc091694e84cfe78c`.
 - Verification pending: Kotlin compilation after pull. No Gradle task, instrumentation, CI, APK build, or install was run for this text/status mapping change.
+
+
+
+### 36. Latest Node, runtime-bundle and Android app compilation results — 2026-12-08
+
+- Owner synchronized the current `main` source and ran `npm test`: **236 passed, 0 failed, 0 cancelled, 0 skipped** (13,038.750721 ms).
+- The same command sequence regenerated the Android Node runtime bundle successfully: **1,042,016 bytes**, 7 bundled third-party packages, 30,701 bytes of third-party license notices, and 178 input modules.
+- Owner then ran `gradle :app:compileDebugKotlin`: **BUILD SUCCESSFUL** (39 actionable tasks: 2 executed, 37 up-to-date). This confirms the current app Kotlin main source compiles against the already compiled host/runtime modules.
+- Non-fatal warnings: unchecked cast in `AliConnectorApplication.kt`; deprecated system-bar APIs in `MainActivity.kt`; Termux Gradle daemon environment integration warning; experimental Termux AAPT2 override; Gradle features deprecated ahead of Gradle 10.
+- Previously completed host JVM unit-test task passed; `:app:testDebugUnitTest` was `NO-SOURCE`, so no app JVM unit-test coverage is claimed.
+- These results do not execute Android instrumentation tests, validate Android Keystore behavior on-device, prove live Android runtime startup, or confirm a real remote MCP/HTTPS API connection.
+- No APK assemble/build, installation, CI workflow, or external provider connection was performed. APK remains blocked until all remaining integration checks are completed and the owner separately approves an APK build.
