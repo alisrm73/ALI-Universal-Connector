@@ -85,3 +85,17 @@ Decision:
 3. The next viable evaluation is a minimal, reproducible production bundle containing only the SDK client entry points and transitive dependencies actually required by this transport. It must be built and verified offline from pinned inputs, with license notices and a measured compressed/uncompressed size, and must not download code at app runtime.
 4. No bundler is currently approved or present in the Android Gradle asset staging path. Introducing one or changing dependency declarations/lockfiles requires a separate compatibility, license, size, free-cost, and owner-approval review.
 5. Remote MCP authentication remains a separate unresolved requirement. Do not claim Bearer/OAuth support merely because HTTPS JSON has a Keystore-backed Bearer credential path.
+
+### Owner-approved Android bundle implementation — 2026-12-08
+
+The owner approved using esbuild solely as a free build-time development dependency. The implementation is now staged in source:
+- Root `package.json` pins `esbuild@0.28.2` under `devDependencies`; the package declares MIT and publishes an Android ARM64 binary package. No runtime dependency or paid service was added.
+- `scripts/build-android-runtime.mjs` bundles the Android Node entry point and local runtime graph, asserts that the official MCP transport and SDK are included, collects license/notice texts for bundled packages, and reports output sizes.
+- `src/runtime/android-connector-runtime.js` can now register the official Streamable HTTP adapter/provider when given an explicit `mcpStreamableHttp` configuration. The provider remains inactive unless a host-approved configuration is passed.
+- The Android Gradle module invokes the bundle script before `preBuild` and includes only the generated runtime bundle and third-party notices as generated assets. The runtime stages those files in app-private storage and starts the bundled entry point; no on-device package installation or code download is introduced.
+- Added a unit test for remote MCP provider registration and rejection of an invalid uppercase hostname.
+- Added narrowly scoped ignores for local `node_modules` and generated runtime build output.
+
+**Verification state:** source edits are committed, but the bundler has not yet been executed, the npm lockfile has not yet been generated, and the new test has not run. No Gradle task, CI workflow, APK build, install, or real remote MCP connection has been run as part of this implementation.
+
+**Still required before activation:** host-owned persistent MCP endpoint configuration and approval/revocation UI, a clear authentication policy (the current remote MCP adapter has no OAuth/Bearer credential integration), host allowlist enforcement at configuration time, offline/reproducible dependency installation from a committed lockfile, successful bundle and unit-test results, and a real Android ARM64 runtime smoke test. Do not mark remote MCP connected before these gates pass.
