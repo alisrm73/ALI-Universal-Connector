@@ -113,7 +113,7 @@ test("embedded Android runtime requires an authenticated native host and an appr
   const nativeModule = createNativeModule();
   assert.throws(
     () => createAndroidConnectorRuntime({ nativeModule, servers: [] }),
-    /approved Android MCP server is required/
+    /At least one explicitly approved/
   );
 });
 
