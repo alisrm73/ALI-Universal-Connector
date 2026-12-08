@@ -536,3 +536,14 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - The new regression test for a failed remote MCP provider alongside a healthy Android Messenger provider passed as part of this suite.
 - This verifies Node-level discovery isolation and registry retention in the test fixture only. It does not verify Android runtime startup, a real Android Messenger service, a live remote endpoint, credentials, or device execution.
 - No APK build, install, Android instrumentation, Gradle task, or CI workflow was started for this verification.
+
+
+### 32. Optional remote MCP Bearer authentication — 2026-12-08
+
+- Implemented an optional Bearer credential flow for approved MCP Streamable HTTP profiles, reusing the existing Android Keystore credential provider and CredentialVault. No new dependency or external service was added.
+- Android profile metadata now persists only the opaque reference `mcp-http:<profile-id>`; the token is not accepted in the endpoint definition and is not included in runtime configuration.
+- Runtime configuration passes the credential reference only. The MCP transport retrieves the token for principal `user:default` and connector ID matching the profile, validates printable ASCII and an 8,192-character maximum, and adds Authorization only to requests whose origin matches the approved endpoint. The token byte array is cleared by CredentialVault after the request callback settles.
+- Arabic Integrations UI provides optional token setup/replacement/removal. Revoking a profile deletes its scoped Keystore credential first.
+- Added Node adapter tests for Bearer header injection and fail-closed behavior without a secure vault, plus Android instrumentation coverage for opaque reference persistence, profile re-approval preservation, and clearing.
+- Commits: `912e84075e09a4c406b336d995894990a0159a0e`, `885ecef7aada4d39d1b47e4b82a6ec6731b8c60c`, `40f54346decc308a25fba1fff4869a26cb4e0c4e`, `425aad745bc70bea09ee2b6991291cce6781a8c3`, `2e5d4a9b069b3a1b87015f2804199ab0064178de`, `e21b9bb82d194efe446fbf13ff646bda3f08663d`, `a779c932564e63b022df34f0e912d4a8f35f39ad`, `7d6a817589755f8578101d7f19456261ec27eaed`, and `b4c061f8c8f082eacfb0ed7a49c2d0cb2ba622ca`.
+- Verification pending: Node tests, Kotlin compilation, Android instrumentation, and a real authenticated MCP endpoint have not yet been run after these edits. No CI, APK build, install, or external connection was started.
