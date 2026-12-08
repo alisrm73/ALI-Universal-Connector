@@ -324,3 +324,12 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - About displays the installed app version, package identifier, and Android API level. The repository root currently has no standalone LICENSE file, so the UI explicitly avoids claiming an unverified license.
 - No new preference keys, dependencies, permissions, services, colors, navigation destinations, or external integrations were added. Existing settings rows remain visually unchanged.
 - Verification: source review only. No Kotlin compile, Gradle task, instrumentation test, APK build, emulator/device test, or CI run was started. These remain pending explicit build approval.
+
+
+## 18. Native UI-to-runtime tool execution bridge — 2026-12-08
+
+- Added a bounded, request-correlated queue to the authenticated loopback Android host bridge. The native UI submits connector ID, operation ID, principal ID and JSON arguments; the embedded Node runtime polls commands and executes them through the existing ConnectorManager.invoke path.
+- The existing authorization path remains authoritative: persisted per-operation grant is checked by the runtime's native authorization callback, and write/admin calls still invoke the existing one-time native approval dialog before transport execution.
+- Tool results and bounded error messages return to the waiting native request through request IDs. Pending requests are failed when the bridge closes and time out after 120 seconds.
+- The runtime catalog now includes each tool's description and input schema, with a 64 KiB per-schema bound. The native approval screen exposes an execution action and JSON argument editor, then displays the returned result or error.
+- This is source implementation only. No Kotlin compilation, Node tests, instrumentation tests, Gradle task, APK build, emulator/device test, or CI run was performed. End-to-end operation remains unverified until non-APK validation is authorized.
