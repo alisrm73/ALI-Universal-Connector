@@ -192,6 +192,78 @@ class AndroidHostTcpBridgeServerTest {
     }
 
     @Test
+    fun oversizedToolResultFailsTheWaitingInvocationImmediately() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val server = AndroidHostTcpBridgeServer(context)
+        val endpoint = server.start()
+        val invocation = java.util.concurrent.CompletableFuture.supplyAsync {
+            server.invokeTool(
+                "android.testconnector",
+                "readStatus",
+                "user:default",
+                emptyMap()
+            )
+        }
+
+        try {
+            Socket("127.0.0.1", endpoint.port).use { socket ->
+                socket.soTimeout = 5_000
+                val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))
+                val reader = BufferedReader(InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
+                writeFrame(writer, JSONObject().put("type", "hello").put("token", endpoint.token))
+                assertEquals("ready", JSONObject(reader.readLine()).getString("type"))
+
+                var command: JSONObject? = null
+                for (attempt in 0 until 50) {
+                    writeFrame(writer, JSONObject()
+                        .put("type", "message")
+                        .put("event", AndroidHostTcpBridgeServer.REQUEST_EVENT)
+                        .put("message", JSONObject()
+                            .put("id", 31 + attempt)
+                            .put("operation", "pollToolCommands")
+                            .put("payload", JSONObject())))
+                    val response = JSONObject(reader.readLine()).getJSONObject("message")
+                    assertTrue(response.getBoolean("ok"))
+                    val commands = response.getJSONArray("result")
+                    if (commands.length() > 0) {
+                        command = commands.getJSONObject(0)
+                        break
+                    }
+                    Thread.sleep(100)
+                }
+                val queuedCommand = command ?: throw AssertionError("Tool command was not queued.")
+                val requestId = queuedCommand.getString("requestId")
+                val oversizedResult = "x".repeat(AndroidHostTcpBridgeServer.MAX_MESSAGE_BYTES - 1024)
+
+                writeFrame(writer, JSONObject()
+                    .put("type", "message")
+                    .put("event", AndroidHostTcpBridgeServer.REQUEST_EVENT)
+                    .put("message", JSONObject()
+                        .put("id", 90)
+                        .put("operation", "reportToolResult")
+                        .put("payload", JSONObject()
+                            .put("requestId", requestId)
+                            .put("ok", true)
+                            .put("result", oversizedResult))))
+                val response = JSONObject(reader.readLine()).getJSONObject("message")
+                assertTrue(response.getBoolean("ok"))
+                assertTrue(response.getJSONObject("result").getBoolean("accepted"))
+            }
+
+            val failure = try {
+                invocation.get(5, java.util.concurrent.TimeUnit.SECONDS)
+                throw AssertionError("Oversized tool result unexpectedly succeeded.")
+            } catch (expected: java.util.concurrent.ExecutionException) {
+                expected.cause ?: expected
+            }
+            assertTrue(failure.message.orEmpty().contains("Tool result exceeds the safe 2 MiB response limit."))
+        } finally {
+            server.close()
+            invocation.cancel(true)
+        }
+    }
+
+    @Test
     fun invalidTokenIsDeniedBeforeAnyHostOperation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val server = AndroidHostTcpBridgeServer(context)
