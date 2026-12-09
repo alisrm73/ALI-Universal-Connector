@@ -5,6 +5,9 @@
 
     <queries>
         <package android:name="com.qxstudio.qx_studio" />
+        <intent>
+            <action android:name="io.ali.universalconnector.action.DISCOVER_INTEGRATION" />
+        </intent>
     </queries>
     <uses-sdk tools:overrideLibrary="io.ali.universalconnector.node24runtime" />
 

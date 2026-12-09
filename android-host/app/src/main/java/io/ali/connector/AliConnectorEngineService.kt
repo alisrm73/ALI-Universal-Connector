@@ -12,6 +12,12 @@ import android.os.Message
 import android.os.Messenger
 import android.os.Process
 import android.os.RemoteException
+import io.ali.universalconnector.androidhost.AndroidOperationPermissionStore
+import io.ali.universalconnector.androidhost.AndroidHttpApiConfigStore
+import io.ali.universalconnector.androidhost.AndroidMcpHttpConfigStore
+import io.ali.universalconnector.androidhost.AndroidKeystoreCredentialProvider
+import io.ali.universalconnector.androidhost.AndroidMcpServiceTrustStore
+import io.ali.universalconnector.androidhost.AndroidMcpServiceTarget
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -20,6 +26,11 @@ import java.util.concurrent.CopyOnWriteArraySet
 /** Cross-process engine endpoint. Every request is checked against its Binder caller UID. */
 class AliConnectorEngineService : Service() {
     private val clients = CopyOnWriteArraySet<Messenger>()
+    private val permissionStore by lazy { AndroidOperationPermissionStore(this) }
+    private val httpApiStore by lazy { AndroidHttpApiConfigStore(this) }
+    private val mcpHttpStore by lazy { AndroidMcpHttpConfigStore(this) }
+    private val credentialProvider by lazy { AndroidKeystoreCredentialProvider(this) }
+    private val mcpTrustStore by lazy { AndroidMcpServiceTrustStore(this) }
     private val workerThread = HandlerThread("ali-connector-engine-requests").apply { start() }
     private val worker by lazy { Handler(workerThread.looper) }
     private val endpoint by lazy {
@@ -89,6 +100,41 @@ class AliConnectorEngineService : Service() {
                     }
                 }
             }
+            MSG_STORAGE_REQUEST -> {
+                if (uid != Process.myUid()) {
+                    replyError(message.replyTo, message.data.getString(KEY_REQUEST_ID), "Only the connector owner can change storage or permissions.")
+                    return
+                }
+                val target = message.replyTo ?: return
+                val id = message.data.getString(KEY_REQUEST_ID) ?: return
+                val action = message.data.getString(KEY_STORAGE_ACTION).orEmpty()
+                val raw = message.data.getString(KEY_STORAGE_JSON) ?: "{}"
+                val receivedSecret = message.data.getByteArray(KEY_SECRET)
+                val secret = receivedSecret?.clone()
+                receivedSecret?.fill(0)
+                if (target !in clients || action.isBlank() || action.length > 64 ||
+                    raw.toByteArray(Charsets.UTF_8).size > MAX_MESSAGE_BYTES ||
+                    (secret?.size ?: 0) > MAX_SECRET_BYTES
+                ) {
+                    secret?.fill(0)
+                    replyError(target, id, "Invalid or oversized storage request.")
+                    return
+                }
+                worker.post {
+                    try {
+                        val result = performStorageAction(action, JSONObject(raw), secret)
+                        val json = JSONObject().put("value", result).toString()
+                        require(json.toByteArray(Charsets.UTF_8).size <= MAX_MESSAGE_BYTES) {
+                            "Storage result exceeds the IPC size limit."
+                        }
+                        replySuccess(target, id, json)
+                    } catch (failure: Throwable) {
+                        replyError(target, id, failure.message ?: "Storage request failed.")
+                    } finally {
+                        secret?.fill(0)
+                    }
+                }
+            }
             MSG_RESOLVE_APPROVAL -> {
                 if (uid != Process.myUid()) {
                     replyError(message.replyTo, message.data.getString(KEY_REQUEST_ID), "Only the connector owner can resolve approvals.")
@@ -98,6 +144,93 @@ class AliConnectorEngineService : Service() {
                 AliConnectorApplication.resolveOperationApproval(id, message.data.getBoolean(KEY_APPROVED, false))
             }
             else -> replyError(message.replyTo, message.data.getString(KEY_REQUEST_ID), "Unknown IPC action.")
+        }
+    }
+
+    private fun performStorageAction(action: String, data: JSONObject, secret: ByteArray?): Any? {
+        fun text(key: String): String = data.getString(key)
+        fun apiProfile(profile: AndroidHttpApiConfigStore.Profile): Map<String, Any?> = mapOf(
+            "id" to profile.id, "name" to profile.name, "host" to profile.host,
+            "hasBearerAuth" to profile.hasBearerAuth
+        )
+        fun mcpProfile(profile: AndroidMcpHttpConfigStore.Profile): Map<String, Any?> = mapOf(
+            "id" to profile.id, "name" to profile.name, "host" to profile.host,
+            "url" to profile.url, "hasBearerAuth" to profile.hasBearerAuth
+        )
+        return when (action) {
+            "http_api.approve" -> apiProfile(httpApiStore.approve(text("definition")))
+            "http_api.list" -> httpApiStore.list().map(::apiProfile)
+            "http_api.revoke" -> { httpApiStore.revoke(text("id")); true }
+            "http_api.set_bearer" -> { httpApiStore.setBearerAuth(text("id")); true }
+            "http_api.clear_bearer" -> { httpApiStore.clearBearerAuth(text("id")); true }
+            "mcp_http.approve" -> mcpProfile(mcpHttpStore.approve(text("definition")))
+            "mcp_http.list" -> mcpHttpStore.list().map(::mcpProfile)
+            "mcp_http.revoke" -> { mcpHttpStore.revoke(text("id")); true }
+            "mcp_http.set_bearer" -> { mcpHttpStore.setBearerAuth(text("id")); true }
+            "mcp_http.clear_bearer" -> { mcpHttpStore.clearBearerAuth(text("id")); true }
+            "permission.has" -> permissionStore.has(text("principalId"), text("connectorId"), text("operation"))
+            "permission.grant" -> { permissionStore.grant(text("principalId"), text("connectorId"), text("operation")); true }
+            "permission.revoke" -> { permissionStore.revoke(text("principalId"), text("connectorId"), text("operation")); true }
+            "permission.revoke_connector" -> { permissionStore.revokeConnector(text("connectorId")); true }
+            "permission.list" -> permissionStore.list().map {
+                mapOf("principalId" to it.principalId, "connectorId" to it.connectorId,
+                    "operation" to it.operation, "grantedAt" to it.grantedAt)
+            }
+            "credential.store" -> {
+                val bytes = secret ?: throw IllegalArgumentException("Credential bytes are missing.")
+                credentialProvider.store(text("reference"), text("principalId"), text("connectorId"), bytes)
+                true
+            }
+            "credential.delete" -> {
+                credentialProvider.delete(text("reference"), text("principalId"), text("connectorId"))
+                true
+            }
+            "mcp_trust.inspect" -> {
+                val candidate = mcpTrustStore.inspectCandidate(
+                    text("serverId"), text("protocol"), text("packageName"), text("serviceClassName")
+                )
+                mapOf(
+                    "serverId" to candidate.serverId,
+                    "protocol" to candidate.protocol,
+                    "packageName" to candidate.packageName,
+                    "serviceClassName" to candidate.serviceClassName,
+                    "signingCertificateSha256" to candidate.signingCertificateSha256
+                )
+            }
+            "mcp_trust.approve" -> {
+                mcpTrustStore.approve(
+                    AndroidMcpServiceTrustStore.ApprovalCandidate(
+                        text("serverId"), text("protocol"), text("packageName"),
+                        text("serviceClassName"), text("signingCertificateSha256")
+                    )
+                )
+                true
+            }
+            "mcp_trust.revoke" -> {
+                mcpTrustStore.revoke(text("serverId"), text("protocol"))
+                true
+            }
+            "mcp_trust.resolve" -> mcpTrustStore.resolve(text("serverId"), text("protocol"))?.let {
+                mapOf(
+                    "packageName" to it.packageName,
+                    "serviceClassName" to it.serviceClassName,
+                    "signingCertificateSha256" to it.signingCertificateSha256
+                )
+            }
+            "activity.record" -> {
+                (application as AliConnectorApplication).activityLogStore.record(
+                    text("kind"), text("connectorId"), text("operation")
+                )
+                emit(EVENT_ACTIVITY, null)
+                true
+            }
+            "activity.list" -> (application as AliConnectorApplication).activityLogStore.list(
+                data.optInt("limit", 50).coerceIn(1, 50)
+            ).map {
+                mapOf("kind" to it.kind, "connectorId" to it.connectorId,
+                    "operation" to it.operation, "timestamp" to it.timestamp)
+            }
+            else -> throw IllegalArgumentException("Unknown engine storage action.")
         }
     }
 
@@ -189,10 +322,15 @@ class AliConnectorEngineService : Service() {
         const val MSG_RESOLVE_APPROVAL = 4
         const val MSG_EVENT = 5
         const val MSG_RESULT = 6
+        const val MSG_STORAGE_REQUEST = 7
         const val KEY_PROTOCOL_VERSION = "protocolVersion"
         const val KEY_REQUEST_ID = "requestId"
         const val KEY_CONNECTOR_ID = "connectorId"
         const val KEY_OPERATION_ID = "operationId"
+        const val KEY_PRINCIPAL_ID = "principalId"
+        const val KEY_STORAGE_ACTION = "storageAction"
+        const val KEY_STORAGE_JSON = "storageJson"
+        const val KEY_SECRET = "secret"
         const val KEY_PRINCIPAL_ID = "principalId"
         const val KEY_INPUT_JSON = "inputJson"
         const val KEY_APPROVED = "approved"
@@ -206,6 +344,7 @@ class AliConnectorEngineService : Service() {
         const val EVENT_APPROVAL = "approval"
         const val EVENT_ACTIVITY = "activity"
         const val MAX_MESSAGE_BYTES = 512 * 1024
+        const val MAX_SECRET_BYTES = 512 * 1024
         const val QX_PACKAGE = "com.qxstudio.qx_studio"
         const val CERTIFICATE_SHA256 = "7ee3094b8015f47636196cab97a39055ff6e32cb1bde46e889dca7fc66cde01d"
     }

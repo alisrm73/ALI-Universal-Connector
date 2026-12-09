@@ -26,10 +26,8 @@ import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import io.ali.universalconnector.androidhost.AndroidDiscoveryHost
-import io.ali.universalconnector.androidhost.AndroidMcpServiceTrustStore
 import io.ali.universalconnector.androidhost.AndroidHttpApiConfigStore
 import io.ali.universalconnector.androidhost.AndroidMcpHttpConfigStore
-import io.ali.universalconnector.androidhost.AndroidKeystoreCredentialProvider
 import io.ali.universalconnector.androidhost.trustStoreProtocolForDeclaration
 import java.security.MessageDigest
 import java.util.concurrent.Executors
@@ -45,13 +43,12 @@ class MainActivity : Activity() {
     private val border = Color.rgb(229, 234, 242)
     private var selectedTab = 0
     private lateinit var content: LinearLayout
-    private val trustStore by lazy { AndroidMcpServiceTrustStore(applicationContext) }
-    private val httpApiConfigStore by lazy { AndroidHttpApiConfigStore(applicationContext) }
-    private val mcpHttpConfigStore by lazy { AndroidMcpHttpConfigStore(applicationContext) }
-    private val httpApiCredentialProvider by lazy { AndroidKeystoreCredentialProvider(applicationContext) }
-    private val operationPermissionStore by lazy {
-        io.ali.universalconnector.androidhost.AndroidOperationPermissionStore(applicationContext)
-    }
+    private val trustStore by lazy { EngineMcpServiceTrustStoreProxy(application as AliConnectorApplication) }
+    private val httpApiConfigStore by lazy { EngineHttpApiConfigStoreProxy(application as AliConnectorApplication) }
+    private val mcpHttpConfigStore by lazy { EngineMcpHttpConfigStoreProxy(application as AliConnectorApplication) }
+    private val httpApiCredentialProvider by lazy { EngineCredentialProviderProxy(application as AliConnectorApplication) }
+    private val operationPermissionStore by lazy { EngineOperationPermissionStoreProxy(application as AliConnectorApplication) }
+    private val activityLogStoreProxy by lazy { EngineActivityLogStoreProxy(application as AliConnectorApplication) }
     private var activeApprovalDialog: AlertDialog? = null
     private var activeApprovalRequestId: String? = null
     private var activeApprovalTimeout: Runnable? = null
@@ -247,8 +244,7 @@ class MainActivity : Activity() {
 
     private fun recordActivitySafely(kind: String, connectorId: String, operation: String) {
         try {
-            (application as AliConnectorApplication).activityLogStore.record(kind, connectorId, operation)
-            AliConnectorApplication.activityListener?.invoke()
+            activityLogStoreProxy.record(kind, connectorId, operation)
         } catch (_: Exception) {
             // Activity history must not change the result of a security action.
         }
@@ -322,7 +318,7 @@ class MainActivity : Activity() {
             leftMargin = dp(4)
         })
         activity.addView(activityHeader)
-        val recentEvents = (application as AliConnectorApplication).activityLogStore.list(5)
+        val recentEvents = activityLogStoreProxy.list(5)
         if (recentEvents.isEmpty()) {
             activity.addView(label("لا توجد نشاطات بعد.", 11f, muted, false, Gravity.END).apply {
                 setPadding(0, dp(12), 0, 0)
@@ -1068,7 +1064,7 @@ class MainActivity : Activity() {
 
     private fun showSecuritySettings() {
         val grantedOperations = operationPermissionStore.list().size
-        val recordedEvents = (application as AliConnectorApplication).activityLogStore.list().size
+        val recordedEvents = activityLogStoreProxy.list().size
         val message = listOf(
             "حالة المحرك: ${AliConnectorApplication.runtimeStatusLabel}",
             "صلاحيات العمليات الممنوحة حالياً: $grantedOperations",

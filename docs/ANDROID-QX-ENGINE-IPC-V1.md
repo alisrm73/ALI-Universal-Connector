@@ -26,6 +26,7 @@ QX binds explicitly to package io.ali.connector and class io.ali.connector.AliCo
 - MSG_RESOLVE_APPROVAL (what=4): owner UID only; requestId and approved.
 - MSG_EVENT (what=5): eventType and optional payloadJson.
 - MSG_RESULT (what=6): requestId, ok, resultJson or error.
+- Internal MSG_STORAGE_REQUEST (what=7): reserved to the Ali Connector UID for configuration, Android MCP trust, operation permissions, activity history, and credential-store changes; QX callers are rejected.
 
 Events:
 - status: Arabic runtime status string.

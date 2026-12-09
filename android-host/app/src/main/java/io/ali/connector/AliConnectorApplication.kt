@@ -46,7 +46,10 @@ class AliConnectorApplication : Application() {
                 val id = message.data.getString(AliConnectorEngineService.KEY_REQUEST_ID)
                 if (id != null) pending.remove(id)?.complete(Bundle(message.data))
             }
-            AliConnectorEngineService.MSG_EVENT -> applyEngineEvent(message.data)
+            AliConnectorEngineService.MSG_EVENT -> {
+                connected.countDown()
+                applyEngineEvent(message.data)
+            }
         }
         true
     }))
@@ -54,7 +57,6 @@ class AliConnectorApplication : Application() {
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             remote = Messenger(binder)
-            connected.countDown()
             try {
                 val register = Message.obtain(null, AliConnectorEngineService.MSG_REGISTER_CLIENT)
                 register.data = Bundle().apply {
@@ -155,6 +157,47 @@ class AliConnectorApplication : Application() {
             }
             failure?.let { throw it }
             return value ?: throw IllegalStateException("لم تصل استجابة من المحرك.")
+        }
+    }
+
+    fun callEngineStorage(
+        action: String,
+        payload: Map<String, Any?> = emptyMap(),
+        secret: ByteArray? = null
+    ): Any? {
+        check(!isEngineProcess) { "Storage proxy is only available from the UI process." }
+        require(action.isNotBlank() && action.length <= 64) { "Invalid engine storage action." }
+        val json = JSONObject(payload).toString()
+        require(json.toByteArray(Charsets.UTF_8).size <= AliConnectorEngineService.MAX_MESSAGE_BYTES) {
+            "Storage request exceeds the IPC size limit."
+        }
+        require(secret == null || secret.size <= AliConnectorEngineService.MAX_SECRET_BYTES) {
+            "Credential exceeds the IPC size limit."
+        }
+        val id = UUID.randomUUID().toString()
+        val response = PendingResponse()
+        pending[id] = response
+        val secretCopy = secret?.copyOf()
+        try {
+            val request = Message.obtain(null, AliConnectorEngineService.MSG_STORAGE_REQUEST)
+            request.data = Bundle().apply {
+                putString(AliConnectorEngineService.KEY_REQUEST_ID, id)
+                putString(AliConnectorEngineService.KEY_STORAGE_ACTION, action)
+                putString(AliConnectorEngineService.KEY_STORAGE_JSON, json)
+                if (secretCopy != null) putByteArray(AliConnectorEngineService.KEY_SECRET, secretCopy)
+            }
+            request.replyTo = callbackMessenger
+            awaitRemote().send(request)
+            val result = response.await()
+            if (!result.getBoolean(AliConnectorEngineService.KEY_OK, false)) {
+                throw IllegalStateException(result.getString(AliConnectorEngineService.KEY_ERROR) ?: "Storage request failed.")
+            }
+            val resultJson = result.getString(AliConnectorEngineService.KEY_RESULT_JSON)
+                ?: throw IllegalStateException("Storage response is empty.")
+            return fromJson(JSONObject(resultJson).opt("value"))
+        } finally {
+            secretCopy?.fill(0)
+            pending.remove(id)
         }
     }
 

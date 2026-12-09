@@ -3,9 +3,6 @@ package io.ali.connector
 import android.content.Context
 import android.os.SystemClock
 import android.test.InstrumentationTestCase
-import io.ali.universalconnector.androidhost.AndroidHttpApiConfigStore
-import io.ali.universalconnector.androidhost.AndroidMcpHttpConfigStore
-import io.ali.universalconnector.androidhost.AndroidOperationPermissionStore
 
 /**
  * Runs in the target application process on an ARM64 Android emulator/device.
@@ -49,8 +46,8 @@ class EmbeddedNodeRuntimeSmokeTest : InstrumentationTestCase() {
      */
     fun testApprovedRemoteMcpCanDiscoverDenyGrantInvokeAndRevoke() {
         val application = context as AliConnectorApplication
-        val config = AndroidMcpHttpConfigStore(context)
-        val permissions = AndroidOperationPermissionStore(context)
+        val config = EngineMcpHttpConfigStoreProxy(application)
+        val permissions = EngineOperationPermissionStoreProxy(application)
         val connectorId = "android.test.remote-mcp"
         val principalId = "user:default"
         val operation = "echo"
@@ -117,8 +114,8 @@ class EmbeddedNodeRuntimeSmokeTest : InstrumentationTestCase() {
      */
     fun testApprovedHttpsJsonApiCanDiscoverDenyGrantReadAndRevoke() {
         val application = context as AliConnectorApplication
-        val config = AndroidHttpApiConfigStore(context)
-        val permissions = AndroidOperationPermissionStore(context)
+        val config = EngineHttpApiConfigStoreProxy(application)
+        val permissions = EngineOperationPermissionStoreProxy(application)
         val connectorId = "android.test.json-api"
         val principalId = "user:default"
         val operation = "read_todo"
