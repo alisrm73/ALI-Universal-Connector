@@ -348,6 +348,6 @@ class AliConnectorEngineService : Service() {
         const val MAX_MESSAGE_BYTES = 512 * 1024
         const val MAX_SECRET_BYTES = 512 * 1024
         const val QX_PACKAGE = "com.qxstudio.qx_studio"
-        const val CERTIFICATE_SHA256 = "7ee3094b8015f47636196cab97a39055ff6e32cb1bde46e889dca7fc66cde01d"
+        const val CERTIFICATE_SHA256 = "af50011946512e505f48ccffdc285cf9bab1b970ea44b6620b89cbbffb620502"
     }
 }
