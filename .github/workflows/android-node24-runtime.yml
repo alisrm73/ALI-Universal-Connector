@@ -79,6 +79,12 @@ jobs:
           fi
       - name: Download and verify pinned Node.js Mobile ARM64 archive
         run: bash android-host/node24-runtime/scripts/fetch-libnode-arm64.sh
+      - name: Set up Node.js 24 for Android runtime bundling
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install existing Android runtime bundle dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
       - name: Compile native Node.js runtime AAR
         working-directory: android-host
         run: gradle --no-daemon -PincludeNode24Runtime=true :node24-runtime:assembleDebug
