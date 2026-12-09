@@ -741,3 +741,15 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Added Node.js 24 setup and installation of the already-declared root dependencies (`npm install --ignore-scripts --no-audit --no-fund --package-lock=false`) before the runtime AAR Gradle task. No package/dependency version was added or changed. Commit: `487a1c0b7579eb7708e512606b3d91c5d75ecdbb`.
 - Verification status at documentation time: source/workflow contents were read back from `main`; no Android workflow steps were intentionally run after the pause. The buffered-read fix, adjusted instrumentation timeout, and npm workflow correction have **not** yet been executed by tests or builds. Connector Node test workflow status for these commits has not yet been confirmed.
 - Next: verify the non-Android Node test workflow result; continue read-only review and visual inspection of existing launcher branding assets. Do not re-enable Android workflows or build/run/install any APK without a new explicit owner approval.
+
+### 46. Source-only verification and launcher branding inspection — 2026-12-09
+
+- Connector Tests workflow run **589**, ID **48280549953**, completed successfully on commit `083d5c49614d4dc19a49296dc6026765e80efc5e`.
+- Job **Run Node.js tests**, ID **148221677109**: unit suite **242 passed, 0 failed, 0 skipped**; read-only integration suite **5 passed, 0 failed, 0 skipped**.
+- Android Discovery Host workflow run **312**, ID **48280550052**, conclusion **skipped**. Android Node.js 24 Runtime Foundation run **30**, ID **48280498098**, conclusion **skipped**. No Android build, emulator, instrumentation, APK generation, launch, or install occurred in these runs.
+- Read-only visual inspection of the repository PNG assets found:
+  - The launcher manifest uses `@mipmap/ic_launcher` for both icon and roundIcon.
+  - Android API 26+ resolves the adaptive icon using `ic_launcher_foreground.png`; the visible foreground artwork is a very small metallic AC mark on a transparent canvas.
+  - The legacy `mipmap-mdpi/ic_launcher.png` visibly still includes the old wording **“AC Access Center”**, while the current application label is **“Ali Connector”**.
+- This is a confirmed launcher-branding inconsistency. No binary image was replaced: the available GitHub file update action accepts UTF-8 text only, and the repository has no separate current standalone icon source beyond the old reference artwork. Do not invent or redraw a replacement without an owner-approved visual source and a reliable binary asset upload path.
+- Remaining: resolve the launcher icon artwork consistently across adaptive and legacy resources; continue source-only review of existing integration paths. The two Android workflows remain paused. No APK work is authorized.
