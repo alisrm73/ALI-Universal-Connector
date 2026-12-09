@@ -788,3 +788,15 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Android Discovery Host runs **317** and **318**, IDs **48282062874** and **48282072226**, were **skipped**. Android Node.js 24 Runtime Foundation runs **31** and **32**, IDs **48282062778** and **48282072148**, were **skipped**. No Android build, emulator, instrumentation, APK generation, launch, or installation occurred.
 - Verification boundary: the new Kotlin instrumentation test is present but unexecuted; Kotlin compilation and Android runtime behavior remain unverified for these changes. Do not treat the passing Node test workflow as evidence of Android/Kotlin verification.
 - Next: continue read-only review of the Android remote transport and lifecycle/error handling. Keep both Android workflows paused; no APK work is authorized.
+
+
+### 49. Remote HTTPS transport security source audit — 2026-12-09
+
+- Reviewed `src/transports/http-json-adapter.js`, `src/transports/mcp-streamable-http-adapter.js`, `src/transports/secure-https-fetch.js`, and the Android HTTP/MCP configuration stores and providers.
+- Confirmed the HTTPS JSON adapter enforces exact approved-host allowlisting, same-origin paths, explicitly allowed methods, rejected redirects, JSON content-type validation, request/response byte limits, timeouts, and only internally generated Authorization headers when the credential vault is enabled.
+- Confirmed the MCP Streamable HTTP adapter restricts requests to the configured HTTPS origin, rejects redirects, bounds request and streamed response messages, limits the discovered tool catalogue, and uses the secure credential vault for the optional Bearer token.
+- Confirmed the shared pinned HTTPS helper resolves every DNS answer, rejects any invalid or non-public IPv4/IPv6 result, pins the socket lookup to a validated address, and retains TLS certificate verification and the original hostname for SNI. The same validation occurs for each request/reconnection.
+- No additional transport security defect was identified in this source-only review. Existing tests and documentation already cover redirect rejection, response limits, mixed public/private DNS rejection, and pinned lookup behavior.
+- Documentation note: older status paragraphs in `docs/MCP-STREAMABLE-HTTP-CLIENT.md` predate the later DNS-pinning and optional Bearer-auth implementation sections. A current-state clarification is being appended; the earlier entries remain as historical records.
+- Verification boundary: this was a source/configuration review only. No private owner-controlled MCP/HTTPS endpoint, credentials, or remote write operation was tested. No APK, emulator, or Android runtime was used.
+- Next: continue source-only review of runtime asset staging, lifecycle shutdown, and restart/error recovery. Keep Android workflows paused.
