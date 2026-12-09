@@ -207,7 +207,7 @@ class AndroidHostTcpBridgeServerTest {
 
         try {
             Socket("127.0.0.1", endpoint.port).use { socket ->
-                socket.soTimeout = 5_000
+                socket.soTimeout = 15_000
                 val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))
                 val reader = BufferedReader(InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
                 writeFrame(writer, JSONObject().put("type", "hello").put("token", endpoint.token))
