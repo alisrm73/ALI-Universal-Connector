@@ -874,3 +874,13 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Verification: re-read the committed Kotlin source and IPC contract from GitHub; confirmed one `KEY_PRINCIPAL_ID` declaration, one use site, QX signer validation, and owner-only storage restriction. No Kotlin compilation or Android runtime test was run.
 - APK state: no APK build, launch, or installation. Android workflows remain paused.
 - Next: implement the QX-side Messenger client and approval UI handoff, then perform source/static compilation and device validation only after preserving existing local work.
+
+
+### 55. QX signing identity stability gate — 2026-12-09
+
+- Reviewed the current QX Android workflow. It generates the Android platform project during each manual workflow run and does not configure a persistent release keystore or load signing material from repository Actions secrets.
+- The certificate SHA-256 currently pinned in the engine contract was extracted from a previously inspected release APK. Until the QX release build is configured to use a persistent, owner-controlled keystore, that digest is provisional and must not be treated as a stable release identity.
+- Decision: retain strict package and signer verification; do not accept arbitrary signatures, weaken UID checks, or rotate the pin to a newly observed certificate as a workaround.
+- Required before production binding: establish a persistent QX signing keystore, store the keystore and passwords only in protected GitHub Actions secrets, configure release signing to use it, produce a new signed release artifact only after the user authorizes the build, inspect its signer certificate, then update the engine pin to that verified digest. No secret values belong in Git, source, logs, or artifacts.
+- Current blocker: the available GitHub connection can read/update repository files but does not expose an Actions-secrets write operation. No repository secrets or settings were changed. No signing key was generated. No workflow was run and no APK was built.
+- Next: set up the persistent signing key and protected Actions secrets through an authorized secure path; then implement QX Messenger client against IPC v1.
