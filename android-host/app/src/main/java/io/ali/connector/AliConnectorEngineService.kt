@@ -331,7 +331,6 @@ class AliConnectorEngineService : Service() {
         const val KEY_STORAGE_ACTION = "storageAction"
         const val KEY_STORAGE_JSON = "storageJson"
         const val KEY_SECRET = "secret"
-        const val KEY_PRINCIPAL_ID = "principalId"
         const val KEY_INPUT_JSON = "inputJson"
         const val KEY_APPROVED = "approved"
         const val KEY_OK = "ok"
