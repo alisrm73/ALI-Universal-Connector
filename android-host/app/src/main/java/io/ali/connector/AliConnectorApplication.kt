@@ -80,21 +80,16 @@ class AliConnectorApplication : Application() {
     ) {
         if (hostBridge === bridge) hostBridge = null
         runtimeToolCatalog = emptyList()
-        val resolver = pendingApprovalResolver
-        pendingApprovalResolver = null
-        pendingOperationApproval = null
-        try {
-            resolver?.invoke(false)
-        } catch (_: Throwable) {
-            // A stopped runtime must not retain an unresolved approval.
+        val pendingRequestId = pendingOperationApproval?.get("requestId") as? String
+        if (pendingRequestId != null) {
+            try {
+                resolveOperationApproval(pendingRequestId, approved = false)
+            } catch (_: Throwable) {
+                // A stopped runtime must not retain an unresolved approval.
+            }
         }
         try {
             toolCatalogListener?.invoke(emptyList())
-        } catch (_: Throwable) {
-            // UI listeners cannot prevent bridge shutdown.
-        }
-        try {
-            approvalListener?.invoke(null)
         } catch (_: Throwable) {
             // UI listeners cannot prevent bridge shutdown.
         }
