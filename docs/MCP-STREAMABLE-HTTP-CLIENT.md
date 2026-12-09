@@ -144,3 +144,14 @@ The owner approved using esbuild solely as a free build-time development depende
 - UI supports replacing and removing the token. Removing the token disables Bearer auth; revoking the MCP profile deletes the scoped credential before removing the profile.
 - OAuth, arbitrary headers, URL-embedded credentials, query-string tokens, and cross-origin authorization forwarding remain unsupported.
 - Node regression tests and Android config-store instrumentation coverage were added. They have not yet been executed after this change; no Android compile, instrumentation run, live endpoint connection, APK build, install, or CI workflow has been started.
+
+
+## Current implementation status — 2026-12-09
+
+This section supersedes earlier status warnings in this document that were written before the Android endpoint configuration, optional Bearer credential flow, and pinned HTTPS DNS validation were implemented. Those earlier entries remain as historical development records.
+
+- Android now stores explicitly approved remote MCP endpoint definitions and exact host allowlists, with explicit approve/revoke controls in the Integrations screen.
+- Optional Bearer authentication is supported after endpoint approval. The secret is entered separately and stored through Android Keystore; only a scoped credential reference is persisted in the endpoint definition.
+- OAuth, URL-embedded credentials, query-string tokens, arbitrary/custom headers, and cross-origin authorization forwarding remain unsupported.
+- The transport rejects redirects, restricts requests to the exact approved HTTPS origin, enforces timeouts and bounded request/response messages, and uses the shared pinned HTTPS helper to reject non-public DNS answers and pin the validated socket address while preserving TLS hostname verification.
+- These are source-level capabilities, not proof of a real owner-controlled endpoint connection. No private endpoint/credential test, Android runtime test after the latest changes, or physical-device validation is claimed. Android build and instrumentation workflows remain paused during the current no-APK repair window.
