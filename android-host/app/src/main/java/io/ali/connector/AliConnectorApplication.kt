@@ -54,6 +54,7 @@ class AliConnectorApplication : Application() {
             val configFile = File(runtimeDirectory, "startup.json")
             writeStartupConfiguration(configFile, endpoint.port, endpoint.token)
 
+            publishStatus("جاري توصيل المحرك")
             val started = engine.start(
                 entryScriptRelativePath = "ali-connector-runtime/node24-entry.bundle.mjs",
                 extraArguments = listOf(configFile.absolutePath),
@@ -64,9 +65,7 @@ class AliConnectorApplication : Application() {
                     markRuntimeUnavailable(bridge, "تعذر تشغيل المحرك")
                 }
             )
-            if (started) {
-                publishStatus("جاري توصيل المحرك")
-            } else {
+            if (!started) {
                 markRuntimeUnavailable(bridge, "تعذر بدء المحرك")
             }
         } catch (_: Throwable) {
