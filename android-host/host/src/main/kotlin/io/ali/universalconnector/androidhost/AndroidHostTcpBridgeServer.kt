@@ -231,6 +231,15 @@ class AndroidHostTcpBridgeServer(
         }
     }
 
+    internal fun isToolCommandBatchWithinSafeLimit(
+        commands: List<Map<String, Any?>>
+    ): Boolean {
+        val encoded = JSONArray().apply {
+            commands.forEach { put(toJsonValue(it)) }
+        }.toString().toByteArray(Charsets.UTF_8)
+        return encoded.size <= MAX_MESSAGE_BYTES - TOOL_COMMAND_BATCH_ENVELOPE_RESERVE_BYTES
+    }
+
     private fun pollToolCommands(): List<Map<String, Any?>> {
         val commands = ArrayList<Map<String, Any?>>(MAX_PENDING_TOOL_BATCH)
         while (commands.size < MAX_PENDING_TOOL_BATCH) {
@@ -675,15 +684,6 @@ class AndroidHostTcpBridgeServer(
 
         internal fun isToolInputWithinSafeLimit(encodedBytes: Int): Boolean =
             encodedBytes in 0..MAX_TOOL_INPUT_BYTES
-
-        internal fun isToolCommandBatchWithinSafeLimit(
-            commands: List<Map<String, Any?>>
-        ): Boolean {
-            val encoded = JSONArray().apply {
-                commands.forEach { put(JSONObject(it)) }
-            }.toString().toByteArray(Charsets.UTF_8)
-            return encoded.size <= MAX_MESSAGE_BYTES - TOOL_COMMAND_BATCH_ENVELOPE_RESERVE_BYTES
-        }
 
         private const val TOKEN_BYTES = 32
         private const val MAX_TOKEN_CHARS = 256
