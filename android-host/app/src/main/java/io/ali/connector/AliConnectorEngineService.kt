@@ -112,8 +112,8 @@ class AliConnectorEngineService : Service() {
                 val receivedSecret = message.data.getByteArray(KEY_SECRET)
                 val secret = receivedSecret?.clone()
                 receivedSecret?.fill(0)
-                if (target !in clients || action.isBlank() || action.length > 64 ||
-                    raw.toByteArray(Charsets.UTF_8).size > MAX_MESSAGE_BYTES ||
+                if (target !in clients || id.length > 128 || action.isBlank() || action.length > 64 ||
+                    raw.toByteArray(Charsets.UTF_8).size + (secret?.size ?: 0) > MAX_MESSAGE_BYTES ||
                     (secret?.size ?: 0) > MAX_SECRET_BYTES
                 ) {
                     secret?.fill(0)

@@ -168,7 +168,8 @@ class AliConnectorApplication : Application() {
         check(!isEngineProcess) { "Storage proxy is only available from the UI process." }
         require(action.isNotBlank() && action.length <= 64) { "Invalid engine storage action." }
         val json = JSONObject(payload).toString()
-        require(json.toByteArray(Charsets.UTF_8).size <= AliConnectorEngineService.MAX_MESSAGE_BYTES) {
+        val requestBytes = json.toByteArray(Charsets.UTF_8).size + (secret?.size ?: 0)
+        require(requestBytes <= AliConnectorEngineService.MAX_MESSAGE_BYTES) {
             "Storage request exceeds the IPC size limit."
         }
         require(secret == null || secret.size <= AliConnectorEngineService.MAX_SECRET_BYTES) {
