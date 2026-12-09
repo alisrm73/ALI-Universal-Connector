@@ -1,26 +1,96 @@
 package io.ali.connector
 
+import android.app.ActivityManager
 import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.ComponentName
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.Message
+import android.os.Messenger
+import android.os.Process
+import android.os.RemoteException
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import android.os.Build
 import android.util.AtomicFile
 import io.ali.universalconnector.androidhost.AndroidHostTcpBridgeServer
 import io.ali.universalconnector.node24runtime.Node24RuntimeEngine
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
 /**
- * Owns one app-process Node runtime and its authenticated loopback host bridge.
+ * Owns the Node runtime in the isolated :engine process and proxies UI calls over Messenger.
  * API 23 and non-ARM64 devices retain the native UI and host discovery features,
  * but do not load the API-24/ARM64 Node runtime.
  */
 class AliConnectorApplication : Application() {
     @Volatile private var hostBridge: AndroidHostTcpBridgeServer? = null
+    private val isEngineProcess by lazy { processName() == "$packageName:engine" }
+    private val callbackThread = HandlerThread("ali-connector-ipc-callbacks").apply { start() }
+    private val pending = ConcurrentHashMap<String, PendingResponse>()
+    @Volatile private var remote: Messenger? = null
+    @Volatile private var connected = CountDownLatch(1)
+    private var bound = false
+
+    private val callbackMessenger = Messenger(Handler(callbackThread.looper, Handler.Callback { message ->
+        when (message.what) {
+            AliConnectorEngineService.MSG_RESULT -> {
+                val id = message.data.getString(AliConnectorEngineService.KEY_REQUEST_ID)
+                if (id != null) pending.remove(id)?.complete(Bundle(message.data))
+            }
+            AliConnectorEngineService.MSG_EVENT -> applyEngineEvent(message.data)
+        }
+        true
+    }))
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            remote = Messenger(binder)
+            connected.countDown()
+            try {
+                val register = Message.obtain(null, AliConnectorEngineService.MSG_REGISTER_CLIENT)
+                register.data = Bundle().apply {
+                    putInt(AliConnectorEngineService.KEY_PROTOCOL_VERSION, AliConnectorEngineService.PROTOCOL_VERSION)
+                }
+                register.replyTo = callbackMessenger
+                remote?.send(register)
+            } catch (_: RemoteException) {
+                remote = null
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName) {
+            remote = null
+            connected = CountDownLatch(1)
+            pending.values.forEach { it.fail(IllegalStateException("انقطع اتصال المحرك.")) }
+            pending.clear()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
-        Thread({ startEmbeddedRuntime() }, "ali-connector-bootstrap").apply {
-            isDaemon = true
-            start()
+        if (isEngineProcess) {
+            Thread({ startEmbeddedRuntime() }, "ali-connector-bootstrap").apply {
+                isDaemon = true
+                start()
+            }
+        } else {
+            remoteApprovalResolver = { id, approved ->
+                Thread({ sendApprovalResolution(id, approved) }, "ali-connector-approval-ipc").apply {
+                    isDaemon = true
+                    start()
+                }
+            }
+            bound = bindService(Intent(this, AliConnectorEngineService::class.java), connection, Context.BIND_AUTO_CREATE)
+            if (!bound) publishStatus("تعذر الاتصال بخدمة المحرك")
         }
     }
 
@@ -30,8 +100,119 @@ class AliConnectorApplication : Application() {
         principalId: String,
         input: Map<String, Any?>
     ): Any? {
-        val bridge = hostBridge ?: throw IllegalStateException("المحرك غير متصل حالياً.")
-        return bridge.invokeTool(connectorId, operation, principalId, input)
+        if (isEngineProcess) {
+            val bridge = hostBridge ?: throw IllegalStateException("المحرك غير متصل حالياً.")
+            return bridge.invokeTool(connectorId, operation, principalId, input)
+        }
+        val json = JSONObject(input).toString()
+        require(json.toByteArray(Charsets.UTF_8).size <= AliConnectorEngineService.MAX_MESSAGE_BYTES) {
+            "حجم طلب الأداة يتجاوز الحد المسموح."
+        }
+        val id = UUID.randomUUID().toString()
+        val future = PendingResponse()
+        pending[id] = future
+        try {
+            val request = Message.obtain(null, AliConnectorEngineService.MSG_EXECUTE_TOOL)
+            request.data = Bundle().apply {
+                putString(AliConnectorEngineService.KEY_REQUEST_ID, id)
+                putString(AliConnectorEngineService.KEY_CONNECTOR_ID, connectorId)
+                putString(AliConnectorEngineService.KEY_OPERATION_ID, operation)
+                putString(AliConnectorEngineService.KEY_PRINCIPAL_ID, principalId)
+                putString(AliConnectorEngineService.KEY_INPUT_JSON, json)
+            }
+            request.replyTo = callbackMessenger
+            awaitRemote().send(request)
+            val response = future.await()
+            if (!response.getBoolean(AliConnectorEngineService.KEY_OK, false)) {
+                throw IllegalStateException(response.getString(AliConnectorEngineService.KEY_ERROR) ?: "تعذر تنفيذ الأداة.")
+            }
+            val result = response.getString(AliConnectorEngineService.KEY_RESULT_JSON)
+                ?: throw IllegalStateException("استجابة المحرك فارغة.")
+            return fromJson(JSONObject(result).opt("value"))
+        } finally {
+            pending.remove(id)
+        }
+    }
+
+    private class PendingResponse {
+        private val latch = CountDownLatch(1)
+        @Volatile private var value: Bundle? = null
+        @Volatile private var failure: Throwable? = null
+
+        fun complete(result: Bundle) {
+            value = result
+            latch.countDown()
+        }
+
+        fun fail(error: Throwable) {
+            failure = error
+            latch.countDown()
+        }
+
+        fun await(): Bundle {
+            if (!latch.await(90, TimeUnit.SECONDS)) {
+                throw IllegalStateException("انتهت مهلة استجابة المحرك.")
+            }
+            failure?.let { throw it }
+            return value ?: throw IllegalStateException("لم تصل استجابة من المحرك.")
+        }
+    }
+
+    private fun sendApprovalResolution(id: String, approved: Boolean) {
+        try {
+            val request = Message.obtain(null, AliConnectorEngineService.MSG_RESOLVE_APPROVAL)
+            request.data = Bundle().apply {
+                putString(AliConnectorEngineService.KEY_REQUEST_ID, id)
+                putBoolean(AliConnectorEngineService.KEY_APPROVED, approved)
+            }
+            awaitRemote().send(request)
+        } catch (_: Throwable) {
+            // Expired approvals are denied by the engine.
+        }
+    }
+
+    private fun awaitRemote(): Messenger {
+        if (!connected.await(20, TimeUnit.SECONDS)) throw IllegalStateException("خدمة المحرك المستقلة لم تستجب.")
+        return remote ?: throw IllegalStateException("خدمة المحرك غير متاحة.")
+    }
+
+    private fun applyEngineEvent(data: Bundle) {
+        when (data.getString(AliConnectorEngineService.KEY_EVENT_TYPE)) {
+            AliConnectorEngineService.EVENT_STATUS -> {
+                val value = data.getString(AliConnectorEngineService.KEY_PAYLOAD_JSON) ?: return
+                runtimeStatusLabel = value
+                statusListener?.invoke(value)
+            }
+            AliConnectorEngineService.EVENT_CATALOG -> {
+                val array = JSONArray(data.getString(AliConnectorEngineService.KEY_PAYLOAD_JSON) ?: "[]")
+                runtimeToolCatalog = (0 until array.length()).mapNotNull { i ->
+                    array.optJSONObject(i)?.let(::toMap)
+                }
+                toolCatalogListener?.invoke(runtimeToolCatalog)
+            }
+            AliConnectorEngineService.EVENT_APPROVAL -> {
+                pendingOperationApproval = data.getString(AliConnectorEngineService.KEY_PAYLOAD_JSON)
+                    ?.let { toMap(JSONObject(it)) }
+                approvalListener?.invoke(pendingOperationApproval)
+            }
+            AliConnectorEngineService.EVENT_ACTIVITY -> activityListener?.invoke()
+        }
+    }
+
+    private fun processName(): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return Application.getProcessName()
+        val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        return manager.runningAppProcesses?.firstOrNull { it.pid == Process.myPid() }?.processName ?: packageName
+    }
+
+    private fun toMap(json: JSONObject): Map<String, Any?> =
+        json.keys().asSequence().associateWith { key -> fromJson(json.get(key)) }
+
+    private fun fromJson(value: Any?): Any? = when (value) {
+        JSONObject.NULL -> null
+        is JSONObject -> toMap(value)
+        is JSONArray -> (0 until value.length()).map { fromJson(value.get(it)) }
+        else -> value
     }
 
     private fun startEmbeddedRuntime() {
@@ -214,14 +395,22 @@ class AliConnectorApplication : Application() {
             approvalListener?.invoke(approval)
         }
 
+        @Volatile
+        var remoteApprovalResolver: ((String, Boolean) -> Unit)? = null
+
         fun resolveOperationApproval(requestId: String, approved: Boolean) {
-            val pending = pendingOperationApproval ?: return
-            if (pending["requestId"] != requestId) return
-            val resolver = pendingApprovalResolver
-            pendingApprovalResolver = null
-            pendingOperationApproval = null
-            resolver?.invoke(approved)
-            approvalListener?.invoke(null)
+            val pending = pendingOperationApproval
+            if (pending != null && pending["requestId"] == requestId) {
+                val resolver = pendingApprovalResolver
+                pendingApprovalResolver = null
+                pendingOperationApproval = null
+                if (resolver != null) {
+                    resolver.invoke(approved)
+                    approvalListener?.invoke(null)
+                    return
+                }
+            }
+            remoteApprovalResolver?.invoke(requestId, approved)
         }
 
         private fun publishStatus(value: String) {

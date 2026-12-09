@@ -2,6 +2,10 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <queries>
+        <package android:name="com.qxstudio.qx_studio" />
+    </queries>
     <uses-sdk tools:overrideLibrary="io.ali.universalconnector.node24runtime" />
 
     <application
@@ -12,6 +16,11 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
+        <service
+            android:name=".AliConnectorEngineService"
+            android:exported="true"
+            android:process=":engine" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true">
