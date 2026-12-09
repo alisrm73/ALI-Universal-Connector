@@ -703,3 +703,15 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - This confirms successful CI debug build, Android Keystore instrumentation, and embedded ARM64 Node runtime smoke test for commit `c416671...` on the API 35 emulator.
 - Remaining limitations are unchanged: no physical-device installation/visual validation; no owner-controlled private MCP/HTTPS endpoint and credentials test; no remote-write test; Telegram is not verified as integrated; branding has not been visually confirmed on the physical device.
 - Authorization boundary: this is the owner-approved temporary debug/instrumentation build only. It is not a release APK, does not authorize distribution, and does not authorize the final APK build.
+
+
+### 43. Safe Android runtime failure diagnostics — 2026-12-09
+
+- Owner approved a narrowly scoped repair after the physical-device home screen showed **"تعذر تحديث الأدوات"** despite successful emulator CI.
+- Root cause in source: the embedded Node synchronization loop swallowed all exceptions and reported only a generic degraded state. Per-provider discovery errors were retained internally but not summarized for the native UI.
+- Added an allowlisted diagnostic classifier for network, HTTP, MCP protocol, invalid configuration, native bridge/config reads, provider discovery, and generic synchronization failures. Only fixed diagnostic codes cross the authenticated bridge; raw exception messages, endpoint URLs, headers, and credentials are never forwarded to the UI.
+- The Android home status now appends a short Arabic explanation for a degraded runtime. Healthy/partial connector counts and existing status behavior remain intact.
+- Files: `src/runtime/android-runtime-diagnostic.js`, `test/android-runtime-diagnostic.test.js`, `android-host/node24-runtime/src/main/assets/node24-entry.mjs`, `android-host/host/src/main/kotlin/io/ali/universalconnector/androidhost/AndroidHostTcpBridgeServer.kt`, and `android-host/app/src/main/java/io/ali/connector/AliConnectorApplication.kt`.
+- Tests added: five focused Node unit tests covering safe classification and stage fallbacks.
+- Verification status: source edits prepared for commit; tests, runtime bundle generation, Kotlin compilation, Android instrumentation, physical-device validation, and APK build have not yet been run. No APK was built or installed.
+- Scope: diagnostic visibility only. No new integration, permission, dependency, external service, UI destination, or design change.

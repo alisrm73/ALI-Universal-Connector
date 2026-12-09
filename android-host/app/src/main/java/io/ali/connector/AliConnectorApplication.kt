@@ -128,7 +128,17 @@ class AliConnectorApplication : Application() {
         val approvedServices = (status["approvedServices"] as? Number)?.toInt() ?: 0
         val connectors = (status["connectors"] as? Number)?.toInt() ?: 0
         val tools = (status["tools"] as? Number)?.toInt() ?: 0
-        val label = when {
+        val diagnosticLabel = when (status["diagnostic"] as? String) {
+            "network_error" -> "تحقق من الشبكة وعنوان الخدمة"
+            "http_error" -> "الخادم ردّ بخطأ HTTP"
+            "protocol_error" -> "الخادم لم يستجب ببروتوكول التكامل"
+            "invalid_config" -> "راجع إعدادات التكامل المحفوظة"
+            "host_bridge_error" -> "تعذرت قراءة إعدادات التكامل"
+            "provider_discovery_error" -> "فشل اكتشاف أدوات الخدمة"
+            "runtime_sync_error" -> "تعذرت مزامنة التكاملات"
+            else -> null
+        }
+        val baseLabel = when {
             state == "degraded" && connectors > 0 && tools > 0 ->
                 "اتصال جزئي • $connectors تكامل • $tools أداة"
             state == "degraded" && connectors > 0 ->
@@ -138,6 +148,11 @@ class AliConnectorApplication : Application() {
             tools > 0 -> "متصل • $tools أداة"
             connectors > 0 -> "الاتصال موثوق"
             else -> "الخدمة موثوقة"
+        }
+        val label = if (state == "degraded" && diagnosticLabel != null) {
+            "$baseLabel • $diagnosticLabel"
+        } else {
+            baseLabel
         }
         publishStatus(label)
     }

@@ -434,12 +434,21 @@ class AndroidHostTcpBridgeServer(
             return value
         }
         val toolCatalog = parseToolCatalog(payload.optJSONArray("toolCatalog") ?: JSONArray())
+        val diagnostic = payload.optString("diagnostic", "")
+        val allowedDiagnostics = setOf(
+            "network_error", "http_error", "protocol_error", "invalid_config",
+            "host_bridge_error", "provider_discovery_error", "runtime_sync_error"
+        )
+        require(diagnostic.isEmpty() || diagnostic in allowedDiagnostics) {
+            "Invalid Node runtime diagnostic code."
+        }
         val status = mapOf(
             "state" to state,
             "approvedServices" to count("approvedServices"),
             "connectors" to count("connectors"),
             "tools" to count("tools"),
-            "toolCatalog" to toolCatalog
+            "toolCatalog" to toolCatalog,
+            "diagnostic" to diagnostic.ifEmpty { null }
         )
         onRuntimeStatusChanged(status)
         return mapOf("accepted" to true)

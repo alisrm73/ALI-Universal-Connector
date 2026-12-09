@@ -4,6 +4,7 @@ import { connectNode24TcpChannel } from "./node24-tcp-channel.mjs";
 import { createAndroidHostNodeBridge } from "../../../../react-native-bridge/src/main/js/ali-android-host-node-bridge.js";
 import { createAndroidConnectorRuntime } from "../../../../../src/runtime/android-connector-runtime.js";
 import { nextAndroidRuntimeRetryAt, shouldRefreshAndroidRuntime } from "../../../../../src/runtime/android-runtime-discovery-policy.js";
+import { androidRuntimeDiagnosticCode } from "../../../../../src/runtime/android-runtime-diagnostic.js";
 
 const startupPath = process.argv[2];
 if (typeof startupPath !== "string" || startupPath.length === 0) {
@@ -83,6 +84,7 @@ async function approvedServerDefinitions() {
 let runtime = null;
 let activeFingerprint = null;
 let activeDiscoveryFailures = [];
+let activeDiagnosticCode = null;
 let nextDiscoveryRetryAt = 0;
 let syncing = false;
 
@@ -90,8 +92,10 @@ async function synchronizeApprovedIntegrations() {
   if (syncing) return;
   syncing = true;
   let approvedServices = 0;
+  let stage = "application_interfaces";
   try {
     const servers = await approvedServerDefinitions();
+    stage = "integration_config";
     const httpJson = await bridge.listApprovedHttpApis();
     const mcpStreamableHttp = await bridge.listApprovedMcpHttpServers();
     if (httpJson !== null && (!httpJson || !Array.isArray(httpJson.apis) ||
@@ -111,6 +115,7 @@ async function synchronizeApprovedIntegrations() {
       nextRetryAt: nextDiscoveryRetryAt,
       now: Date.now()
     })) {
+      stage = "provider_discovery";
       const previousRuntime = runtime;
       let nextRuntime = null;
       let discoveryFailures = [];
@@ -136,6 +141,9 @@ async function synchronizeApprovedIntegrations() {
       if (previousRuntime) await previousRuntime.close().catch(() => {});
       activeFingerprint = fingerprint;
       activeDiscoveryFailures = discoveryFailures;
+      activeDiagnosticCode = discoveryFailures.length > 0
+        ? androidRuntimeDiagnosticCode(discoveryFailures[0].error, { stage: "provider_discovery" })
+        : null;
       nextDiscoveryRetryAt = nextAndroidRuntimeRetryAt({
         hasFailures: discoveryFailures.length > 0,
         now: Date.now()
@@ -157,19 +165,23 @@ async function synchronizeApprovedIntegrations() {
         inputSchema: definition.inputSchema
       }))
     }));
+    stage = "status_report";
     await bridge.reportRuntimeStatus({
       state: activeDiscoveryFailures.length > 0 ? "degraded" : "connected",
       approvedServices,
       connectors: manifests.length,
       tools: toolCount,
-      toolCatalog
+      toolCatalog,
+      diagnostic: activeDiagnosticCode
     });
-  } catch {
+  } catch (failure) {
+    activeDiagnosticCode = androidRuntimeDiagnosticCode(failure, { stage });
     await bridge.reportRuntimeStatus({
       state: "degraded",
       approvedServices,
       connectors: 0,
-      tools: 0
+      tools: 0,
+      diagnostic: activeDiagnosticCode
     }).catch(() => {});
   } finally {
     syncing = false;
