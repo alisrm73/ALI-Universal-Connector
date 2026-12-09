@@ -136,11 +136,14 @@ class AliConnectorEngineService : Service() {
                 }
             }
             MSG_RESOLVE_APPROVAL -> {
-                if (uid != Process.myUid()) {
-                    replyError(message.replyTo, message.data.getString(KEY_REQUEST_ID), "Only the connector owner can resolve approvals.")
+                val target = message.replyTo ?: return
+                val id = message.data.getString(KEY_REQUEST_ID)
+                if (target !in clients || id.isNullOrBlank() || id.length > 128) {
+                    replyError(target, id, "Invalid approval response.")
                     return
                 }
-                val id = message.data.getString(KEY_REQUEST_ID) ?: return
+                // The caller has already passed trusted(uid): the connector owner or
+                // the pinned QX package. Storage and credential actions remain owner-only.
                 AliConnectorApplication.resolveOperationApproval(id, message.data.getBoolean(KEY_APPROVED, false))
             }
             else -> replyError(message.replyTo, message.data.getString(KEY_REQUEST_ID), "Unknown IPC action.")
