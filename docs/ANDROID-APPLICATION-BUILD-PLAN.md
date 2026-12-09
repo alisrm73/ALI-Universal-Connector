@@ -863,3 +863,14 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Dependencies/cost: no new package dependency, paid service, or cloud service was added.
 - Install state: no APK built or installed.
 - Decision: keep Android build workflows paused and do not build an APK until QX binds to this service and Android compilation plus process-isolation, permission, approval, and tool-call checks are verified.
+
+
+### 54. Trusted QX approval handoff — 2026-12-09
+
+- Source review confirmed that QX could register, receive engine events, and request tool execution, but the approval response branch still rejected every caller outside the Ali Connector UID. This prevented QX from completing the intended in-app approval experience.
+- Updated `AliConnectorEngineService.kt`: after the existing per-message Binder UID/package/signing-certificate trust check, a registered trusted QX client may resolve the currently pending approval using its request ID. Invalid, blank, oversized, or unregistered approval responses are rejected. Configuration, permission, trust-store, activity-history, and credential mutations remain restricted to the Ali Connector UID.
+- Updated `docs/ANDROID-QX-ENGINE-IPC-V1.md` to match the source contract.
+- Commits: `875c5d78` (remove duplicate principal key declaration) and `ab210c3c` (trusted QX approval response).
+- Verification: re-read the committed Kotlin source and IPC contract from GitHub; confirmed one `KEY_PRINCIPAL_ID` declaration, one use site, QX signer validation, and owner-only storage restriction. No Kotlin compilation or Android runtime test was run.
+- APK state: no APK build, launch, or installation. Android workflows remain paused.
+- Next: implement the QX-side Messenger client and approval UI handoff, then perform source/static compilation and device validation only after preserving existing local work.
