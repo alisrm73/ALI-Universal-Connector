@@ -143,12 +143,20 @@ class AndroidHostTcpBridgeServerTest {
             "principalId" to "user:default",
             "input" to mapOf("payload" to "x".repeat(1_100_000))
         )
-        assertTrue(AndroidHostTcpBridgeServer.isToolCommandBatchWithinSafeLimit(listOf(largeCommand)))
-        assertFalse(
-            AndroidHostTcpBridgeServer.isToolCommandBatchWithinSafeLimit(
-                listOf(largeCommand, largeCommand)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val server = AndroidHostTcpBridgeServer(context)
+        try {
+            assertTrue(server.isToolCommandBatchWithinSafeLimit(listOf(largeCommand)))
+            assertFalse(
+                server.isToolCommandBatchWithinSafeLimit(
+                    listOf(largeCommand, largeCommand)
+                )
             )
-        )
+            val nullableCommand = largeCommand + ("input" to mapOf("nullable" to null))
+            assertTrue(server.isToolCommandBatchWithinSafeLimit(listOf(nullableCommand)))
+        } finally {
+            server.close()
+        }
     }
 
     @Test
