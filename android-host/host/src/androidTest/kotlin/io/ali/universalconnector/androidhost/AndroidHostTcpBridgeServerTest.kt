@@ -124,6 +124,34 @@ class AndroidHostTcpBridgeServerTest {
 
 
     @Test
+    fun toolInputAndCommandBatchesReserveBridgeEnvelopeHeadroom() {
+        assertTrue(
+            AndroidHostTcpBridgeServer.isToolInputWithinSafeLimit(
+                AndroidHostTcpBridgeServer.MAX_TOOL_INPUT_BYTES
+            )
+        )
+        assertFalse(
+            AndroidHostTcpBridgeServer.isToolInputWithinSafeLimit(
+                AndroidHostTcpBridgeServer.MAX_TOOL_INPUT_BYTES + 1
+            )
+        )
+
+        val largeCommand = mapOf(
+            "requestId" to "test-request",
+            "connectorId" to "android.testconnector",
+            "operation" to "readStatus",
+            "principalId" to "user:default",
+            "input" to mapOf("payload" to "x".repeat(1_100_000))
+        )
+        assertTrue(AndroidHostTcpBridgeServer.isToolCommandBatchWithinSafeLimit(listOf(largeCommand)))
+        assertFalse(
+            AndroidHostTcpBridgeServer.isToolCommandBatchWithinSafeLimit(
+                listOf(largeCommand, largeCommand)
+            )
+        )
+    }
+
+    @Test
     fun queuedToolInvocationReturnsTheNodeExecutionResult() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val server = AndroidHostTcpBridgeServer(context)
