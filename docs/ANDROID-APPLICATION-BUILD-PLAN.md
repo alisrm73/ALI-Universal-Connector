@@ -815,3 +815,17 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Android Discovery Host run **324**, ID **48282547270**, was **skipped**. No Android build, emulator, instrumentation, APK generation, launch, or installation occurred.
 - Verification boundary: the Kotlin lifecycle change has not been compiled or run on Android because Android workflows remain paused. No automatic runtime restart was added; after a runtime process exit, the app now clears stale tools and reports the stopped state rather than leaving unusable tools visible. A new app process will initialize the runtime again.
 - Next: continue source-only review of remaining Android runtime and host lifecycle paths. Keep Android workflows paused; no APK work is authorized.
+
+
+### 51. Exact bridge batch serialization and native runtime packaging audit — 2026-12-09
+
+- Follow-up review found that the first batch-size helper used `JSONObject(Map)`, which can omit null-valued map entries. The actual bridge serializer preserves nulls as JSON `null`, so the size calculation needed to use the same conversion path as the transmitted response.
+- Moved `isToolCommandBatchWithinSafeLimit` to the bridge instance and now measures each candidate batch through the exact `toJsonValue` conversion used by `writeFrame`. The queue remains bounded and preserves commands that do not fit in the current batch.
+- Extended `toolInputAndCommandBatchesReserveBridgeEnvelopeHeadroom` to exercise a nullable input field as well as single-command and multi-command size boundaries.
+- Files: `android-host/host/src/main/kotlin/io/ali/universalconnector/androidhost/AndroidHostTcpBridgeServer.kt` and `android-host/host/src/androidTest/kotlin/io/ali/universalconnector/androidhost/AndroidHostTcpBridgeServerTest.kt`.
+- Commits: `9fd7f7f381f37361d44bf3bd730b7036e23a83ef` and `2c36d945917eebcf9b7fa23a182c623f0220781d`.
+- Connector Tests workflow run **604**, ID **48282806973**, completed successfully on the latest bridge source commit. Android Discovery Host run **327**, ID **48282807018**, and Android Node.js 24 Runtime Foundation run **34**, ID **48282806981**, were both **skipped**. No Kotlin compilation, Android instrumentation, emulator, APK build, launch, or install occurred.
+- Native runtime packaging review confirmed that `Node24RuntimeEngine` stages the generated `node24-entry.bundle.mjs`, TCP channel, native bridge, and third-party notices into app-private storage. The Gradle task invokes the bundle script, which asserts inclusion of the official MCP client SDK and pinned public-DNS HTTPS helper. Runtime code performs no package installation or network code download on the device.
+- Build reproducibility remains an open item: repository root has no `package-lock.json` or `npm-shrinkwrap.json`; the paused Android workflows currently use `npm install --package-lock=false`. The declared `zod` dependency uses the range `^4.0.0`. No dependency was added or changed in this review. Before Android workflows are re-enabled, review and approve a lockfile strategy so transitive build inputs are reproducible.
+- The native Node entry is one-shot per app process. The application now clears stale state on exit, but does not attempt an in-process restart; reopening the app process initializes a new runtime.
+- Next: complete the remaining source-only app integration audit, then review the lockfile/reproducibility decision separately. Keep Android workflows paused; no APK work is authorized.
