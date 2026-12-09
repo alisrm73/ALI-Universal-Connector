@@ -15,7 +15,7 @@ Date: 2026-12-09
 The service accepts only the Ali Connector UID or the exact QX package com.qxstudio.qx_studio with signer SHA-256:
 7ee3094b8015f47636196cab97a39055ff6e32cb1bde46e889dca7fc66cde01d
 
-The digest was extracted from the inspected QX release APK. Shared UIDs are rejected. The sender UID is checked on every message. The service does not bypass the existing user:default per-operation permission store or one-time approval flow. Only the Ali Connector UID can resolve an approval.
+The digest was extracted from the inspected QX release APK. Shared UIDs are rejected. The sender UID is checked on every message. The service does not bypass the existing user:default per-operation permission store or one-time approval flow. Only the Ali Connector UID and the pinned QX package can resolve a pending approval; the request ID must match the active approval. Storage and credential operations remain Ali Connector UID-only.
 
 ## Binding and messages
 QX binds explicitly to package io.ali.connector and class io.ali.connector.AliConnectorEngineService.
@@ -23,10 +23,10 @@ QX binds explicitly to package io.ali.connector and class io.ali.connector.AliCo
 - MSG_REGISTER_CLIENT (what=1): replyTo callback Messenger, protocolVersion=1.
 - MSG_UNREGISTER_CLIENT (what=2): replyTo callback Messenger.
 - MSG_EXECUTE_TOOL (what=3): requestId, connectorId, operationId, principalId=user:default, inputJson, replyTo.
-- MSG_RESOLVE_APPROVAL (what=4): owner UID only; requestId and approved.
+- MSG_RESOLVE_APPROVAL (what=4): registered, trusted caller (Ali Connector UID or pinned QX package); requestId and approved. The request ID must match the active approval.
 - MSG_EVENT (what=5): eventType and optional payloadJson.
 - MSG_RESULT (what=6): requestId, ok, resultJson or error.
-- Internal MSG_STORAGE_REQUEST (what=7): reserved to the Ali Connector UID for configuration, Android MCP trust, operation permissions, activity history, and credential-store changes; QX callers are rejected.
+- Internal MSG_STORAGE_REQUEST (what=7): reserved to the Ali Connector UID for configuration, Android MCP trust, operation permissions, activity history, and credential-store changes; QX callers are rejected for storage mutations.
 
 Events:
 - status: Arabic runtime status string.
