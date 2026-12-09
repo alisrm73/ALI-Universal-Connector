@@ -1,5 +1,10 @@
 # External Android app exchange — implementation record
 
+## Current status — retired by owner approval (2026-12-09)
+
+The external plain-text Android Sharesheet exchange was removed from the active application. The implementation details below are retained as a historical record only. The Activity source and its manifest intent filter are no longer part of the current app. This removal does not change Android Messenger MCP, HTTPS/MCP transports, discovery, trust, permissions, or credential storage.
+
+
 - Date: 2026-12-08
 - Repository: `alisrm73/ALI-Universal-Connector`
 - Branch: `main`

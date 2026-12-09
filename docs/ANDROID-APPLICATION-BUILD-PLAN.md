@@ -829,3 +829,14 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Build reproducibility remains an open item: repository root has no `package-lock.json` or `npm-shrinkwrap.json`; the paused Android workflows currently use `npm install --package-lock=false`. The declared `zod` dependency uses the range `^4.0.0`. No dependency was added or changed in this review. Before Android workflows are re-enabled, review and approve a lockfile strategy so transitive build inputs are reproducible.
 - The native Node entry is one-shot per app process. The application now clears stale state on exit, but does not attempt an in-process restart; reopening the app process initializes a new runtime.
 - Next: complete the remaining source-only app integration audit, then review the lockfile/reproducibility decision separately. Keep Android workflows paused; no APK work is authorized.
+
+
+### 48. Owner-approved removal of non-core discovery/share features — 2026-12-09
+
+- Removed the optional F-Droid online catalog search UI and its HTTP client from the active Android app. The Applications screen retains local Android application discovery and declared integration-interface inspection.
+- Removed the standalone plain-text Sharesheet Activity and its exported ACTION_SEND manifest registration.
+- Historical implementation notes and source commit references in this document remain intact; they describe past work, not current app capabilities. The dedicated exchange record is marked retired.
+- No changes were made to Android Discovery Host, Messenger MCP, remote HTTPS/MCP transports, trust verification, approvals, permission policy, Android Keystore, Node 24, the local TCP bridge, launcher icon, or approved visual identity.
+- Validation scope: source/reference checks only. No APK build, install, emulator, instrumentation test, or Android workflow was run. Connector Node test workflow may run automatically on this main commit; it is a public-repository workflow using GitHub-hosted runners.
+- Files changed: MainActivity.kt, AndroidManifest.xml, deletion of FdroidSearchClient.kt and ExternalAppExchangeActivity.kt, and the two documentation records.
+- Status: source edits prepared; not yet committed.

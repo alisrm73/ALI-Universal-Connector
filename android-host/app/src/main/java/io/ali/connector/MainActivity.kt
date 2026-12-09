@@ -1,8 +1,6 @@
 package io.ali.connector
 
 import android.app.Activity
-import android.content.Intent
-import android.net.Uri
 import android.app.AlertDialog
 import android.graphics.Canvas
 import android.graphics.Color
@@ -73,12 +71,6 @@ class MainActivity : Activity() {
     private var discoveryError: String? = null
     private var isDiscovering = false
     private var appSearchQuery = ""
-    private var fdroidSearchQuery = ""
-    private var fdroidResults: List<FdroidSearchClient.AppResult> = emptyList()
-    private var fdroidSearchError: String? = null
-    private var isFdroidSearching = false
-    private var fdroidResultsView: LinearLayout? = null
-    private var fdroidSearchButton: TextView? = null
     private var appResults: LinearLayout? = null
     private var integrationResults: LinearLayout? = null
     private var systemStatusText: TextView? = null
@@ -404,44 +396,6 @@ class MainActivity : Activity() {
         searchBox.addView(IconView("search", blue), LinearLayout.LayoutParams(dp(22), dp(22)))
         content.addView(searchBox, marginBottom(14))
         infoCard("اكتشاف آمن", "عرض المعلومات لا يمنح أي صلاحيات ولا يشغّل التطبيقات.", amber, "shield")
-        addText("البحث عبر الإنترنت", 16f, navy, true, marginBottom(8))
-        addText("بحث خارجي في دليل F-Droid المجاني. النتائج معلومات وروابط فقط.", 11f, muted, false, marginBottom(10))
-        val onlineSearch = EditText(this).apply {
-            hint = "ابحث عن تطبيق خارج الهاتف..."
-            textSize = 13f
-            setTextColor(navy)
-            setHintTextColor(muted)
-            background = rounded(Color.WHITE, 15, border)
-            isSingleLine = true
-            gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
-            textDirection = View.TEXT_DIRECTION_RTL
-            setPadding(dp(14), 0, dp(14), 0)
-        }
-        onlineSearch.setText(fdroidSearchQuery)
-        onlineSearch.filters = arrayOf(InputFilter.LengthFilter(100))
-        onlineSearch.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                fdroidSearchQuery = s?.toString().orEmpty()
-            }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-        content.addView(onlineSearch, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) })
-        val searchButton = actionButton(
-            if (isFdroidSearching) "جارٍ البحث..." else "بحث على الإنترنت"
-        ) {
-            searchFdroidApps(onlineSearch.text?.toString().orEmpty())
-        } as TextView
-        fdroidSearchButton = searchButton
-        searchButton.isEnabled = !isFdroidSearching
-        searchButton.alpha = if (isFdroidSearching) 0.6f else 1f
-        content.addView(searchButton, marginBottom(10))
-        fdroidResultsView = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-        }
-        content.addView(fdroidResultsView)
-        renderFdroidResults()
         addText("التطبيقات الموجودة على الهاتف", 16f, navy, true, marginBottom(8))
         content.addView(actionButton("بدء فحص التطبيقات") { performDiscovery() }, marginBottom(14))
         appResults = LinearLayout(this).apply {
@@ -1143,91 +1097,6 @@ class MainActivity : Activity() {
             "معلومات الترخيص: لا يوجد حالياً ملف LICENSE مستقل في جذر المستودع؛ لذلك لا نعرض ترخيصاً غير موثّق."
         ).joinToString("\n")
         showSettingInfo("حول التطبيق", message)
-    }
-
-    private fun searchFdroidApps(rawQuery: String) {
-        val query = rawQuery.trim()
-        if (query.isEmpty()) {
-            android.widget.Toast.makeText(this, "اكتب اسم التطبيق أو كلمة للبحث.", android.widget.Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (isFdroidSearching) return
-        fdroidSearchQuery = query
-        fdroidSearchError = null
-        fdroidResults = emptyList()
-        isFdroidSearching = true
-        updateFdroidSearchButton()
-        renderFdroidResults()
-        discoveryExecutor.execute {
-            try {
-                val results = FdroidSearchClient.search(query)
-                mainHandler.post {
-                    if (isFinishing || isDestroyed) return@post
-                    fdroidResults = results
-                    fdroidSearchError = null
-                    isFdroidSearching = false
-                    updateFdroidSearchButton()
-                    renderFdroidResults()
-                }
-            } catch (_: Exception) {
-                mainHandler.post {
-                    if (isFinishing || isDestroyed) return@post
-                    fdroidResults = emptyList()
-                    fdroidSearchError = "تعذر الاتصال بخدمة البحث. تحقق من الإنترنت وحاول مجدداً."
-                    isFdroidSearching = false
-                    updateFdroidSearchButton()
-                    renderFdroidResults()
-                }
-            }
-        }
-    }
-
-    private fun updateFdroidSearchButton() {
-        fdroidSearchButton?.apply {
-            isEnabled = !isFdroidSearching
-            text = if (isFdroidSearching) "جارٍ البحث..." else "بحث على الإنترنت"
-            alpha = if (isFdroidSearching) 0.6f else 1f
-        }
-    }
-
-    private fun renderFdroidResults() {
-        val target = fdroidResultsView ?: return
-        target.removeAllViews()
-        if (isFdroidSearching) {
-            target.addView(label("جارٍ البحث عبر الإنترنت...", 12f, blue, true, Gravity.CENTER).apply {
-                setPadding(0, dp(14), 0, dp(14))
-            })
-            return
-        }
-        if (fdroidSearchError != null) {
-            target.addView(label(fdroidSearchError!!, 11f, red, false, Gravity.RIGHT).apply {
-                setPadding(0, dp(8), 0, dp(12))
-            })
-            return
-        }
-        if (fdroidSearchQuery.isNotBlank() && fdroidResults.isEmpty()) {
-            target.addView(label("لا توجد نتائج لهذا البحث.", 11f, muted, false, Gravity.CENTER).apply {
-                setPadding(0, dp(12), 0, dp(12))
-            })
-            return
-        }
-        fdroidResults.forEach { app ->
-            target.addView(
-                resultCard(
-                    app.name,
-                    app.summary.ifBlank { "لا يوجد وصف متاح." },
-                    "عرض صفحة التطبيق على F-Droid",
-                    blue
-                ) {
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(app.url)))
-                    } catch (_: Throwable) {
-                        android.widget.Toast.makeText(this, "تعذر فتح صفحة التطبيق.", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                },
-                marginBottom(8)
-            )
-        }
     }
 
     private fun performDiscovery() {
