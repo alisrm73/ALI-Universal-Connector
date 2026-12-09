@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.EOFException
@@ -137,7 +138,8 @@ class AndroidHostTcpBridgeServer(
     private fun handlePeer(socket: Socket) {
         socket.tcpNoDelay = true
         socket.soTimeout = HANDSHAKE_TIMEOUT_MS
-        val input = socket.getInputStream()
+        // Buffer single-byte frame reads to avoid one socket read syscall per byte.
+        val input = BufferedInputStream(socket.getInputStream(), 16 * 1024)
         val output = socket.getOutputStream()
 
         val hello = readFrame(input) ?: throw EOFException("Node bridge closed before authentication.")
