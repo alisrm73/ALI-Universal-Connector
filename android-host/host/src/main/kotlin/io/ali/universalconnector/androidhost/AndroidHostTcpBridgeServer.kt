@@ -252,7 +252,11 @@ class AndroidHostTcpBridgeServer(
         if (payload.optBoolean("ok", false)) {
             val result = payload.opt("result")
             val resultBytes = JSONObject(mapOf("result" to result)).toString().toByteArray(Charsets.UTF_8)
-            require(resultBytes.size <= MAX_MESSAGE_BYTES - 1024) { "Tool result exceeds the safe 2 MiB response limit." }
+            if (resultBytes.size > MAX_MESSAGE_BYTES - 1024) {
+                pending.failure = "Tool result exceeds the safe 2 MiB response limit."
+                pending.completed.countDown()
+                return mapOf("accepted" to true)
+            }
             pending.result = fromJsonValue(result)
         } else {
             pending.failure = payload.optString("error", "Tool execution failed.").take(MAX_ERROR_LENGTH)
