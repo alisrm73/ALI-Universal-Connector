@@ -58,24 +58,50 @@ class AliConnectorApplication : Application() {
                 entryScriptRelativePath = "ali-connector-runtime/node24-entry.bundle.mjs",
                 extraArguments = listOf(configFile.absolutePath),
                 onExit = {
-                    publishStatus("توقف المحرك")
-                    bridge.close()
+                    markRuntimeUnavailable(bridge, "توقف المحرك")
                 },
                 onFailure = {
-                    publishStatus("تعذر تشغيل المحرك")
-                    bridge.close()
+                    markRuntimeUnavailable(bridge, "تعذر تشغيل المحرك")
                 }
             )
             if (started) {
                 publishStatus("جاري توصيل المحرك")
             } else {
-                publishStatus("تعذر بدء المحرك")
-                bridge.close()
+                markRuntimeUnavailable(bridge, "تعذر بدء المحرك")
             }
         } catch (_: Throwable) {
+            markRuntimeUnavailable(bridge, "تعذر بدء المحرك")
+        }
+    }
+
+    private fun markRuntimeUnavailable(
+        bridge: AndroidHostTcpBridgeServer,
+        status: String
+    ) {
+        if (hostBridge === bridge) hostBridge = null
+        runtimeToolCatalog = emptyList()
+        val resolver = pendingApprovalResolver
+        pendingApprovalResolver = null
+        pendingOperationApproval = null
+        try {
+            resolver?.invoke(false)
+        } catch (_: Throwable) {
+            // A stopped runtime must not retain an unresolved approval.
+        }
+        try {
+            toolCatalogListener?.invoke(emptyList())
+        } catch (_: Throwable) {
+            // UI listeners cannot prevent bridge shutdown.
+        }
+        try {
+            approvalListener?.invoke(null)
+        } catch (_: Throwable) {
+            // UI listeners cannot prevent bridge shutdown.
+        }
+        try {
+            publishStatus(status)
+        } finally {
             bridge.close()
-            hostBridge = null
-            publishStatus("تعذر بدء المحرك")
         }
     }
 
