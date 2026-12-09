@@ -15,7 +15,7 @@ Date: 2026-12-09
 The service accepts only the Ali Connector UID or the exact QX package com.qxstudio.qx_studio with signer SHA-256:
 7ee3094b8015f47636196cab97a39055ff6e32cb1bde46e889dca7fc66cde01d
 
-The digest was extracted from the inspected QX release APK. Shared UIDs are rejected. The sender UID is checked on every message. The service does not bypass the existing user:default per-operation permission store or one-time approval flow. Only the Ali Connector UID and the pinned QX package can resolve a pending approval; the request ID must match the active approval. Storage and credential operations remain Ali Connector UID-only.
+The digest was extracted from the inspected QX release APK. It is a provisional pin until QX release signing is made reproducible with a persistent keystore; do not treat it as a stable production identity yet. Shared UIDs are rejected. The sender UID is checked on every message. The service does not bypass the existing user:default per-operation permission store or one-time approval flow. Only the Ali Connector UID and the pinned QX package can resolve a pending approval; the request ID must match the active approval. Storage and credential operations remain Ali Connector UID-only.
 
 ## Binding and messages
 QX binds explicitly to package io.ali.connector and class io.ali.connector.AliConnectorEngineService.
