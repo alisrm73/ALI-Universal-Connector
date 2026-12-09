@@ -800,3 +800,18 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Documentation note: older status paragraphs in `docs/MCP-STREAMABLE-HTTP-CLIENT.md` predate the later DNS-pinning and optional Bearer-auth implementation sections. A current-state clarification is being appended; the earlier entries remain as historical records.
 - Verification boundary: this was a source/configuration review only. No private owner-controlled MCP/HTTPS endpoint, credentials, or remote write operation was tested. No APK, emulator, or Android runtime was used.
 - Next: continue source-only review of runtime asset staging, lifecycle shutdown, and restart/error recovery. Keep Android workflows paused.
+
+
+### 50. Runtime shutdown cleanup and startup status ordering — 2026-12-09
+
+- Source review found two lifecycle defects in `AliConnectorApplication.kt`:
+  - If the embedded Node runtime exited or failed, the application retained a reference to the closed host bridge and kept the previous tool catalogue visible.
+  - The “connecting” status was published after starting the native Node thread, allowing a very fast exit callback to publish “stopped” first and then be overwritten by the stale “connecting” status.
+- Added `markRuntimeUnavailable` and routed runtime exit, runtime failure, start refusal, and bootstrap exceptions through it. It clears the matching bridge reference and tool catalogue, notifies the tool-list UI, rejects any pending operation approval through the existing resolver, publishes the final failure/stop status, and closes the bridge.
+- Moved “جاري توصيل المحرك” publication before the native thread starts, so a fast exit cannot be overwritten by a late startup status.
+- File: `android-host/app/src/main/java/io/ali/connector/AliConnectorApplication.kt`.
+- Commits: `ba4da7a177924cb06b859ddac1cac944af79eebc` (initial cleanup), `a933d47a8221de68226a448c336dc338fccec386` (use the existing public approval resolver), and `e9b725f52bc30996ea6e6d375be74412c97c154d` (startup status ordering).
+- Connector Tests workflow run **601**, ID **48282547329**, completed successfully on the latest source commit. This workflow does not compile Kotlin or execute Android lifecycle code.
+- Android Discovery Host run **324**, ID **48282547270**, was **skipped**. No Android build, emulator, instrumentation, APK generation, launch, or installation occurred.
+- Verification boundary: the Kotlin lifecycle change has not been compiled or run on Android because Android workflows remain paused. No automatic runtime restart was added; after a runtime process exit, the app now clears stale tools and reports the stopped state rather than leaving unusable tools visible. A new app process will initialize the runtime again.
+- Next: continue source-only review of remaining Android runtime and host lifecycle paths. Keep Android workflows paused; no APK work is authorized.
