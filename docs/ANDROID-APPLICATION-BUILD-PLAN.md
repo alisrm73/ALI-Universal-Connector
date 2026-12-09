@@ -715,3 +715,14 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Tests added: five focused Node unit tests covering safe classification and stage fallbacks.
 - Commits: `40bf961950930f1e31e7d869afb5efc75c62e0eb` and `8ed7acaac51342d9e7411dd24e0387e21edafed8` on `main`. The five focused diagnostic unit tests were run from an isolated temporary copy of the committed helper/test contents with Node v22.16.0: **5 passed, 0 failed**. This is not a full repository test run. Runtime bundle generation, Kotlin compilation, Android instrumentation, physical-device validation, and APK build have not yet been run. No APK was built or installed.
 - Scope: diagnostic visibility only. No new integration, permission, dependency, external service, UI destination, or design change.
+
+### 44. Immediate completion for oversized Android tool results — 2026-12-09
+
+- Owner instruction for this work session: repair existing integration defects while **not building, launching, installing, or running any APK**.
+- Source review found that `reportToolResult` rejected a result above the safe response-size limit by throwing before completing its pending invocation. The UI caller therefore remained blocked until the 120-second invocation timeout instead of receiving the size-limit error promptly.
+- Fixed the bridge to complete the pending invocation with a bounded error immediately when a tool result exceeds the safe 2 MiB response limit. The bridge acknowledges receipt of the report while the waiting UI invocation receives the explicit failure; accepted-size results and permission/approval behavior are unchanged.
+- Added Android instrumentation coverage `oversizedToolResultFailsTheWaitingInvocationImmediately` to `AndroidHostTcpBridgeServerTest.kt`.
+- Files changed: `android-host/host/src/main/kotlin/io/ali/universalconnector/androidhost/AndroidHostTcpBridgeServer.kt` and `android-host/host/src/androidTest/kotlin/io/ali/universalconnector/androidhost/AndroidHostTcpBridgeServerTest.kt`.
+- Commits on `main`: `fb1246c313310dfdfc160ddd10d69c59c687aa54` (bridge fix) and `6f66d72b8238eac02da6ce93efd8c54d6263f612` (instrumentation test).
+- Verification status: source contents and the new test are present on `main`; the relevant code path was reviewed. The new Android instrumentation test has **not** been run, and no Kotlin compilation, Android build, emulator, APK launch, installation, or APK generation was performed for these commits, in accordance with the owner's current restriction.
+- Next: continue source-level inspection of the remaining integration/UI flows. Any Android compilation or instrumentation run remains blocked until separately authorized.
