@@ -1,7 +1,7 @@
 const NETWORK_PATTERN = /ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|fetch failed|network|socket hang up/i;
-const HTTP_PATTERN = /HTTP_STATUS_ERROR|HTTP status|status code|HTTP [45]\\d\\d|status: [45]\\d\\d/i;
-const PROTOCOL_PATTERN = /MCP|protocol|JSON.?RPC|initialize|tools\\/list|invalid response/i;
-const CONFIG_PATTERN = /invalid|malformed|configuration|allowlist|approved.*config/i;
+const HTTP_PATTERN = /HTTP_STATUS_ERROR|HTTP status|status code|HTTP [45][0-9]{2}|status: [45][0-9]{2}/i;
+const PROTOCOL_PATTERN = /MCP|protocol|JSON.?RPC|initialize|tools list|invalid response/i;
+const CONFIG_PATTERN = /invalid .*config|malformed|configuration|allowlist|approved.*config/i;
 
 /**
  * Return only an allowlisted diagnostic code. Never forward provider messages,
@@ -16,8 +16,8 @@ export function androidRuntimeDiagnosticCode(error, { stage = "provider_discover
   ].join(" ");
   if (NETWORK_PATTERN.test(details)) return "network_error";
   if (HTTP_PATTERN.test(details)) return "http_error";
-  if (PROTOCOL_PATTERN.test(details)) return "protocol_error";
   if (CONFIG_PATTERN.test(details)) return "invalid_config";
+  if (PROTOCOL_PATTERN.test(details)) return "protocol_error";
   if (stage === "integration_config" || stage === "application_interfaces") {
     return "host_bridge_error";
   }

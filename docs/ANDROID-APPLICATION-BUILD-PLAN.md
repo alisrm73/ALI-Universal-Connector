@@ -713,5 +713,5 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - The Android home status now appends a short Arabic explanation for a degraded runtime. Healthy/partial connector counts and existing status behavior remain intact.
 - Files: `src/runtime/android-runtime-diagnostic.js`, `test/android-runtime-diagnostic.test.js`, `android-host/node24-runtime/src/main/assets/node24-entry.mjs`, `android-host/host/src/main/kotlin/io/ali/universalconnector/androidhost/AndroidHostTcpBridgeServer.kt`, and `android-host/app/src/main/java/io/ali/connector/AliConnectorApplication.kt`.
 - Tests added: five focused Node unit tests covering safe classification and stage fallbacks.
-- Verification status: source edits prepared for commit; tests, runtime bundle generation, Kotlin compilation, Android instrumentation, physical-device validation, and APK build have not yet been run. No APK was built or installed.
+- Commit: `40bf961950930f1e31e7d869afb5efc75c62e0eb` on `main` (follow-up regex correction is recorded in the next commit). Verification status: tests, runtime bundle generation, Kotlin compilation, Android instrumentation, physical-device validation, and APK build have not yet been run. No APK was built or installed.
 - Scope: diagnostic visibility only. No new integration, permission, dependency, external service, UI destination, or design change.
