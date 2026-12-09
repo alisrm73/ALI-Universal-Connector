@@ -771,3 +771,20 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Connector Tests workflow run **592**, ID **48281718326**, completed successfully on commit `b0932cc9d3cf27fea22b3f5a14e98dd3acfeaeaa`. Android Discovery Host run **315**, ID **48281718393**, was **skipped** by the temporary pause. No Android build, emulator, instrumentation, APK generation, launch, or installation occurred.
 - Remaining verification: Android launcher appearance and splash/header sizing have not been checked on a device because APK execution remains prohibited. The logo source used here is the approved splash raster, not a separate vector/master logo file.
 - Next: continue source-only review of the remaining host/runtime failure and lifecycle paths. Keep both Android workflows paused; no APK work is authorized.
+
+
+### 48. Bound Android tool invocation and poll response payloads — 2026-12-09
+
+- Source review found a bridge framing boundary defect: `invokeTool` allowed an input JSON object up to the full 2 MiB frame limit, although `pollToolCommands` adds request identifiers and envelope fields before writing the response frame. Multiple queued commands could also exceed the frame limit when combined into one poll batch.
+- Updated `AndroidHostTcpBridgeServer.kt`:
+  - Individual tool input JSON is limited to 2 MiB minus a 4 KiB envelope reserve.
+  - Poll batches are measured as their serialized JSON array and must leave a further 1 KiB for the outer bridge response envelope.
+  - The queue is inspected before removal. If the next command does not fit after already selected commands, it remains queued for the next poll. If a single command cannot fit, its pending invocation is completed immediately with a bounded size error rather than hanging until the 120-second timeout.
+  - Existing 2 MiB maximum frame size, operation authorization, per-call approval, and tool execution behavior remain unchanged.
+- Added instrumentation test `toolInputAndCommandBatchesReserveBridgeEnvelopeHeadroom` for the individual input boundary and combined batch boundary.
+- Files: `android-host/host/src/main/kotlin/io/ali/universalconnector/androidhost/AndroidHostTcpBridgeServer.kt` and `android-host/host/src/androidTest/kotlin/io/ali/universalconnector/androidhost/AndroidHostTcpBridgeServerTest.kt`.
+- Commits: `95228a9c1b764e92a19d4dcda70541d781180dbd` (bridge implementation) and `a50fb3fc5c465f6aca044df604e7c5dd1ece75cb` (instrumentation coverage).
+- Connector Tests workflow run **595**, ID **48282072506**, completed successfully on the tested source commit. This Node.js workflow does not compile or execute the Kotlin bridge.
+- Android Discovery Host runs **317** and **318**, IDs **48282062874** and **48282072226**, were **skipped**. Android Node.js 24 Runtime Foundation runs **31** and **32**, IDs **48282062778** and **48282072148**, were **skipped**. No Android build, emulator, instrumentation, APK generation, launch, or installation occurred.
+- Verification boundary: the new Kotlin instrumentation test is present but unexecuted; Kotlin compilation and Android runtime behavior remain unverified for these changes. Do not treat the passing Node test workflow as evidence of Android/Kotlin verification.
+- Next: continue read-only review of the Android remote transport and lifecycle/error handling. Keep both Android workflows paused; no APK work is authorized.
