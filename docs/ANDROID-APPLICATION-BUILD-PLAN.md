@@ -726,3 +726,18 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Commits on `main`: `fb1246c313310dfdfc160ddd10d69c59c687aa54` (bridge fix) and `6f66d72b8238eac02da6ce93efd8c54d6263f612` (instrumentation test).
 - Verification status: source contents and the new test are present on `main`; the relevant code path was reviewed. The new Android instrumentation test has **not** been run, and no Kotlin compilation, Android build, emulator, APK launch, installation, or APK generation was performed for these commits, in accordance with the owner's current restriction.
 - Next: continue source-level inspection of the remaining integration/UI flows. Any Android compilation or instrumentation run remains blocked until separately authorized.
+
+### 45. Safe repair window and Android bridge/runtime CI corrections — 2026-12-09
+
+- Owner confirmed approval to temporarily pause automatic Android build workflows so repairs can proceed without producing or running APKs.
+- Temporarily disabled job execution (without deleting workflow definitions or steps) in:
+  - `.github/workflows/android-host.yml` — commit `975b1e39a9ce1ef821174fe83d3e11de8bd1c783`.
+  - `.github/workflows/android-node24-runtime.yml` — commit `6c5c9507706a4fcbd6df4265cd21f46a539ce538`.
+- Android workflows remain present and are paused by an explicit job-level false condition. Re-enabling them requires a separate owner decision. No Android build, emulator, instrumentation, APK generation, launch, or installation is authorized in this repair window.
+- Oversized-result test diagnosis: the test exchanges a near-2 MiB line-framed JSON request. The server previously read the frame one byte at a time directly from the socket stream, causing excessive per-byte socket reads. The test log showed a client-side read timeout while awaiting the bridge response; it did not establish that the result-size rejection logic itself was wrong.
+- Corrected the bridge input to use a 16 KiB `BufferedInputStream`, preserving newline framing and the existing 2 MiB bound while buffering socket reads. Commit: `924c4d9fb0d999c96e835eb8f4c6e25b4f740533`.
+- Increased only the oversized-result instrumentation test's socket read timeout from 5 to 15 seconds to reduce false failures under emulator scheduling. The test's size-limit assertion remains unchanged. Commit: `8259ca7eb0daabffda8cd34d504f50d2384fc847`.
+- Confirmed the Node 24 runtime workflow failed because `scripts/build-android-runtime.mjs` imports `esbuild`, which is already declared in the root `package.json` devDependencies, but the workflow did not install root npm dependencies before Gradle's `preBuild` invokes the bundler.
+- Added Node.js 24 setup and installation of the already-declared root dependencies (`npm install --ignore-scripts --no-audit --no-fund --package-lock=false`) before the runtime AAR Gradle task. No package/dependency version was added or changed. Commit: `487a1c0b7579eb7708e512606b3d91c5d75ecdbb`.
+- Verification status at documentation time: source/workflow contents were read back from `main`; no Android workflow steps were intentionally run after the pause. The buffered-read fix, adjusted instrumentation timeout, and npm workflow correction have **not** yet been executed by tests or builds. Connector Node test workflow status for these commits has not yet been confirmed.
+- Next: verify the non-Android Node test workflow result; continue read-only review and visual inspection of existing launcher branding assets. Do not re-enable Android workflows or build/run/install any APK without a new explicit owner approval.
