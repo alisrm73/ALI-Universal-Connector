@@ -434,7 +434,7 @@ class AndroidHostTcpBridgeServer(
             return value
         }
         val toolCatalog = parseToolCatalog(payload.optJSONArray("toolCatalog") ?: JSONArray())
-        val diagnostic = payload.optString("diagnostic", "")
+        val diagnostic = payload.opt("diagnostic") as? String ?: ""
         val allowedDiagnostics = setOf(
             "network_error", "http_error", "protocol_error", "invalid_config",
             "host_bridge_error", "provider_discovery_error", "runtime_sync_error"
