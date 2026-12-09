@@ -206,7 +206,9 @@ class AndroidHostTcpBridgeServer(
         require(principalId.isNotBlank() && principalId.length <= 128) { "Invalid principal identifier." }
         check(!closed.get()) { "Android host bridge is closed." }
         val encoded = JSONObject(input).toString().toByteArray(Charsets.UTF_8)
-        require(encoded.size <= MAX_MESSAGE_BYTES) { "Tool input exceeds the 2 MiB limit." }
+        require(isToolInputWithinSafeLimit(encoded.size)) {
+            "Tool input exceeds the safe 2 MiB request limit."
+        }
         check(pendingToolSlots.tryAcquire()) { "Too many tool invocations are already pending." }
         val requestId = UUID.randomUUID().toString()
         val pending = PendingToolInvocation(requestId, connectorId, operation, principalId, input)
@@ -231,17 +233,28 @@ class AndroidHostTcpBridgeServer(
 
     private fun pollToolCommands(): List<Map<String, Any?>> {
         val commands = ArrayList<Map<String, Any?>>(MAX_PENDING_TOOL_BATCH)
-        for (index in 0 until MAX_PENDING_TOOL_BATCH) {
-            val pending = toolInvocationQueue.poll() ?: break
-            if (pendingToolInvocations.containsKey(pending.requestId)) {
-                commands.add(mapOf(
-                    "requestId" to pending.requestId,
-                    "connectorId" to pending.connectorId,
-                    "operation" to pending.operation,
-                    "principalId" to pending.principalId,
-                    "input" to pending.input
-                ))
+        while (commands.size < MAX_PENDING_TOOL_BATCH) {
+            val pending = toolInvocationQueue.peek() ?: break
+            if (!pendingToolInvocations.containsKey(pending.requestId)) {
+                toolInvocationQueue.poll()
+                continue
             }
+            val command = mapOf(
+                "requestId" to pending.requestId,
+                "connectorId" to pending.connectorId,
+                "operation" to pending.operation,
+                "principalId" to pending.principalId,
+                "input" to pending.input
+            )
+            if (!isToolCommandBatchWithinSafeLimit(commands + command)) {
+                if (commands.isNotEmpty()) break
+                if (toolInvocationQueue.poll() === pending) {
+                    pending.failure = "Tool input exceeds the safe 2 MiB request limit."
+                    pending.completed.countDown()
+                }
+                continue
+            }
+            if (toolInvocationQueue.poll() === pending) commands.add(command)
         }
         return commands
     }
@@ -654,6 +667,23 @@ class AndroidHostTcpBridgeServer(
         const val MAX_MESSAGE_BYTES = 2 * 1024 * 1024
         const val REQUEST_EVENT = "ali-android-host-request"
         const val RESPONSE_EVENT = "ali-android-host-response"
+
+        private const val TOOL_INPUT_ENVELOPE_RESERVE_BYTES = 4096
+        private const val TOOL_COMMAND_BATCH_ENVELOPE_RESERVE_BYTES = 1024
+        internal const val MAX_TOOL_INPUT_BYTES =
+            MAX_MESSAGE_BYTES - TOOL_INPUT_ENVELOPE_RESERVE_BYTES
+
+        internal fun isToolInputWithinSafeLimit(encodedBytes: Int): Boolean =
+            encodedBytes in 0..MAX_TOOL_INPUT_BYTES
+
+        internal fun isToolCommandBatchWithinSafeLimit(
+            commands: List<Map<String, Any?>>
+        ): Boolean {
+            val encoded = JSONArray().apply {
+                commands.forEach { put(JSONObject(it)) }
+            }.toString().toByteArray(Charsets.UTF_8)
+            return encoded.size <= MAX_MESSAGE_BYTES - TOOL_COMMAND_BATCH_ENVELOPE_RESERVE_BYTES
+        }
 
         private const val TOKEN_BYTES = 32
         private const val MAX_TOKEN_CHARS = 256
