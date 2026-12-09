@@ -1,6 +1,6 @@
 # Android engine IPC v1
 
-Status: source implementation prepared; Android compilation and device validation pending.
+Status: committed to main; Android compilation and device validation pending.
 Date: 2026-12-09
 
 ## Components

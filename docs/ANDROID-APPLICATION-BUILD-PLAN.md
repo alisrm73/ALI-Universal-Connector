@@ -850,4 +850,16 @@ The approved visual baseline remains frozen in `docs/APPROVED-ANDROID-DESIGN-BAS
 - Service contract: docs/ANDROID-QX-ENGINE-IPC-V1.md.
 - No dependencies, cloud services, paid services, or foreground-service permissions were added. Android workflows remain paused; no APK, emulator, install, or instrumentation run was performed.
 - Android compilation and cross-process/device validation remain pending and are mandatory before APK work.
-- Status: source implementation prepared; not device-verified.
+- Status: committed to main; Node test workflow passed; Android compilation, device validation, and QX-side client binding remain pending.
+
+
+### 53. Implementation and verification record — 2026-12-09
+
+- Main commits: 6cf112b7 (isolated engine service and Messenger endpoint), 666f7bab (single-process ownership for configuration, trust, permissions, activity history, and credentials), 0f9cee3e (combined IPC payload bounds and request-ID limits).
+- Files changed: AndroidManifest.xml, AliConnectorApplication.kt, AliConnectorEngineService.kt, MainActivity.kt, EngineStorageProxy.kt, EmbeddedNodeRuntimeSmokeTest.kt, and the two Android integration documents.
+- Node verification: Connector Tests run 48297970059 completed successfully, including the Node unit suite and live GitHub read-only integration.
+- Android workflow: Android Discovery Host run 48297970046 was skipped by its existing owner-controlled false job condition. No Android compilation, APK build, emulator, installation, or instrumentation execution occurred.
+- QX integration: the Ali Connector service endpoint and protocol are implemented in this repository; the QX-side Messenger client has not yet been added or device-tested.
+- Dependencies/cost: no new package dependency, paid service, or cloud service was added.
+- Install state: no APK built or installed.
+- Decision: keep Android build workflows paused and do not build an APK until QX binds to this service and Android compilation plus process-isolation, permission, approval, and tool-call checks are verified.
